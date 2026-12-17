@@ -905,6 +905,9 @@
           "200": {
             "$ref": "#/components/responses/JsonObject"
           },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
           "500": {
             "$ref": "#/components/responses/Error"
           }

@@ -19,6 +19,7 @@ from ..models import (
     IssueTarget,
 )
 from . import register_check
+from ..runner import diagnostics_deadline_expired
 from ..known_nodes import (
     STATIC_KNOWN_CORE_NODE_TYPES,
     collect_workflow_local_node_types,
@@ -168,6 +169,8 @@ def _check_disconnected_links(
 
     # Check each node's inputs for broken links
     for identity in identities:
+        if diagnostics_deadline_expired():
+            break  # R81: a lint cut short by its deadline is labelled partial by the runner (reason `deadline`).
         node = identity.node
         node_id = identity.node_id
         node_type = node.get("type", "Unknown")
@@ -271,6 +274,8 @@ def _check_unsupported_nodes(
     issues: List[HealthIssue] = []
 
     for identity in identities:
+        if diagnostics_deadline_expired():
+            break  # R81: a lint cut short by its deadline is labelled partial by the runner (reason `deadline`).
         node = identity.node
         node_id = identity.node_id
         node_type = node.get("type", "")
@@ -361,6 +366,8 @@ def _check_parameter_antipatterns(
     issues: List[HealthIssue] = []
 
     for identity in identities:
+        if diagnostics_deadline_expired():
+            break  # R81: a lint cut short by its deadline is labelled partial by the runner (reason `deadline`).
         node = identity.node
         node_type = node.get("type", "")
         if not isinstance(node_type, str):

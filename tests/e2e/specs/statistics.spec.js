@@ -1006,6 +1006,74 @@ test.describe('Statistics Dashboard', () => {
     await expect(page.locator('.diagnostics-issue[data-issue-id="r68-untargeted"]')).toContainText('unidentified node at nodes[1]');
   });
 
+  test('should tell the user which checks did not finish instead of presenting a partial report as complete', async ({ page }) => {
+    const report = {
+      success: true,
+      report: {
+        report_id: 'r81-partial', timestamp: Date.now(), health_score: 100, duration_ms: 5000,
+        issues: [], partial: true,
+        incomplete_checks: [
+          { name: 'model_assets', reason: 'timeout' },
+          { name: 'workflow_lint', reason: 'deadline' },
+          { name: 'env_deps', reason: 'error' },
+        ],
+      },
+    };
+    await page.route('**/doctor/health_report', route => {
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(report) });
+    });
+
+    await page.reload();
+    await waitForDoctorReady(page);
+    await page.click('.doctor-tab-button[data-tab-id="stats"]');
+
+    const stopped = page.locator('#diagnostics-partial-notice');
+    await expect(stopped).toBeVisible();
+    await expect(stopped).toContainText('model_assets');
+    await expect(stopped).toContainText('workflow_lint');
+    await expect(stopped).not.toContainText('env_deps');
+    const failed = page.locator('#diagnostics-check-failed-notice');
+    await expect(failed).toBeVisible();
+    await expect(failed).toContainText('env_deps');
+  });
+
+  test('should explain a busy diagnostics run in words', async ({ page }) => {
+    let posted = null;
+    let respondBusy = false;
+    await page.route('**/doctor/health_check', route => {
+      posted = JSON.parse(route.request().postData() || '{}');
+      if (respondBusy) {
+        route.fulfill({
+          status: 409, contentType: 'application/json',
+          body: JSON.stringify({ success: false, error: 'diagnostics_busy', message: 'A diagnostics run is already in progress' }),
+        });
+        return;
+      }
+      route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ success: true, report: {
+          report_id: 'r81-run', timestamp: Date.now(), health_score: 100, duration_ms: 12, issues: [],
+          partial: false, incomplete_checks: [],
+        } }),
+      });
+    });
+
+    await page.reload();
+    await waitForDoctorReady(page);
+    await page.click('.doctor-tab-button[data-tab-id="stats"]');
+
+    await page.click('#doctor-run-diagnostics-btn');
+    await expect(page.locator('#diagnostics-health-score')).toHaveText('100');
+    expect(posted.workflow.extra.doctor_metadata).toBeTruthy();
+    await expect(page.locator('#diagnostics-partial-notice')).toHaveCount(0);
+
+    respondBusy = true;
+    await page.click('#doctor-run-diagnostics-btn');
+    const panel = page.locator('#doctor-diagnostics-panel');
+    await expect(panel).toContainText('already in progress');
+    await expect(panel).not.toContainText('diagnostics_busy');
+  });
+
 });
 
 

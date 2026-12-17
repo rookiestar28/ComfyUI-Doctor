@@ -292,6 +292,9 @@
     "trust_health_title": "信頼と健全性",
     "unknown_error": "不明なエラー",
     "validation_failed_count": "{0} 個の出力の検証に失敗しました",
-    "wait_seconds_hint": "しばらくお待ちください、数秒かかる場合があります..."
+    "wait_seconds_hint": "しばらくお待ちください、数秒かかる場合があります...",
+    "diagnostics_busy": "診断はすでに実行中です。しばらくしてからもう一度お試しください。",
+    "diagnostics_check_failed_notice": "一部のチェックを実行できませんでした：{checks}。",
+    "diagnostics_partial_notice": "一部のチェックが途中で停止したため、この結果は不完全です：{checks}。"
   }
 }

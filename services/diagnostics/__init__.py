@@ -49,6 +49,7 @@ from .models import (
 )
 
 from .runner import (
+    DiagnosticsBusyError,
     DiagnosticsRunner,
     get_diagnostics_runner,
 )
@@ -78,6 +79,7 @@ __all__ = [
     "HealthAckRequest",
     "ReportMetadata",
     # Runner
+    "DiagnosticsBusyError",
     "DiagnosticsRunner",
     "get_diagnostics_runner",
     # Store

@@ -7,6 +7,7 @@ startup/export module for the ComfyUI custom-node host.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -1824,6 +1825,7 @@ def register_api_routes(context: dict) -> None:
 
     # ---- F14: Proactive Diagnostics API Endpoints ----
     from .services.diagnostics import (
+        DiagnosticsBusyError,
         get_diagnostics_runner,
         get_diagnostics_store,
         HealthCheckRequest,
@@ -1864,11 +1866,20 @@ def register_api_routes(context: dict) -> None:
 
             # Run diagnostics
             runner = get_diagnostics_runner()
-            report = await runner.run(check_request)
+            try:
+                report = await runner.run(check_request)
+            except DiagnosticsBusyError:
+                return _error_response(
+                    "A diagnostics run is already in progress",
+                    status=409,
+                    code="diagnostics_busy",
+                )
 
-            # Save to history
+            # Save to history. IMPORTANT (R81): the store rewrites its whole JSON file on every save,
+            # so the write runs on a worker thread; on the event loop it would stall every request,
+            # progress event and WebSocket frame of the host for the duration of the write.
             store = get_diagnostics_store()
-            store.save_report(report)
+            await asyncio.to_thread(store.save_report, report)
 
             return web.json_response({
                 "success": True,

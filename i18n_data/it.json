@@ -292,6 +292,9 @@
     "trust_health_title": "Fiducia e Salute",
     "unknown_error": "Unknown Error",
     "validation_failed_count": "Validation failed for {0} output(s)",
-    "wait_seconds_hint": "Please wait, this may take a few seconds..."
+    "wait_seconds_hint": "Please wait, this may take a few seconds...",
+    "diagnostics_busy": "Una diagnosi è già in corso. Riprova tra un momento.",
+    "diagnostics_check_failed_notice": "Alcuni controlli non sono stati eseguiti: {checks}.",
+    "diagnostics_partial_notice": "Alcuni controlli si sono interrotti in anticipo, quindi questi risultati sono incompleti: {checks}."
   }
 }

@@ -155,6 +155,16 @@ activation from a version or device name alone, or replace
 
 Diagnostics reports are produced by concrete local checks such as workflow linting, dependency checks, model asset checks, privacy/security checks, runtime performance checks, and signature-pack checks.
 
+Checks run on a bounded worker pool, never on the host's event loop, with a per-check budget (2 s) and a
+global budget (5 s) for the checks, then a 2 s budget for the intent signature. A check that finishes is
+always kept. Every report carries two fields that say whether the run was complete:
+
+- `partial` is `true` when at least one check did not finish, so the score and the issue list cover only what completed.
+- `incomplete_checks` lists those checks as `{"name", "reason"}`. The reason is `timeout` (it was still running when its budget ended and was abandoned), `not_started` (the pool stayed busy until the global budget ended), `deadline` (it returned after its own deadline, so its results are kept but its scan was cut short), or `error` (it raised; the report never quotes the exception text). The intent signature appears under the name `intent_signature`.
+
+A report without these fields (stored by an earlier version) reads as complete. Only one diagnostics run executes at a time:
+`POST /doctor/health_check` waits for a running one up to the global budget and then returns HTTP `409` with the error code `diagnostics_busy`.
+
 An issue target's `node_id` may be a nonnegative safe integer or an opaque string of up to 1024
 Unicode code points. Strings preserve their exact spelling, including colons and leading zeros;
 surrounding whitespace, control characters and unpaired surrogates are rejected. The backend and the

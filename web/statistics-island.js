@@ -585,6 +585,9 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
             if (data.success) {
                 setReport(data.report);
                 onDiagnosticsRun?.();
+            } else if (data.error === 'diagnostics_busy') {
+                // The backend answers 409 with a code; show the localized sentence, never the raw code.
+                setError(uiText?.diagnostics_busy || 'A diagnostics run is already in progress. Try again in a moment.');
             } else {
                 setError(data.error || 'Failed to run diagnostics');
             }
@@ -593,7 +596,13 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
         } finally {
             setLoading(false);
         }
-    }, [onDiagnosticsRun]);
+    }, [onDiagnosticsRun, uiText]);
+
+    // Checks that did not finish, split by why: an `error` check never ran to the end, while the others
+    // stopped early (budget or deadline) and the report covers only what completed.
+    const incompleteChecks = Array.isArray(report?.incomplete_checks) ? report.incomplete_checks : [];
+    const failedCheckNames = incompleteChecks.filter(c => c?.reason === 'error').map(c => c.name).join(', ');
+    const stoppedCheckNames = incompleteChecks.filter(c => c?.reason !== 'error').map(c => c?.name).join(', ');
 
     // Load last report on component mount
     preactModules.useEffect(() => {
@@ -680,6 +689,17 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
             ${error ? html`
                 <div style="padding: 10px; background: rgba(244, 67, 54, 0.1); border: 1px solid rgba(244, 67, 54, 0.3); border-radius: 4px; color: #ff6b6b; font-size: 12px; margin-bottom: 12px;">
                     ⚠️ ${error}
+                </div>
+            ` : null}
+
+            ${stoppedCheckNames ? html`
+                <div id="diagnostics-partial-notice" style="padding: 10px; background: rgba(255, 152, 0, 0.1); border: 1px solid rgba(255, 152, 0, 0.3); border-radius: 4px; color: #ffb74d; font-size: 12px; margin-bottom: 12px;">
+                    ⏱️ ${(uiText?.diagnostics_partial_notice || 'Some checks stopped early, so these results are incomplete: {checks}.').replace('{checks}', stoppedCheckNames)}
+                </div>
+            ` : null}
+            ${failedCheckNames ? html`
+                <div id="diagnostics-check-failed-notice" style="padding: 10px; background: rgba(244, 67, 54, 0.1); border: 1px solid rgba(244, 67, 54, 0.3); border-radius: 4px; color: #ff6b6b; font-size: 12px; margin-bottom: 12px;">
+                    ⚠️ ${(uiText?.diagnostics_check_failed_notice || 'Some checks could not run: {checks}.').replace('{checks}', failedCheckNames)}
                 </div>
             ` : null}
 

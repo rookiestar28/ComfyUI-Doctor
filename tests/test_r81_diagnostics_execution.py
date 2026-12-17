@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import copy
 import inspect
 import threading
 import time
@@ -22,7 +23,7 @@ import pytest
 pytest.importorskip("aiohttp")
 
 from services.diagnostics import runner as runner_module  # noqa: E402
-from services.diagnostics.checks import model_assets  # noqa: E402
+from services.diagnostics.checks import get_registered_checks, model_assets  # noqa: E402
 from services.diagnostics.models import HealthCheckRequest  # noqa: E402
 from services.diagnostics.runner import DiagnosticsRunner  # noqa: E402
 from tests.diagnostics_test_support import (  # noqa: E402
@@ -293,6 +294,25 @@ def test_r81_deadline_context_is_unset_outside_runs_and_reset_between_checks():
     assert ("first-end", True) in observed
     assert ("second-start", False) in observed, "a stale deadline leaked into the next check"
     assert runner_module.diagnostics_deadline_expired() is False
+
+
+def test_r81_real_checks_run_in_parallel_without_touching_the_shared_workflow():
+    """Two checks read one workflow dict at the same time, so no check may modify it."""
+    workflow = {
+        "nodes": [
+            {"id": 1, "type": "CheckpointLoaderSimple", "widgets_values": ["missing-model.safetensors"]},
+            {"id": 2, "type": "EmptyLatentImage", "widgets_values": [512, 512, 4]},
+            {"id": 3, "type": "KSampler", "widgets_values": [1, "fixed", 20, 7.0, "euler", "normal", 1.0]},
+            {"id": 4, "type": "LoadImage", "widgets_values": ["input.png", "image"]},
+        ],
+        "links": [],
+        "extra": {"doctor_metadata": {"privacy_mode": "basic", "base_url": "", "llm_model": ""}},
+    }
+    original = copy.deepcopy(workflow)
+    runner = _fresh_runner(dict(get_registered_checks()))
+    report = asyncio.run(runner.run(HealthCheckRequest(workflow=workflow, include_intent=False)))
+    assert workflow == original
+    assert report.to_dict()["incomplete_checks"] == [], report.to_dict()["incomplete_checks"]
 
 
 def test_r81_model_assets_publishes_extensions_before_paths():

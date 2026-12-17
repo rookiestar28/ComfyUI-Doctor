@@ -21,6 +21,7 @@ from ..models import (
     IssueTarget,
 )
 from . import register_check
+from ..runner import diagnostics_deadline_expired
 from ..node_identity import (
     NodeId,
     NodeIdentity,
@@ -280,8 +281,11 @@ def _get_comfy_model_paths() -> Dict[str, List[Path]]:
     except ImportError:
         logger.debug("folder_paths not available, using fallback detection")
 
-    _comfy_paths = paths
+    # IMPORTANT (R81): checks now run on two threads. Publish the extension registry BEFORE the paths:
+    # `_get_comfy_model_extensions` treats "paths cached" as "extensions cached", so a reader that saw
+    # the paths first would silently fall back to the default extension sets for the whole run.
     _comfy_extensions = extensions
+    _comfy_paths = paths
     return paths
 
 
@@ -342,6 +346,14 @@ def _resolve_contained_asset_path(
         return None
 
 
+class _ScanDeadlineReached(Exception):
+    """The check's deadline passed in the middle of a directory scan.
+
+    IMPORTANT (R81): a scan that ran out of time must abort the whole check. Returning "not found"
+    instead would report a file that exists as missing, a false finding worse than no finding.
+    """
+
+
 def _find_file_in_comfy_paths(
     filename: str,
     category: str = "checkpoints",
@@ -387,6 +399,8 @@ def _find_file_in_comfy_paths(
                 continue
 
             for subdir in contained_root.candidate.iterdir():
+                if diagnostics_deadline_expired():
+                    raise _ScanDeadlineReached
                 contained_subdir = _resolve_contained_asset_path(
                     contained_root.root,
                     subdir,
@@ -1130,6 +1144,8 @@ async def check_model_assets(
     checked_paths: set[tuple[str, Any, str, int]] = set()
 
     for context in node_contexts:
+        if diagnostics_deadline_expired():
+            return issues  # R81: the runner labels the truncated scan (reason `deadline`)
         node = context.source_node
         node_id = context.visible_node_id
         node_type = node.get("type", "")
@@ -1244,12 +1260,15 @@ async def check_model_assets(
                 continue
 
             # Try to find the file
-            (
-                found,
-                full_path,
-                containing_root,
-                invalid_candidate,
-            ) = _find_file_in_comfy_paths(value, category)
+            try:
+                (
+                    found,
+                    full_path,
+                    containing_root,
+                    invalid_candidate,
+                ) = _find_file_in_comfy_paths(value, category)
+            except _ScanDeadlineReached:
+                return issues  # R81: keep what was found; never report an unscanned file as missing
 
             if found and full_path is not None and containing_root is not None:
                 final_candidate = _resolve_contained_asset_path(

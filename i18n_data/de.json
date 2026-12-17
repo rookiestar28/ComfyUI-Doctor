@@ -292,6 +292,9 @@
     "trust_health_title": "Vertrauen & Gesundheit",
     "unknown_error": "Unknown Error",
     "validation_failed_count": "Validation failed for {0} output(s)",
-    "wait_seconds_hint": "Please wait, this may take a few seconds..."
+    "wait_seconds_hint": "Please wait, this may take a few seconds...",
+    "diagnostics_busy": "Eine Diagnose läuft bereits. Bitte versuchen Sie es gleich noch einmal.",
+    "diagnostics_check_failed_notice": "Einige Prüfungen konnten nicht ausgeführt werden: {checks}.",
+    "diagnostics_partial_notice": "Einige Prüfungen wurden vorzeitig beendet, daher ist dieses Ergebnis unvollständig: {checks}."
   }
 }

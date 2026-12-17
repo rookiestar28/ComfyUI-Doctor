@@ -145,6 +145,8 @@ class HealthReport:
         counts: Summary counts by severity
         issues: List of detected issues
         intent_signature: Optional intent signature (when enabled)
+        incomplete_checks: Checks that did not finish, as ``{"name", "reason"}`` (reason is one of
+            ``timeout``, ``error``, ``not_started``, ``deadline``); empty for a complete run
     """
     report_id: str
     timestamp: str
@@ -155,6 +157,12 @@ class HealthReport:
     counts: IssueCounts
     issues: List[HealthIssue] = field(default_factory=list)
     intent_signature: Optional["IntentSignature"] = None
+    incomplete_checks: List[Dict[str, str]] = field(default_factory=list)
+
+    @property
+    def partial(self) -> bool:
+        """True when at least one check did not finish, so the score covers only what completed."""
+        return bool(self.incomplete_checks)
 
     def to_dict(self) -> Dict[str, Any]:
         result = {
@@ -166,6 +174,8 @@ class HealthReport:
             "health_score": self.health_score,
             "counts": self.counts.to_dict(),
             "issues": [issue.to_dict() for issue in self.issues],
+            "partial": self.partial,
+            "incomplete_checks": [dict(entry) for entry in self.incomplete_checks],
         }
         if self.intent_signature:
             result["intent_signature"] = self.intent_signature.to_dict()

@@ -292,6 +292,9 @@
     "trust_health_title": "신뢰 및 상태",
     "unknown_error": "Unknown Error",
     "validation_failed_count": "Validation failed for {0} output(s)",
-    "wait_seconds_hint": "Please wait, this may take a few seconds..."
+    "wait_seconds_hint": "Please wait, this may take a few seconds...",
+    "diagnostics_busy": "진단이 이미 실행 중입니다. 잠시 후 다시 시도하세요.",
+    "diagnostics_check_failed_notice": "일부 검사를 실행하지 못했습니다: {checks}.",
+    "diagnostics_partial_notice": "일부 검사가 중간에 중단되어 이 결과는 불완전합니다: {checks}."
   }
 }

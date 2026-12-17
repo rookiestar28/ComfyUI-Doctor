@@ -292,6 +292,9 @@
     "trust_health_title": "Confiance et Santé",
     "unknown_error": "Unknown Error",
     "validation_failed_count": "Validation failed for {0} output(s)",
-    "wait_seconds_hint": "Please wait, this may take a few seconds..."
+    "wait_seconds_hint": "Please wait, this may take a few seconds...",
+    "diagnostics_busy": "Un diagnostic est déjà en cours. Réessayez dans un instant.",
+    "diagnostics_check_failed_notice": "Certaines vérifications n'ont pas pu s'exécuter : {checks}.",
+    "diagnostics_partial_notice": "Certaines vérifications se sont arrêtées prématurément ; ces résultats sont donc incomplets : {checks}."
   }
 }

@@ -293,6 +293,9 @@
     "trust_health_title": "信任與健康",
     "unknown_error": "未知錯誤",
     "validation_failed_count": "驗證失敗（共 {0} 個輸出）",
-    "wait_seconds_hint": "請稍候，這可能需要幾秒鐘..."
+    "wait_seconds_hint": "請稍候，這可能需要幾秒鐘...",
+    "diagnostics_busy": "診斷正在執行中，請稍後再試。",
+    "diagnostics_check_failed_notice": "部分檢查無法執行：{checks}。",
+    "diagnostics_partial_notice": "部分檢查提前停止，因此這份結果並不完整：{checks}。"
   }
 }

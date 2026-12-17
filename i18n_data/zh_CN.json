@@ -292,6 +292,9 @@
     "trust_health_title": "信任与健康",
     "unknown_error": "未知错误",
     "validation_failed_count": "验证失败（共 {0} 个输出）",
-    "wait_seconds_hint": "请稍候，这可能需要几秒钟..."
+    "wait_seconds_hint": "请稍候，这可能需要几秒钟...",
+    "diagnostics_busy": "诊断正在运行中，请稍后再试。",
+    "diagnostics_check_failed_notice": "部分检查无法运行：{checks}。",
+    "diagnostics_partial_notice": "部分检查提前停止，因此该结果并不完整：{checks}。"
   }
 }
