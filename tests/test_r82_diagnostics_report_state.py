@@ -332,3 +332,65 @@ def test_r82_t8_one_setting_costs_one_warning_through_the_route(cuda, vram_gb):
     assert [issue["title"] for issue in report["issues"]] == ["Review Batch Size"]
     assert report["health_score"] == 90
     assert report.get("partial") is False
+
+
+# ---------------------------------------------------------------------------------------------- CR-1
+def _legacy_store_file(directory):
+    """A history file as an earlier version wrote it: no partial, incomplete_checks or status_counts."""
+    import json
+
+    report = {
+        "report_id": "legacy-1",
+        "timestamp": utc_isoformat(utc_now()),
+        "duration_ms": 5,
+        "scope": "manual",
+        "workflow_hash": "legacyhash",
+        "health_score": 90,
+        "counts": {"critical": 0, "warning": 1, "info": 0},
+        "issues": [{
+            "issue_id": "legacy-issue", "category": "performance", "severity": "warning",
+            "title": "t", "summary": "s", "status": "open", "evidence": [], "recommendation": [],
+        }],
+    }
+    path = directory / "diagnostics_history.json"
+    path.write_text(json.dumps({
+        "reports": {"legacy-1": report},
+        # Older versions also seeded an `open` entry for every issue; it must be read as absent.
+        "issue_status": {"legacy-issue": "open"},
+    }), encoding="utf-8")
+    return path
+
+
+def test_r82_cr1_a_report_stored_before_the_upgrade_reads_as_complete(tmp_path):
+    from services.diagnostics.store import DiagnosticsStore
+
+    _legacy_store_file(tmp_path)
+    store = DiagnosticsStore(storage_dir=str(tmp_path))
+    assert store.get_issue_status("legacy-issue") is None, "a legacy open entry means absent"
+
+    report = store.get_report("legacy-1")
+    assert report["partial"] is False and report["incomplete_checks"] == []
+    assert report["status_counts"] == {"open": 1, "acknowledged": 0, "ignored": 0, "resolved": 0}
+    assert report["health_score"] == 90
+
+    [row] = store.get_history()
+    assert row["status_counts"]["open"] == 1 and row["health_score"] == 90
+
+
+def test_r82_cr1_the_last_report_route_serves_a_legacy_report_with_the_new_fields(tmp_path):
+    with DoctorRouteHarness() as harness:
+        runner = harness.module("services.diagnostics.runner").get_diagnostics_runner()
+        store = harness.module("services.diagnostics.store").get_diagnostics_store()
+        _legacy_store_file(store.storage_dir)
+        store._load()
+        runner._last_report = None
+
+        async def scenario(client):
+            _, body = await _call(client, "GET", "/doctor/health_report")
+            return body
+
+        body = harness.run(scenario)
+
+    assert body.get("source") == "history"
+    assert body["report"]["partial"] is False and body["report"]["incomplete_checks"] == []
+    assert body["report"]["status_counts"]["open"] == 1

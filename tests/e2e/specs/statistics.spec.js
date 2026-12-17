@@ -1040,6 +1040,12 @@ test.describe('Statistics Dashboard', () => {
   test('should not stamp the diagnostics request and should explain a busy run in words', async ({ page }) => {
     let posted = null;
     let respondBusy = false;
+    let lastReport = null;
+    // A successful run refreshes the statistics view, which remounts the diagnostics section and reads the
+    // last report back, exactly as the real backend serves it.
+    await page.route('**/doctor/health_report', route => {
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, report: lastReport }) });
+    });
     await page.route('**/doctor/health_check', route => {
       posted = JSON.parse(route.request().postData() || '{}');
       if (respondBusy) {
@@ -1049,13 +1055,11 @@ test.describe('Statistics Dashboard', () => {
         });
         return;
       }
-      route.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ success: true, report: {
-          report_id: 'r81-run', timestamp: Date.now(), health_score: 100, duration_ms: 12, issues: [],
-          partial: false, incomplete_checks: [],
-        } }),
-      });
+      lastReport = {
+        report_id: 'r81-run', timestamp: Date.now(), health_score: 100, duration_ms: 12, issues: [],
+        partial: false, incomplete_checks: [],
+      };
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, report: lastReport }) });
     });
 
     await page.reload();

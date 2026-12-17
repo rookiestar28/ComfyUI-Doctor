@@ -312,6 +312,13 @@ class DiagnosticsStore:
             issue["status"] = self._issue_status.get(issue.get("issue_id"), IssueStatus.OPEN).value
             issues.append(issue)
         merged["issues"] = issues
+        # A report stored by an earlier version has neither field; it ran every check, so it is complete.
+        stored_incomplete = report.get("incomplete_checks")
+        incomplete = [dict(entry) for entry in stored_incomplete if isinstance(entry, dict)] if isinstance(
+            stored_incomplete, list
+        ) else []
+        merged["incomplete_checks"] = incomplete
+        merged["partial"] = bool(incomplete)
         score, counts, status_counts = HealthReport.summarize(
             (issue.get("severity", ""), issue["status"]) for issue in issues
         )
