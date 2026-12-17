@@ -32,6 +32,7 @@ from .models import (
     IssueCategory,
     IssueSeverity,
     IssueStatus,
+    InvalidIssueStatus,
     DiagnosticsScope,
     SignalSource,
     # Data classes
@@ -64,6 +65,7 @@ __all__ = [
     "IssueCategory",
     "IssueSeverity",
     "IssueStatus",
+    "InvalidIssueStatus",
     "DiagnosticsScope",
     "SignalSource",
     # Data classes

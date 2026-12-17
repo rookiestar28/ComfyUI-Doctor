@@ -162,7 +162,17 @@ always kept. Every report carries two fields that say whether the run was comple
 - `partial` is `true` when at least one check did not finish, so the score and the issue list cover only what completed.
 - `incomplete_checks` lists those checks as `{"name", "reason"}`. The reason is `timeout` (it was still running when its budget ended and was abandoned), `not_started` (the pool stayed busy until the global budget ended), `deadline` (it returned after its own deadline, so its results are kept but its scan was cut short), or `error` (it raised; the report never quotes the exception text). The intent signature appears under the name `intent_signature`.
 
-A report without these fields (stored by an earlier version) reads as complete. Only one diagnostics run executes at a time:
+Each diagnostics run reads the current host state, so a result is never reused for a later request.
+
+Issue statuses are `open`, `acknowledged`, `ignored` and `resolved`, and the report you receive always has the
+statuses the user already chose applied, together with the score they imply. Ignored and resolved issues are not
+scored and are not counted in `counts`; acknowledged issues still count. `status_counts` gives the number of issues
+in each status. A `resolved` issue that a later run detects again re-opens; `ignored` and `acknowledged` stay.
+`POST /doctor/health_ack` accepts those four values (`open` re-opens an issue); a missing `status` means
+`acknowledged`, and any other value returns HTTP `400` with the error code `invalid_status` and changes nothing.
+Statuses are kept only while a retained report still contains the issue.
+
+A report without the completeness fields (stored by an earlier version) reads as complete. Only one diagnostics run executes at a time:
 `POST /doctor/health_check` waits for a running one up to the global budget and then returns HTTP `409` with the error code `diagnostics_busy`.
 
 An issue target's `node_id` may be a nonnegative safe integer or an opaque string of up to 1024

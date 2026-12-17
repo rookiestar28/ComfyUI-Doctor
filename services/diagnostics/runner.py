@@ -133,7 +133,9 @@ class DiagnosticsRunner:
     - Keep every completed result and list the checks that did not finish
     - Aggregate issues and compute health score
     - Optionally compute intent signature
-    - Cache results for short TTL
+
+    Every run reads the current host state (model folders, installed packages, GPU memory), so a run's
+    result is never reused for a later request, whatever the workflow hash says.
     """
 
     # Configuration
@@ -144,12 +146,10 @@ class DiagnosticsRunner:
     CHECK_TIMEOUT_MS_BY_NAME: Dict[str, int] = {}
     MAX_WORKERS = 2
     WORKER_NAME_PREFIX = "doctor-diag"
-    CACHE_TTL_SECONDS = 60  # Cache results for 60s
 
     def __init__(self):
         self._checks: List[Callable[[Dict[str, Any], HealthCheckRequest], Awaitable[List[HealthIssue]]]] = []
         self._check_names: List[str] = []
-        self._cache: Dict[str, tuple[HealthReport, float]] = {}  # (report, timestamp)
         self._last_report: Optional[HealthReport] = None
         self._intent_scorer: Optional[Any] = None  # Set by services/intent
         self._executor: Optional[ThreadPoolExecutor] = None
@@ -194,6 +194,7 @@ class DiagnosticsRunner:
         - Normalize node IDs to strings
         - Sort nodes by ID for stable ordering
         - Exclude viewport/UI state (extra.ds)
+        - Exclude the per-request diagnostics context (extra.doctor_metadata)
         """
         if not workflow:
             return {}
@@ -232,11 +233,12 @@ class DiagnosticsRunner:
         }
 
         # Include extra graph properties if present
-        # NOTE: Exclude 'ds' (viewport/zoom state) as it's UI-only
+        # NOTE: Exclude 'ds' (viewport/zoom state) as it's UI-only. Also exclude 'doctor_metadata': the
+        # sidebar injects it per request (privacy mode, endpoint, model), so it describes the request
+        # and not the workflow, and it would make the hash of an unchanged workflow differ on every run.
         if "extra" in workflow and isinstance(workflow["extra"], dict):
             extra = workflow["extra"]
-            # Only include workflow-relevant extra fields (not ds)
-            workflow_extra = {k: v for k, v in extra.items() if k not in ("ds",)}
+            workflow_extra = {k: v for k, v in extra.items() if k not in ("ds", "doctor_metadata")}
             if workflow_extra:
                 canonical["extra"] = workflow_extra
 
@@ -247,32 +249,6 @@ class DiagnosticsRunner:
         canonical = self.canonicalize_workflow(workflow)
         json_str = json.dumps(canonical, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(json_str.encode()).hexdigest()[:32]
-
-    def _get_cache_key(self, workflow_hash: str, request: HealthCheckRequest) -> str:
-        """Generate cache key from workflow hash and options."""
-        options_str = f"{request.include_intent}:{request.max_paths}"
-        return f"{workflow_hash}:{options_str}"
-
-    def _get_cached_report(self, cache_key: str) -> Optional[HealthReport]:
-        """Get cached report if still valid."""
-        if cache_key in self._cache:
-            report, timestamp = self._cache[cache_key]
-            if time.time() - timestamp < self.CACHE_TTL_SECONDS:
-                logger.debug(f"Cache hit for {cache_key[:16]}...")
-                return report
-            else:
-                del self._cache[cache_key]
-        return None
-
-    def _cache_report(self, cache_key: str, report: HealthReport):
-        """Cache a report with current timestamp."""
-        self._cache[cache_key] = (report, time.time())
-        # Limit cache size
-        if len(self._cache) > 100:
-            # Remove oldest entries
-            oldest = sorted(self._cache.items(), key=lambda x: x[1][1])[:50]
-            for key, _ in oldest:
-                del self._cache[key]
 
     # ------------------------------------------------------------------ execution (R81)
     def _get_executor(self) -> ThreadPoolExecutor:
@@ -378,12 +354,6 @@ class DiagnosticsRunner:
         workflow = request.workflow or {}
         workflow_hash = self.compute_workflow_hash(workflow)
 
-        # Check cache
-        cache_key = self._get_cache_key(workflow_hash, request)
-        cached = self._get_cached_report(cache_key)
-        if cached:
-            return cached
-
         loop = asyncio.get_running_loop()
         started: "set[str]" = set()
         global_budget = self.DEFAULT_GLOBAL_TIMEOUT_MS / 1000.0
@@ -454,9 +424,6 @@ class DiagnosticsRunner:
             incomplete_checks=incomplete,
         )
 
-        # Cache and store. A partial report is never cached: a later run may complete the checks.
-        if not incomplete:
-            self._cache_report(cache_key, report)
         self._last_report = report
 
         logger.info(
@@ -467,12 +434,8 @@ class DiagnosticsRunner:
         return report
 
     def get_last_report(self) -> Optional[HealthReport]:
-        """Get the last computed report (cached)."""
+        """Get the last computed report."""
         return self._last_report
-
-    def clear_cache(self):
-        """Clear the report cache."""
-        self._cache.clear()
 
 
 # Global instance

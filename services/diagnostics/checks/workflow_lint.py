@@ -8,7 +8,6 @@ Analyzes workflow graph structure to detect:
 """
 
 import logging
-import math
 from typing import Dict, Any, FrozenSet, List, Set, Tuple
 
 from ..models import (
@@ -82,9 +81,6 @@ def _is_host_optional_slot(slot: Any) -> bool:
 
 # Parameter thresholds for anti-pattern detection
 PARAM_THRESHOLDS = {
-    "batch_size": 16,       # batch > 16 is usually a mistake
-    "width": 4096,          # resolution > 4096 is risky
-    "height": 4096,
     "steps": 150,           # steps > 150 is usually overkill
     "cfg": 30,              # CFG > 30 is usually too high
 }
@@ -387,9 +383,8 @@ def _check_parameter_antipatterns(
         if "KSampler" in node_type or "Sampler" in node_type:
             issues.extend(_check_sampler_params(identity, node_title, node_type, widgets_values))
 
-        # For EmptyLatentImage, check resolution
-        if "EmptyLatentImage" in node_type or "LatentImage" in node_type:
-            issues.extend(_check_latent_params(identity, node_title, node_type, widgets_values))
+        # R82: latent resolution and batch size are checked by the runtime performance check only, so one
+        # setting never costs the score twice.
 
         # Generic widget value checks
         issues.extend(_check_generic_widget_values(identity, node_title, node_type, widgets_values))
@@ -463,104 +458,6 @@ def _check_sampler_params(
                     target=target,
                 ))
                 break
-
-    return issues
-
-
-def _check_latent_params(
-    identity: NodeIdentity,
-    node_title: str,
-    node_type: str,
-    widgets_values: List[Any],
-) -> List[HealthIssue]:
-    """Check latent image nodes for resolution anti-patterns."""
-    issues: List[HealthIssue] = []
-    node_id = identity.node_id
-
-    # EmptyLatentImage widget order: width, height, batch_size
-    width = None
-    height = None
-    batch_size = None
-
-    for idx, value in enumerate(widgets_values):
-        if not isinstance(value, (int, float)):
-            continue
-
-        # IMPORTANT (R80): Infinity and NaN parse from JSON but `int()` raises on them; skip them like any
-        # other non-numeric entry instead of aborting the check.
-        if isinstance(value, float) and not math.isfinite(value):
-            continue
-
-        value = int(value)
-
-        # Detect based on typical value ranges
-        if 64 <= value <= 8192:
-            if width is None:
-                width = value
-            elif height is None:
-                height = value
-        elif 1 <= value <= 64:
-            batch_size = value
-
-    # Check for extreme resolutions
-    if width and width > PARAM_THRESHOLDS["width"]:
-        target = IssueTarget(node_id=node_id)
-        issues.append(HealthIssue(
-            issue_id=HealthIssue.generate_issue_id("high_width", target, with_discriminator(f"{width}", identity)),
-            category=IssueCategory.PERFORMANCE,
-            severity=IssueSeverity.WARNING,
-            title="Very High Resolution Width",
-            summary=f"Node '{node_title}' ({identity.label}) has width {width}px, which requires significant VRAM",
-            evidence=[
-                f"Width: {width}px",
-                f"Threshold: {PARAM_THRESHOLDS['width']}px",
-            ],
-            recommendation=[
-                "Consider using a lower resolution and upscaling afterwards",
-                "High resolutions can cause VRAM issues or slow generation",
-            ],
-            target=target,
-        ))
-
-    if height and height > PARAM_THRESHOLDS["height"]:
-        target = IssueTarget(node_id=node_id)
-        issues.append(HealthIssue(
-            issue_id=HealthIssue.generate_issue_id("high_height", target, with_discriminator(f"{height}", identity)),
-            category=IssueCategory.PERFORMANCE,
-            severity=IssueSeverity.WARNING,
-            title="Very High Resolution Height",
-            summary=f"Node '{node_title}' ({identity.label}) has height {height}px, which requires significant VRAM",
-            evidence=[
-                f"Height: {height}px",
-                f"Threshold: {PARAM_THRESHOLDS['height']}px",
-            ],
-            recommendation=[
-                "Consider using a lower resolution and upscaling afterwards",
-                "High resolutions can cause VRAM issues or slow generation",
-            ],
-            target=target,
-        ))
-
-    # Check for high batch sizes
-    if batch_size and batch_size > PARAM_THRESHOLDS["batch_size"]:
-        target = IssueTarget(node_id=node_id)
-        issues.append(HealthIssue(
-            issue_id=HealthIssue.generate_issue_id("high_batch", target, with_discriminator(f"{batch_size}", identity)),
-            category=IssueCategory.PERFORMANCE,
-            severity=IssueSeverity.WARNING,
-            title="Very High Batch Size",
-            summary=f"Node '{node_title}' ({identity.label}) has batch size {batch_size}, which multiplies VRAM usage",
-            evidence=[
-                f"Batch size: {batch_size}",
-                f"Threshold: {PARAM_THRESHOLDS['batch_size']}",
-                "Each batch item requires additional VRAM",
-            ],
-            recommendation=[
-                f"Consider reducing batch size to {PARAM_THRESHOLDS['batch_size']} or below",
-                "Generate images sequentially if VRAM is limited",
-            ],
-            target=target,
-        ))
 
     return issues
 

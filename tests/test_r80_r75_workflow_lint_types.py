@@ -13,6 +13,9 @@ import copy
 
 import pytest
 
+from unittest.mock import patch
+
+from services.diagnostics.checks import runtime_performance
 from services.diagnostics.checks.workflow_lint import check_workflow_lint
 from services.diagnostics.models import HealthCheckRequest, IssueSeverity
 
@@ -81,10 +84,25 @@ def test_a_non_finite_latent_widget_is_skipped_for_that_node_alone(value):
     assert titles([issue for issue in odd if issue.target.node_id == 4]) == expected
 
 
-def test_a_non_finite_latent_widget_does_not_hide_the_other_widgets_of_its_node():
-    issues = diagnose(with_sibling({"id": 4, "type": "EmptyLatentImage", "inputs": [], "widgets_values": [NAN, 8192, 8192, 1]}))
+@pytest.mark.parametrize("value", [INF, -INF, NAN], ids=["inf", "-inf", "nan"])
+def test_a_non_finite_latent_widget_does_not_hide_the_other_widgets_of_its_node(value):
+    # R82: the latent resource rules moved from lint to the runtime performance check. The property stays:
+    # one unreadable widget disables only the rules that need it and never hides the readable ones.
+    widgets = [value, 8192, 8192, 1]
+    node = {"id": 4, "type": "EmptyLatentImage", "inputs": [], "widgets_values": widgets}
+
+    issues = diagnose(with_sibling(copy.deepcopy(node)))
     assert_sibling_kept(issues)
-    assert any(issue.title == "Very High Resolution Width" and issue.target.node_id == 4 for issue in issues)
+    assert [issue for issue in issues if issue.target.node_id == 4 and "Very High" in issue.title] == []
+
+    workflow = {"nodes": [copy.deepcopy(node)], "links": []}
+    request = HealthCheckRequest(workflow=workflow)
+    with patch.object(runtime_performance, "_get_env_info", return_value={"gpu_memory_gb": 0, "cuda_available": False}):
+        perf = asyncio.run(runtime_performance.check_runtime_performance(workflow, request))
+    assert sorted(issue.title for issue in perf) == ["Review Batch Size", "Very High Resolution Side"]
+    side = next(issue for issue in perf if issue.title == "Very High Resolution Side")
+    assert "?x8192" in side.summary, "the unreadable width is written as ? and the readable height is kept"
+    assert any("Batch Size: 8192" in line for issue in perf for line in issue.evidence)
 
 
 @pytest.mark.parametrize("link", [[1], {"a": 1}], ids=["list", "dict"])

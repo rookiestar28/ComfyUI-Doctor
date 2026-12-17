@@ -1826,6 +1826,7 @@ def register_api_routes(context: dict) -> None:
     # ---- F14: Proactive Diagnostics API Endpoints ----
     from .services.diagnostics import (
         DiagnosticsBusyError,
+        InvalidIssueStatus,
         get_diagnostics_runner,
         get_diagnostics_store,
         HealthCheckRequest,
@@ -1881,9 +1882,11 @@ def register_api_routes(context: dict) -> None:
             store = get_diagnostics_store()
             await asyncio.to_thread(store.save_report, report)
 
+            # R82: answer with the statuses the user already chose (and the score they imply), not
+            # with the raw run, so a rerun never shows an ignored issue as open again.
             return web.json_response({
                 "success": True,
-                "report": report.to_dict(),
+                "report": store.merge_report(report.to_dict()),
             })
         except Exception as e:
             logger.error(f"Health check API error: {str(e)}")
@@ -1901,14 +1904,14 @@ def register_api_routes(context: dict) -> None:
             runner = get_diagnostics_runner()
             report = runner.get_last_report()
 
+            store = get_diagnostics_store()
             if report:
                 return web.json_response({
                     "success": True,
-                    "report": report.to_dict(),
+                    "report": store.merge_report(report.to_dict()),
                 })
 
             # Fallback: Try to get latest from store (survives restart)
-            store = get_diagnostics_store()
             history = store.get_history(limit=1, offset=0)
             if history:
                 report_id = history[0].get("report_id")
@@ -1975,7 +1978,10 @@ def register_api_routes(context: dict) -> None:
             return _admin_denied_response(code, message)
 
         try:
-            ack_request = HealthAckRequest.from_dict(data)
+            try:
+                ack_request = HealthAckRequest.from_dict(data)
+            except InvalidIssueStatus as exc:
+                return _error_response(str(exc), status=400, code="invalid_status")
 
             if not ack_request.report_id or not ack_request.issue_id:
                 return _error_response(

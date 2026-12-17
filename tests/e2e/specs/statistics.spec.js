@@ -1037,7 +1037,7 @@ test.describe('Statistics Dashboard', () => {
     await expect(failed).toContainText('env_deps');
   });
 
-  test('should explain a busy diagnostics run in words', async ({ page }) => {
+  test('should not stamp the diagnostics request and should explain a busy run in words', async ({ page }) => {
     let posted = null;
     let respondBusy = false;
     await page.route('**/doctor/health_check', route => {
@@ -1064,7 +1064,9 @@ test.describe('Statistics Dashboard', () => {
 
     await page.click('#doctor-run-diagnostics-btn');
     await expect(page.locator('#diagnostics-health-score')).toHaveText('100');
+    // A per-click timestamp in the workflow made every request unique and defeated any result reuse.
     expect(posted.workflow.extra.doctor_metadata).toBeTruthy();
+    expect(Object.keys(posted.workflow.extra.doctor_metadata)).not.toContain('timestamp');
     await expect(page.locator('#diagnostics-partial-notice')).toHaveCount(0);
 
     respondBusy = true;

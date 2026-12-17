@@ -7,7 +7,7 @@ All models use dataclasses for deterministic serialization and validation.
 
 from dataclasses import dataclass, field, asdict
 from enum import Enum
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from datetime import datetime
 import hashlib
 import json
@@ -40,6 +40,20 @@ class IssueStatus(str, Enum):
     ACKNOWLEDGED = "acknowledged"
     IGNORED = "ignored"
     RESOLVED = "resolved"
+
+
+# Statuses that take an issue out of the score and the severity counts: the user decided it needs no
+# action (ignored) or has dealt with it (resolved). An acknowledged issue is still a finding and still counts.
+UNSCORED_STATUSES = frozenset({IssueStatus.IGNORED.value, IssueStatus.RESOLVED.value})
+_SEVERITY_PENALTY = {
+    IssueSeverity.CRITICAL.value: 30,
+    IssueSeverity.WARNING.value: 10,
+    IssueSeverity.INFO.value: 2,
+}
+
+
+class InvalidIssueStatus(ValueError):
+    """``POST /doctor/health_ack`` carried a status that is not one of the four known values."""
 
 
 class DiagnosticsScope(str, Enum):
@@ -174,6 +188,7 @@ class HealthReport:
             "health_score": self.health_score,
             "counts": self.counts.to_dict(),
             "issues": [issue.to_dict() for issue in self.issues],
+            "status_counts": self.count_statuses(self.issues),
             "partial": self.partial,
             "incomplete_checks": [dict(entry) for entry in self.incomplete_checks],
         }
@@ -182,39 +197,51 @@ class HealthReport:
         return result
 
     @staticmethod
-    def compute_health_score(issues: List[HealthIssue]) -> int:
-        """
-        Compute health score from issues.
+    def summarize(pairs: Iterable[Tuple[str, str]]) -> Tuple[int, IssueCounts, Dict[str, int]]:
+        """Score, severity counts and status counts for ``(severity, status)`` pairs.
 
-        Scoring:
-        - Start at 100
-        - Critical: -30 per issue
-        - Warning: -10 per issue
-        - Info: -2 per issue
-        - Minimum score is 0
+        IMPORTANT (R82): this is the only place that turns issues into a score. A fresh report, a
+        stored report read back, the history rows and the last-report route all call it, so the same
+        issues can never score differently on two paths. Only issues whose status is not in
+        ``UNSCORED_STATUSES`` are scored and counted by severity; ``status_counts`` covers every issue.
+
+        Scoring: start at 100; critical -30, warning -10, info -2 per scored issue; minimum 0.
         """
         score = 100
-        for issue in issues:
-            if issue.severity == IssueSeverity.CRITICAL:
-                score -= 30
-            elif issue.severity == IssueSeverity.WARNING:
-                score -= 10
-            elif issue.severity == IssueSeverity.INFO:
-                score -= 2
-        return max(0, score)
+        counts = IssueCounts()
+        status_counts = {status.value: 0 for status in IssueStatus}
+        for severity, status in pairs:
+            if status in status_counts:
+                status_counts[status] += 1
+            if status in UNSCORED_STATUSES:
+                continue
+            score -= _SEVERITY_PENALTY.get(severity, 0)
+            if severity == IssueSeverity.CRITICAL.value:
+                counts.critical += 1
+            elif severity == IssueSeverity.WARNING.value:
+                counts.warning += 1
+            elif severity == IssueSeverity.INFO.value:
+                counts.info += 1
+        return max(0, score), counts, status_counts
+
+    @staticmethod
+    def _pairs(issues: List[HealthIssue]) -> List[Tuple[str, str]]:
+        return [(issue.severity.value, issue.status.value) for issue in issues]
+
+    @staticmethod
+    def compute_health_score(issues: List[HealthIssue]) -> int:
+        """Compute the health score from issues (see ``summarize``)."""
+        return HealthReport.summarize(HealthReport._pairs(issues))[0]
 
     @staticmethod
     def count_issues(issues: List[HealthIssue]) -> IssueCounts:
-        """Count issues by severity."""
-        counts = IssueCounts()
-        for issue in issues:
-            if issue.severity == IssueSeverity.CRITICAL:
-                counts.critical += 1
-            elif issue.severity == IssueSeverity.WARNING:
-                counts.warning += 1
-            elif issue.severity == IssueSeverity.INFO:
-                counts.info += 1
-        return counts
+        """Count scored issues by severity (see ``summarize``)."""
+        return HealthReport.summarize(HealthReport._pairs(issues))[1]
+
+    @staticmethod
+    def count_statuses(issues: List[HealthIssue]) -> Dict[str, int]:
+        """Count all issues by status."""
+        return HealthReport.summarize(HealthReport._pairs(issues))[2]
 
 
 # ============================================================================
@@ -348,12 +375,22 @@ class HealthAckRequest:
 
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> "HealthAckRequest":
-        """Parse request from JSON dict."""
-        status_str = data.get("status", "acknowledged")
-        try:
-            status = IssueStatus(status_str)
-        except ValueError:
+        """Parse request from JSON dict.
+
+        A missing ``status`` means ``acknowledged``. A status that is present but not one of the four
+        known values (any type, including null) raises ``InvalidIssueStatus`` and stores nothing:
+        silently turning a typo into ``acknowledged`` hid the user's intent.
+        """
+        if "status" not in data:
             status = IssueStatus.ACKNOWLEDGED
+        else:
+            raw = data["status"]
+            try:
+                status = IssueStatus(raw) if isinstance(raw, str) else None
+            except ValueError:
+                status = None
+            if status is None:
+                raise InvalidIssueStatus("status must be one of: open, acknowledged, ignored, resolved")
 
         return HealthAckRequest(
             report_id=data.get("report_id", ""),

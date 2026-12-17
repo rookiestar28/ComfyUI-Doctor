@@ -88,14 +88,22 @@ class DiagnosticsStore:
                 data = json.load(f)
 
             self._reports = data.get("reports", {})
-            self._issue_status = {
-                k: IssueStatus(v) for k, v in data.get("issue_status", {}).items()
-            }
+            self._issue_status = {}
+            for issue_id, raw_status in data.get("issue_status", {}).items():
+                # One unreadable value must not discard every report and status. Older versions also
+                # stored an `open` entry for every issue ever seen; open means absent, so drop them.
+                try:
+                    status = IssueStatus(raw_status)
+                except ValueError:
+                    continue
+                if status is not IssueStatus.OPEN:
+                    self._issue_status[issue_id] = status
 
             logger.info(f"Loaded {len(self._reports)} diagnostic reports from store")
 
             # Apply retention on load
             self._apply_retention()
+            self._prune_issue_status()
 
         except Exception as e:
             logger.error(f"Failed to load diagnostics store: {e}")
@@ -150,6 +158,23 @@ class DiagnosticsStore:
             logger.info(f"Retention policy removed {removed} old reports")
             self._reports = valid_reports
 
+    def _prune_issue_status(self):
+        """Forget statuses of issues that no retained report mentions.
+
+        IMPORTANT (R82): the status map is keyed by issue id and used to be seeded with every id ever
+        seen and never pruned, so it grew without bound while its reports aged out. It must follow
+        retention: an id leaves the map when the last report that contains it is dropped.
+        """
+        if not self._issue_status:
+            return
+        live_ids = {
+            issue.get("issue_id")
+            for report in self._reports.values()
+            for issue in report.get("issues", [])
+        }
+        for issue_id in [k for k in self._issue_status if k not in live_ids]:
+            del self._issue_status[issue_id]
+
     def _parse_timestamp(self, ts: str) -> datetime:
         """Parse ISO timestamp, return UTC minimum on failure."""
         return parse_utc_timestamp(ts) or UTC_MIN
@@ -168,13 +193,15 @@ class DiagnosticsStore:
             # Store
             self._reports[report.report_id] = report_dict
 
-            # Update issue status cache
+            # A finding the user marked `resolved` that this run detects again is not resolved: drop
+            # its status so it re-opens (ignored and acknowledged are deliberate choices and stay).
             for issue in report.issues:
-                if issue.issue_id not in self._issue_status:
-                    self._issue_status[issue.issue_id] = issue.status
+                if self._issue_status.get(issue.issue_id) is IssueStatus.RESOLVED:
+                    del self._issue_status[issue.issue_id]
 
             # Apply retention
             self._apply_retention()
+            self._prune_issue_status()
 
             # Persist
             self._save()
@@ -195,8 +222,13 @@ class DiagnosticsStore:
             report = self._reports.get(report_id)
             if report:
                 # Merge current issue statuses
-                report = self._merge_issue_status(report)
+                report = self._merged(report)
             return report
+
+    def merge_report(self, report: Dict[str, Any]) -> Dict[str, Any]:
+        """A report dict with the current statuses applied and its score and counts recomputed."""
+        with self._lock:
+            return self._merged(report)
 
     def get_history(self, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         """
@@ -220,18 +252,20 @@ class DiagnosticsStore:
             # Apply pagination
             paginated = sorted_reports[offset:offset + limit]
 
-            # Return metadata only
-            return [
-                {
-                    "report_id": v.get("report_id"),
-                    "timestamp": v.get("timestamp"),
-                    "scope": v.get("scope"),
-                    "workflow_hash": v.get("workflow_hash"),
-                    "health_score": v.get("health_score"),
-                    "counts": v.get("counts"),
-                }
-                for _, v in paginated
-            ]
+            # Return metadata only; score and counts are recomputed from the current statuses
+            history = []
+            for _, stored in paginated:
+                merged = self._merged(stored)
+                history.append({
+                    "report_id": merged.get("report_id"),
+                    "timestamp": merged.get("timestamp"),
+                    "scope": merged.get("scope"),
+                    "workflow_hash": merged.get("workflow_hash"),
+                    "health_score": merged.get("health_score"),
+                    "counts": merged.get("counts"),
+                    "status_counts": merged.get("status_counts"),
+                })
+            return history
 
     def update_issue_status(self, report_id: str, issue_id: str, status: IssueStatus) -> bool:
         """
@@ -250,37 +284,41 @@ class DiagnosticsStore:
                 return False
 
             report = self._reports[report_id]
-            issues = report.get("issues", [])
-
-            # Find and update issue
-            found = False
-            for issue in issues:
-                if issue.get("issue_id") == issue_id:
-                    issue["status"] = status.value
-                    found = True
-                    break
+            found = any(issue.get("issue_id") == issue_id for issue in report.get("issues", []))
 
             if found:
-                # Also update global status cache
-                self._issue_status[issue_id] = status
+                # The map is the single source of truth for statuses; open means absent.
+                if status is IssueStatus.OPEN:
+                    self._issue_status.pop(issue_id, None)
+                else:
+                    self._issue_status[issue_id] = status
                 self._save()
                 logger.info(f"Updated issue {issue_id} status to {status.value}")
 
             return found
 
-    def _merge_issue_status(self, report: Dict[str, Any]) -> Dict[str, Any]:
-        """Merge current issue statuses into report."""
-        report = report.copy()
-        issues = report.get("issues", [])
-        updated_issues = []
-        for issue in issues:
-            issue = issue.copy()
-            issue_id = issue.get("issue_id")
-            if issue_id in self._issue_status:
-                issue["status"] = self._issue_status[issue_id].value
-            updated_issues.append(issue)
-        report["issues"] = updated_issues
-        return report
+    def _merged(self, report: Dict[str, Any]) -> Dict[str, Any]:
+        """Apply the current statuses to a report dict and recompute what depends on them.
+
+        IMPORTANT (R82): every path that hands a report to a client goes through here (the run
+        response, the last-report route, a stored report, the history rows). The stored copy keeps the
+        score of the run that produced it, which goes stale the moment the user ignores an issue, so a
+        client must never be given a stored score. Callers hold ``self._lock``.
+        """
+        merged = dict(report)
+        issues = []
+        for issue in report.get("issues", []):
+            issue = dict(issue)
+            issue["status"] = self._issue_status.get(issue.get("issue_id"), IssueStatus.OPEN).value
+            issues.append(issue)
+        merged["issues"] = issues
+        score, counts, status_counts = HealthReport.summarize(
+            (issue.get("severity", ""), issue["status"]) for issue in issues
+        )
+        merged["health_score"] = score
+        merged["counts"] = counts.to_dict()
+        merged["status_counts"] = status_counts
+        return merged
 
     def get_issue_status(self, issue_id: str) -> Optional[IssueStatus]:
         """Get the current status of an issue."""

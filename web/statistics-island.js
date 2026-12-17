@@ -568,8 +568,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
             workflow.extra.doctor_metadata = {
                 privacy_mode: getDoctorSetting("Doctor.Privacy.Mode", "basic", window.app),
                 base_url: getDoctorSetting("Doctor.LLM.BaseUrl", "", window.app),
-                llm_model: getDoctorSetting("Doctor.LLM.Model", "", window.app),
-                timestamp: Date.now()
+                llm_model: getDoctorSetting("Doctor.LLM.Model", "", window.app)
             };
 
             const res = await fetch('/doctor/health_check', {

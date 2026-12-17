@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from services.diagnostics.checks import model_assets, signature_packs, workflow_lint
+from services.diagnostics.checks import model_assets, runtime_performance, signature_packs, workflow_lint
 from services.diagnostics.models import HealthCheckRequest
 
 OPAQUE = "insert:synthetic-operation:root:node:9"
@@ -169,12 +169,21 @@ def test_lint_keeps_every_check_for_a_corrupt_node():
     }
     missing = {"type": "MissingThing", "title": "Missing", "properties": {"missing_node": True}}
     issues = lint({"nodes": [latent, missing], "links": []})
-    assert {i.title for i in issues} == {
-        "Broken Link Reference", "Missing Custom Node", "Very High Resolution Width",
-        "Very High Resolution Height", "Very High Batch Size",
-    }
+    # R82: the three latent resource rules moved to the runtime performance check (see the next test).
+    assert {i.title for i in issues} == {"Broken Link Reference", "Missing Custom Node"}
     assert all(i.target.to_dict() == {} for i in issues)
     assert len({i.issue_id for i in issues}) == len(issues)
+
+
+def test_performance_check_keeps_the_latent_findings_of_a_corrupt_node_untargeted():
+    # R82: the property the lint test above used to hold for the latent rules, at their new owner.
+    latent = {"type": "EmptyLatentImage", "title": "Latent", "widgets_values": [8192, 8192, 32]}
+    request = HealthCheckRequest(workflow={"nodes": [latent], "links": []})
+    with patch.object(runtime_performance, "_get_env_info", return_value={"gpu_memory_gb": 0, "cuda_available": False}):
+        issues = asyncio.run(runtime_performance.check_runtime_performance(request.workflow, request))
+    assert sorted(i.title for i in issues) == ["Extreme Resolution Detected", "Review Batch Size"]
+    assert all(i.target.node_id is None for i in issues)
+    assert len({i.issue_id for i in issues}) == 2
 
 
 def test_lint_gives_distinct_deterministic_ids_to_identical_corrupt_nodes():
@@ -239,9 +248,6 @@ LINT_GOLDEN = [
     ("Unknown Node Type", "fd154785651f6e68", {"node_id": "09"}),  # pragma: allowlist secret
     ("Missing Custom Node", "9cfe2b52c47234b9", {"node_id": 11}),  # pragma: allowlist secret
     ("Very High Step Count", "659aa0fe8f868c8a", {"node_id": 5}),
-    ("Very High Resolution Width", "cea256e96d9d0461", {"node_id": 7}),  # pragma: allowlist secret
-    ("Very High Resolution Height", "2c95dab719bad184", {"node_id": 7}),  # pragma: allowlist secret
-    ("Very High Batch Size", "aa57e6d31b160b4e", {"node_id": 7}),  # pragma: allowlist secret
     ("Unusually Large Parameter Value", "6dc5cb9c8c7155cd", {"node_id": "09"}),
 ]
 
