@@ -576,6 +576,33 @@ class DoctorRouteHarness:
             return loaded
         return importlib.import_module(full_name)
 
+    def configure_torch(self, *, cuda: bool = False, vram_gb: float = 0.0) -> bool:
+        """Complete the harness' minimal ``torch`` stub so the environment checks can run on it.
+
+        The stock stub has no ``torch.backends``, so ``env_deps`` and ``runtime_performance`` raise
+        ``AttributeError`` under the harness. A real or foreign ``torch`` is left untouched (returns False).
+        The module-level environment cache is cleared so the next check reads the configured device.
+        """
+        torch = sys.modules.get("torch")
+        if torch is None or not (
+            getattr(torch, "__version__", "") == "0.0-harness-stub" or getattr(torch, "_doctor_harness_stub", False)
+        ):
+            return False
+        torch._doctor_harness_stub = True  # type: ignore[attr-defined]
+        torch.__version__ = "2.9.0"  # at or above the baseline version, so env_deps adds no finding
+        torch.backends = types.SimpleNamespace(  # type: ignore[attr-defined]
+            mps=types.SimpleNamespace(is_available=lambda: False),
+            cudnn=types.SimpleNamespace(is_available=lambda: False, version=lambda: 0),
+        )
+        torch.cuda = types.SimpleNamespace(  # type: ignore[attr-defined]
+            is_available=lambda: bool(cuda),
+            get_device_name=lambda _index=0: "HARNESS-GPU",
+            get_device_properties=lambda _index=0: types.SimpleNamespace(total_memory=int(vram_gb * (1024 ** 3))),
+        )
+        torch.version = types.SimpleNamespace(cuda="0.0" if cuda else None)  # type: ignore[attr-defined]
+        self.module("services.diagnostics.checks.env_deps")._clear_env_cache()
+        return True
+
     @property
     def registered_operations(self) -> List[Tuple[str, str]]:
         if self._route_table is None:
