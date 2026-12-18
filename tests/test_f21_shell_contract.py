@@ -90,8 +90,10 @@ def test_only_the_shell_construction_adds_the_surface_class():
     restyle them half way. Each later slice adds the class to the root it restyles, in the same change.
     F22 is the first such slice: `tabs/chat_tab.js` adds it to the chat pane (`#doctor-tab-chat`) only; the file that
     creates every pane (`doctor_tabs.js`) never does, see the next test and `test_f22_chat_contract.py`.
+    F23 is the second: `tabs/stats_tab.js` adds it to the statistics pane (`#doctor-tab-stats`) only, see
+    `test_f23_stats_contract.py`.
     """
-    allowed = {"doctor_theme.js", "doctor.js", "chat_tab.js"}
+    allowed = {"doctor_theme.js", "doctor.js", "chat_tab.js", "stats_tab.js"}
     offenders = [
         path.relative_to(ROOT).as_posix()
         for path in js_files()
