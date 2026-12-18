@@ -87,6 +87,77 @@ test.describe('Doctor design stylesheet', () => {
   });
 });
 
+test.describe('the stylesheet changes nothing visible until a surface opts in', () => {
+  // F20 alone must not restyle today's sidebar or floating panel: the roots carry `.doctor-ui` (tokens only),
+  // and no root carries `.doctor-surface`. Legacy rules such as `.doctor-card` and `.doctor-select` share names
+  // with the primitives, so they are measured with the link present and again with the link removed.
+  const PROPS = [
+    'font-size', 'line-height', 'font-family', 'font-weight', 'color', 'background-color', 'background-image',
+    'padding-top', 'padding-left', 'border-top-width', 'border-top-left-radius', 'row-gap', 'display',
+    'box-shadow', 'width', 'transition-duration', 'overscroll-behavior-y',
+  ];
+
+  test('computed styles of the roots and of legacy elements are equal with and without the link', async ({ page }) => {
+    await mockHost(page);
+    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'none' });
+    await page.goto('test-harness.html');
+    await waitForDoctorReady(page, { timeout: 30000 });
+
+    const result = await page.evaluate(async (props) => {
+      // Probes for legacy names that no element uses today, placed where the legacy styles would reach them.
+      const sidebar = document.querySelector('.doctor-sidebar-content');
+      const panel = document.querySelector('#doctor-sidebar');
+      const mark = (parent, tag, className, id) => {
+        const el = document.createElement(tag);
+        el.className = className;
+        el.id = id;
+        el.textContent = 'x';
+        parent.appendChild(el);
+        return el;
+      };
+      mark(sidebar, 'div', 'doctor-card', 'probe-sidebar-card');
+      mark(sidebar, 'select', 'doctor-select', 'probe-sidebar-select');
+      mark(panel, 'div', 'doctor-card', 'probe-panel-card');
+      mark(panel, 'select', 'doctor-select', 'probe-panel-select');
+      mark(panel, 'button', 'doctor-btn', 'probe-panel-btn');
+      const targets = {
+        sidebarRoot: sidebar,
+        panelRoot: panel,
+        legacyCard: panel.querySelector('.doctor-card:not(#probe-panel-card)'),
+        legacyCardBody: panel.querySelector('.doctor-card-body'),
+        probeSidebarCard: document.getElementById('probe-sidebar-card'),
+        probeSidebarSelect: document.getElementById('probe-sidebar-select'),
+        probePanelCard: document.getElementById('probe-panel-card'),
+        probePanelSelect: document.getElementById('probe-panel-select'),
+        probePanelBtn: document.getElementById('probe-panel-btn'),
+        sidebarFirstChild: sidebar.firstElementChild,
+        sidebarContent: sidebar.querySelector('#doctor-tab-content'),
+      };
+      const missing = Object.entries(targets).filter(([, el]) => !el).map(([name]) => name);
+      const read = () => Object.fromEntries(Object.entries(targets).filter(([, el]) => el).map(([name, el]) => {
+        const computed = getComputedStyle(el);
+        return [name, Object.fromEntries(props.map((prop) => [prop, computed.getPropertyValue(prop)]))];
+      }));
+      const link = document.getElementById('doctor-theme-styles');
+      const withSheet = { loaded: Boolean(link?.sheet), values: read() };
+      link.remove();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read() };
+      return { missing, withSheet, withoutSheet };
+    }, PROPS);
+
+    expect(result.missing).toEqual([]);
+    expect(result.withSheet.loaded).toBe(true);
+    expect(result.withoutSheet.loaded).toBe(false);
+    for (const [name, values] of Object.entries(result.withSheet.values)) {
+      expect(values, `${name} with the link vs without it`).toEqual(result.withoutSheet.values[name]);
+    }
+    // No root carries the surface class, and the roots still carry the token class.
+    expect(await page.locator('.doctor-surface').count()).toBe(0);
+    expect(await page.locator('.doctor-sidebar-content.doctor-ui, #doctor-sidebar.doctor-ui').count()).toBe(2);
+  });
+});
+
 test.describe('Doctor roots follow the host palette', () => {
   const lanes = [
     ['inline-light', 'light'],
