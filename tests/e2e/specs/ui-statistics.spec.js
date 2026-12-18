@@ -560,13 +560,21 @@ for (const [theme, palette] of THEMES) {
       near(rects[1].width, rects[2].width, 0.5);
       near(rects[1].left - rects[0].right, 8, 0.5);
       near(rects[2].left - rects[1].right, 8, 0.5);
-      // The harness holds no error until one is reported, and a mark needs the error's timestamp: report one without a node
-      // first (the latest-error row names the node, so it stays absent), then wait for the island's poll to enable the buttons.
+      // Before any error: the latest-error meta is absent and the three actions are disabled (a mark needs an error's timestamp).
+      const meta = page.locator('#resolution-actions [data-role="latest-error"]');
+      expect(await meta.count()).toBe(0);
+      for (const id of ['btn-mark-resolved', 'btn-mark-unresolved', 'btn-mark-ignored']) {
+        await expect(page.locator(`#${id}`), id).toBeDisabled();
+      }
+      // An error without a node: the actions are enabled, the meta shows the time alone (it still says which error they act on)
+      // and the click posts the mark.
       await page.evaluate(() => window.app.Doctor.handleNewError({ last_error: 'RuntimeError: seed', error_summary: 'RuntimeError: seed', timestamp: '2026-12-18T17:00:00' }));
       await expect(page.locator('#btn-mark-resolved')).toBeEnabled();
+      await expect(meta).toHaveCount(1);
+      expect(((await meta.textContent()) || '').trim().length).toBeGreaterThan(0);
       await page.click('#btn-mark-resolved');
       await expect.poll(() => state.calls).toContain('POST /doctor/mark_resolved');
-      expect(await page.locator('#resolution-actions [data-role="latest-error"]').count()).toBe(0);
+      // An error with a node: the meta names the node.
       await page.evaluate(() => window.app.Doctor.handleNewError({
         last_error: 'RuntimeError: mock', error_summary: 'RuntimeError: mock', timestamp: '2026-12-18T17:19:48', node_context: { node_id: '99', node_name: 'LTXAVTextEncoderLoader' },
       }));
