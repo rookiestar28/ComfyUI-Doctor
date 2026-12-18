@@ -124,7 +124,9 @@ for (const [theme, palette] of THEMES) {
 
     test('SH-03 the title is 600 14/20 without an emoji and the version is a 11 px meta', async ({ page }) => {
       const title = page.locator('#doctor-shell-header h2');
-      await expect(title).toHaveText('Doctor');
+      // The title is the host-provided `sidebar_doctor_title` text (the mock host serves its own English table).
+      const mockTitle = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'tests', 'e2e', 'mocks', 'ui-text.json'), 'utf8')).en.sidebar_doctor_title;
+      await expect(title).toHaveText(mockTitle);
       expect(await styleOf(page, '#doctor-shell-header h2', ['font-weight', 'font-size', 'line-height', 'color', 'white-space']))
         .toEqual({
           'font-weight': '600', 'font-size': '14px', 'line-height': '20px', 'white-space': 'nowrap',
