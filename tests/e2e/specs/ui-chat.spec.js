@@ -220,14 +220,22 @@ for (const [theme, palette] of THEMES) {
               const [ox = 0, oy = 0, blur = 0, spread = 0] = lengths;
               grow({ left: Math.max(0, spread + blur - ox), right: Math.max(0, spread + blur + ox), top: Math.max(0, spread + blur - oy), bottom: Math.max(0, spread + blur + oy) });
             }
+            // Ring presence does not depend on its reach: an inward ring (negative offset) has a reach of 0.
+            const hasOutline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+            const hasShadowRing = style.boxShadow.split(/,(?![^(]*\))/).some((shadow) => {
+              if (!shadow.trim() || shadow.trim() === 'none' || /inset/.test(shadow)) return false;
+              const [, , blur = 0, spread = 0] = [...shadow.matchAll(/(-?[\d.]+)px/g)].map((m) => parseFloat(m[1]));
+              return blur > 0 || spread > 0;
+            });
             return {
               focusVisible: el.matches(':focus-visible'),
+              hasRing: hasOutline || hasShadowRing,
               outset,
               inside: { left: box.left - outset.left - column.left, right: column.right - (box.right + outset.right), top: box.top - outset.top - column.top },
             };
           });
           expect(result.focusVisible, `${selector} shows a keyboard focus ring`).toBe(true);
-          expect(Math.max(result.outset.left, result.outset.right), `${selector} has a ring`).toBeGreaterThan(0);
+          expect(result.hasRing, `${selector} has a ring`).toBe(true);
           expect(result.inside.left, `${selector}: ring clear of the left clip edge`).toBeGreaterThanOrEqual(-0.5);
           expect(result.inside.right, `${selector}: ring clear of the right clip edge`).toBeGreaterThanOrEqual(-0.5);
         }
