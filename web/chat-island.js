@@ -31,6 +31,7 @@ import {
 import { createErrorBoundaryAsync } from './ErrorBoundary.js';
 import { isDoctorErrorBoundariesEnabled } from './comfyui_frontend_compat.js';
 import { fixContextFromRecord } from './utils/workflow_ownership.js';
+import { buildChatHistory } from './utils/chat_history.js';
 import { describeLlmError } from './utils/llm_error_text.js';
 import { t } from './utils/i18n_fallback.js';
 
@@ -39,14 +40,6 @@ let preactModules = null;
 let fixHandler = null;
 
 const PENDING_REPLY = '...';
-
-// IMPORTANT: the chat route forwards history roles verbatim to the provider. Island-only bubbles
-// (error/system notices) and the pending placeholder must never be sent back as conversation history.
-function buildChatHistory(messages, pendingId) {
-    return messages
-        .filter((m) => m.id !== pendingId && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-        .map((m) => ({ role: m.role, content: m.content }));
-}
 
 function updateMessage(id, patch) {
     const messages = getMessages();
@@ -686,13 +679,24 @@ export async function renderChatIsland(container, props = {}, options = {}) {
     try {
         preactModules = await loadPreact();
         const { render, html } = preactModules;
+        // R5: the ErrorBoundary is loaded here, before the claim below, because it is an await too.
+        const useBoundary = isErrorBoundariesEnabled();
+        const ErrorBoundary = useBoundary ? await createErrorBoundaryAsync() : null;
+
+        // IMPORTANT (R85): `options.mayRender` is the late-island claim and must run AFTER every await above
+        // and BEFORE the first write to the container, with no await between it and the writes below.
+        // The registry gives up on a slow render after its timeout and fills the container with the vanilla
+        // fallback while this function is still waiting for the vendor files; once they arrive, the claim
+        // is the only thing that stops this island from wiping a fallback that has messages. Clearing
+        // first and claiming later (the earlier order) wipes a fallback it then decides to keep, and an
+        // await between the claim and the writes lets the fallback change after the decision.
+        if (options.mayRender && !options.mayRender()) return false;
         if (options.replace) {
             container.innerHTML = '';
         }
 
         // R5: Wrap with ErrorBoundary if feature is enabled
-        if (isErrorBoundariesEnabled()) {
-            const ErrorBoundary = await createErrorBoundaryAsync();
+        if (useBoundary) {
             render(html`
                 <${ErrorBoundary}
                     islandId="chat"

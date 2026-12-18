@@ -30,6 +30,7 @@ import {
     ownershipFromDetail,
     resolveOwnedTarget,
 } from "./utils/workflow_ownership.js";
+import { createVanillaChatState } from "./utils/vanilla_chat_state.js";
 
 /**
  * CRITICAL INITIALIZATION WARNING (Added 2026-01-03)
@@ -102,6 +103,8 @@ export class DoctorUI {
         // or on reconnect: a running prompt outlives a reconnect and its error can still arrive after
         // it; the map's own 32-entry bound keeps it small.
         this.promptWorkflows = createPromptWorkflowMap();
+        // R85: history, single in-flight request, Stop and Clear of the vanilla fallback chat.
+        this.vanillaChat = createVanillaChatState();
         this.MAX_EXECUTION_LINEAGE_ENTRIES = 200;
         this.lastIgnoredAccountPrecondition = null;
 
@@ -192,6 +195,8 @@ export class DoctorUI {
                 "settings_path": "ComfyUI Settings → Doctor",
                 "sidebar_hint": "Open the Doctor sidebar (left panel) to analyze with AI",
                 "locate_node_btn": "Locate Node on Canvas",
+                "stop_btn": "Stop Generating",
+                "generation_stopped_user": "Generation stopped by user.",
                 "locate_error_other_workflow": "This error came from a different workflow than the one open now",
                 "locate_error_class_mismatch": "The node with this ID is not the node that failed",
                 "no_errors": "No active errors detected.",
@@ -1823,6 +1828,9 @@ export class DoctorUI {
     }
 
     async startAIChat(data) {
+        // IMPORTANT (R85): refuse while a request is in flight BEFORE any DOM change; the notice below
+        // would otherwise stay in the transcript for an analysis that was never sent.
+        if (this.vanillaChat.busy) return;
         try {
             console.log('[Doctor] Starting AI chat with error data:', data);
             console.log('[Doctor] this.currentErrorData:', this.currentErrorData);
@@ -1860,6 +1868,9 @@ export class DoctorUI {
     addChatMessage(role, content) {
         if (!this.sidebarMessages) return;
 
+        // Any bubble means the fallback is in use (a late island must not take it over).
+        this.vanillaChat.markTouched();
+
         const msgDiv = document.createElement('div');
         msgDiv.style.cssText = role === 'user'
             ? 'background: #2b5c92; color: white; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; align-self: flex-end; max-width: 80%;'
@@ -1887,7 +1898,11 @@ export class DoctorUI {
     }
 
     async handleSendMessage() {
-        if (!this.sidebarInput || !this.currentErrorData) return;
+        // IMPORTANT (R85): busy is checked BEFORE the bubble is added and the composer is cleared, so a
+        // refused send (Enter or a second click during a request) neither shows a question that was never
+        // sent nor eats the user's text. There is deliberately no `currentErrorData` gate: the island
+        // answers questions with no error too, and the request then carries an empty error context.
+        if (!this.sidebarInput || this.vanillaChat.busy) return;
 
         const text = this.sidebarInput.value.trim();
         if (!text) return;
@@ -1900,7 +1915,39 @@ export class DoctorUI {
         await this.sendToAI(text);
     }
 
+    /** Reflect the in-flight state on the vanilla controls: Send is disabled and Stop shown while busy. */
+    syncVanillaChatControls() {
+        const busy = this.vanillaChat.busy;
+        if (this.sidebarSendBtn) {
+            this.sidebarSendBtn.disabled = busy;
+            this.sidebarSendBtn.style.opacity = busy ? '0.6' : '';
+        }
+        if (this.sidebarStopBtn) this.sidebarStopBtn.style.display = busy ? '' : 'none';
+    }
+
+    /**
+     * Blank and idle, the condition under which a late Preact island may take the chat container over
+     * (owner rule 2026-12-18: the fallback keeps it unless it is still empty). Unsent composer text is user
+     * input and counts as use.
+     */
+    isVanillaChatBlank() {
+        return this.vanillaChat.isPristine() && !(this.sidebarInput?.value || '').trim();
+    }
+
+    handleStopChat() {
+        this.vanillaChat.stop();
+    }
+
     async sendToAI(text) {
+        // IMPORTANT (R85): the single in-flight guard lives here because every send path (composer, Enter,
+        // the Analyze button) ends in this method. A refused call has no side effects.
+        const request = this.vanillaChat.beginRequest(text);
+        if (!request) return false;
+        this.syncVanillaChatControls();
+
+        let fullContent = '';
+        let failed = false;
+        let placeholderMsg = null;
         try {
             console.log('[Doctor] sendToAI called with text:', text.substring(0, 100));
 
@@ -1912,7 +1959,8 @@ export class DoctorUI {
             console.log('[Doctor] LLM Settings:', { baseUrl, model, language, hasApiKey: !!apiKey });
 
             const payload = {
-                messages: [{ role: 'user', content: text }],
+                // The same history the island sends (shared filter), ending with this question.
+                messages: request.messages,
                 error_context: buildChatErrorContext(this.currentErrorData),
                 intent: 'chat',
                 selected_nodes: [],
@@ -1932,13 +1980,10 @@ export class DoctorUI {
             });
 
             // Add placeholder assistant message
-            const placeholderMsg = this.addChatMessage('assistant', 'Thinking...');
+            placeholderMsg = this.addChatMessage('assistant', 'Thinking...');
             console.log('[Doctor] Placeholder message added');
 
             try {
-                let fullContent = '';
-                const controller = new AbortController();
-
                 console.log('[Doctor] Calling DoctorAPI.streamChat...');
                 await DoctorAPI.streamChat(
                     payload,
@@ -1946,28 +1991,45 @@ export class DoctorUI {
                         console.log('[Doctor] Received chunk:', chunk);
                         if (chunk.delta) {
                             fullContent += chunk.delta;
-                            placeholderMsg.textContent = fullContent;
+                            if (placeholderMsg) placeholderMsg.textContent = fullContent;
                         }
                     },
                     (error) => {
                         console.error("[Doctor] Stream error:", error);
-                        placeholderMsg.textContent = `Error: ${describeLlmError(error.message, this.uiText)}`;
+                        failed = true;
+                        if (placeholderMsg) placeholderMsg.textContent = `Error: ${describeLlmError(error.message, this.uiText)}`;
                     },
-                    controller.signal
+                    request.signal
                 );
                 console.log('[Doctor] DoctorAPI.streamChat completed');
             } catch (e) {
                 console.error('[Doctor] AI request failed:', e);
                 console.error('[Doctor] Error stack:', e.stack);
-                placeholderMsg.textContent = `Error: ${describeLlmError(e.message, this.uiText)}`;
+                failed = true;
+                if (placeholderMsg) placeholderMsg.textContent = `Error: ${describeLlmError(e.message, this.uiText)}`;
             }
         } catch (outerError) {
+            failed = true;
             console.error('[Doctor] sendToAI outer catch:', outerError);
             console.error('[Doctor] Outer error stack:', outerError.stack);
+        } finally {
+            // History keeps what the user saw as the assistant's text: a failure shows the error text in
+            // the bubble, so its partial content is not recorded. A reply cut short by Stop is kept.
+            const outcome = this.vanillaChat.finishRequest(request.token, failed ? '' : fullContent);
+            if (outcome.applied) {
+                if (outcome.stoppedByUser && !fullContent && placeholderMsg) {
+                    placeholderMsg.textContent = this.getUIText('generation_stopped_user');
+                }
+                this.syncVanillaChatControls();
+            }
         }
+        return true;
     }
 
     handleClearChat() {
+        // Clear is state first: abort the request, forget the history, and make a late stream inert.
+        this.vanillaChat.clear();
+        this.syncVanillaChatControls();
         if (!this.sidebarMessages) return;
         this.sidebarMessages.innerHTML = `
             <div style="text-align: center; padding: 20px; color: #888;">

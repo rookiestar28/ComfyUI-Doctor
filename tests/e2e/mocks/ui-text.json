@@ -6,6 +6,8 @@
     "tab_chat": "Chat",
     "tab_stats": "Stats",
     "tab_settings": "Settings",
+    "stop_btn": "Stop Generating",
+    "generation_stopped_user": "Generation stopped by user.",
     "fix_error_other_workflow": "This fix was written for a different workflow than the one open now",
     "fix_error_class_mismatch": "The node with this ID is not the node this fix was written for",
     "locate_error_other_workflow": "This error came from a different workflow than the one open now",

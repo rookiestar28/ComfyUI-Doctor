@@ -8,6 +8,46 @@ import { register, mount, unmount } from "../island_registry.js";
 import { activateChatIsland, renderChatIsland, unmountChatIsland } from "../chat-island.js";
 import { isPreactEnabled } from "../preact-loader.js";
 import { applyProviderQuickSwitch, getProviderQuickSwitchState } from "../llm_provider_quick_switch.js";
+import { doctorContext } from "../doctor_state.js";
+
+// R85: which containers hold the vanilla fallback, which a late Preact island took over, and which it was
+// refused. WeakSets: a destroyed sidebar container must not be kept alive by this bookkeeping.
+const vanillaOwned = new WeakSet();
+const lateIslands = new WeakSet();
+const keptVanilla = new WeakSet();
+
+/**
+ * The late-island claim, called by renderChatIsland right before it writes to the container.
+ *
+ * IMPORTANT (R85): the island registry gives up on a slow render after its timeout and fills the
+ * container with the vanilla fallback, but it cannot cancel the render. When the vendor files finally
+ * arrive, the island would clear that fallback and draw over it, with `chatIslandActive` still false.
+ * Owner rule (2026-12-18): the island takes over only while the fallback is still blank and idle; typed
+ * but unsent composer text counts as use. Otherwise the fallback keeps the container for the session.
+ * Everything here is synchronous: the decision and the takeover must not be separated by an await.
+ */
+function claimContainer(container) {
+    if (!vanillaOwned.has(container)) return true; // normal path: nothing was rendered here yet
+
+    const doctorUI = app.Doctor;
+    if (container.isConnected === false) {
+        keptVanilla.add(container);
+        return false;
+    }
+    if (!doctorUI.isVanillaChatBlank()) {
+        console.debug('[ChatTab] Late chat island skipped: the fallback chat is in use');
+        keptVanilla.add(container);
+        return false;
+    }
+
+    // Takeover: the vanilla DOM is about to be replaced, so its references and state go with it.
+    vanillaOwned.delete(container);
+    lateIslands.add(container);
+    clearOwnedVanillaReferences(doctorUI, container);
+    doctorUI.chatIslandActive = true;
+    if (doctorUI.lastErrorData) doctorContext.setState({ workflowContext: doctorUI.lastErrorData });
+    return true;
+}
 
 // ═══════════════════════════════════════════════════════════════
 // ISLAND REGISTRATION (5C.1)
@@ -17,8 +57,10 @@ register({
     id: 'chat',
     isEnabled: () => isPreactEnabled(),
     render: async (container, props) => {
-        const success = await renderChatIsland(container, props, { replace: true });
-        if (!success) throw new Error('ChatIsland render returned false');
+        const success = await renderChatIsland(container, props, { replace: true, mayRender: () => claimContainer(container) });
+        // A refused late island is a decision, not a failure: throwing would run onError/recordError long
+        // after the registry already moved on.
+        if (!success && !keptVanilla.has(container)) throw new Error('ChatIsland render returned false');
     },
     unmount: (container) => {
         unmountChatIsland(container);
@@ -61,6 +103,7 @@ export async function render(container) {
         doctorUI.sidebarInput = null;
         doctorUI.sidebarSendBtn = null;
         doctorUI.sidebarClearBtn = null;
+        doctorUI.sidebarStopBtn = null;
         doctorUI.updateSanitizationStatusVanilla = null;
     } else {
         // 5B.1: Ensure flag is false when Preact fails
@@ -75,6 +118,7 @@ export async function render(container) {
         input: doctorUI.sidebarInput,
         sendBtn: doctorUI.sidebarSendBtn,
         clearBtn: doctorUI.sidebarClearBtn,
+        stopBtn: doctorUI.sidebarStopBtn,
         updateSanitizationStatus: doctorUI.updateSanitizationStatusVanilla,
     };
 
@@ -83,7 +127,7 @@ export async function render(container) {
             doctorUI.chatIslandActive = false;
         }
         clearOwnedVanillaReferences(doctorUI, container, ownedVanillaReferences);
-        if (success) {
+        if (success || lateIslands.has(container)) {
             unmount('chat', container);
         }
     };
@@ -115,6 +159,7 @@ function clearOwnedVanillaReferences(doctorUI, container, owned = null) {
         input: doctorUI.sidebarInput,
         sendBtn: doctorUI.sidebarSendBtn,
         clearBtn: doctorUI.sidebarClearBtn,
+        stopBtn: doctorUI.sidebarStopBtn,
         updateSanitizationStatus: doctorUI.updateSanitizationStatusVanilla,
     };
     const fields = [
@@ -124,14 +169,20 @@ function clearOwnedVanillaReferences(doctorUI, container, owned = null) {
         ['sidebarInput', 'input'],
         ['sidebarSendBtn', 'sendBtn'],
         ['sidebarClearBtn', 'clearBtn'],
+        ['sidebarStopBtn', 'stopBtn'],
     ];
 
+    let released = false;
     for (const [field, key] of fields) {
         const reference = references[key];
         if (reference && doctorUI[field] === reference && container.contains(reference)) {
             doctorUI[field] = null;
+            released = true;
         }
     }
+    // The history belongs to the DOM that showed it: once that DOM is released, a request still in
+    // flight is aborted and the history forgotten, or the next question would carry turns nobody sees.
+    if (released) doctorUI.vanillaChat?.reset();
     if (references.updateSanitizationStatus
         && doctorUI.updateSanitizationStatusVanilla === references.updateSanitizationStatus) {
         doctorUI.updateSanitizationStatusVanilla = null;
@@ -194,6 +245,7 @@ function renderVanilla(container) {
             rows="2"></textarea>
         <div style="display: flex; gap: 8px; margin-top: 8px;">
             <button id="doctor-send-btn" style="flex: 1; background: #4caf50; color: white; border: none; border-radius: 4px; padding: 8px; cursor: pointer; font-weight: bold;">${doctorUI.getUIText('send_btn')}</button>
+            <button id="doctor-stop-btn" style="display: none; background: #b23b3b; color: white; border: none; border-radius: 4px; padding: 8px; cursor: pointer;">${doctorUI.getUIText('stop_btn')}</button>
             <button id="doctor-clear-btn" style="background: #666; color: white; border: none; border-radius: 4px; padding: 8px; cursor: pointer;">${doctorUI.getUIText('clear_btn')}</button>
         </div>
     `;
@@ -206,10 +258,13 @@ function renderVanilla(container) {
     doctorUI.sidebarInput = inputArea.querySelector('#doctor-input');
     doctorUI.sidebarSendBtn = inputArea.querySelector('#doctor-send-btn');
     doctorUI.sidebarClearBtn = inputArea.querySelector('#doctor-clear-btn');
+    doctorUI.sidebarStopBtn = inputArea.querySelector('#doctor-stop-btn');
+    vanillaOwned.add(container);
 
     // Attach Event Listeners
     doctorUI.sidebarSendBtn.addEventListener('click', () => doctorUI.handleSendMessage());
     doctorUI.sidebarClearBtn.addEventListener('click', () => doctorUI.handleClearChat());
+    doctorUI.sidebarStopBtn.addEventListener('click', () => doctorUI.handleStopChat());
     doctorUI.sidebarInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
