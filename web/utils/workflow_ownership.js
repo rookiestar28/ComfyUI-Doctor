@@ -118,9 +118,45 @@ export function withOtherWorkflowNote(context, note) {
 }
 
 /**
+ * True when the record points at a node other than the one that failed: a visible subgraph host shown
+ * in place of the failing leaf (`display_node`, a different `preferred_node_id`, or a lineage of more
+ * than one id).
+ */
+export function hasNodeSubstitution(nodeContext) {
+    const context = nodeContext && typeof nodeContext === 'object' ? nodeContext : {};
+    const nodeId = context.node_id === null || context.node_id === undefined ? '' : String(context.node_id);
+    const preferred = context.preferred_node_id;
+    const preferredDiffers = preferred !== null && preferred !== undefined && preferred !== ''
+        && String(preferred) !== nodeId;
+    const display = context.display_node;
+    const hasDisplay = display !== null && display !== undefined && display !== '';
+    const lineage = Array.isArray(context.subgraph_lineage) ? context.subgraph_lineage.length : 0;
+    return hasDisplay || preferredDiffers || lineage > 1;
+}
+
+/**
+ * The class to compare for a target id, or null when no comparison is valid.
+ *
+ * IMPORTANT (C-88-5): `node_class` is the class of the node that FAILED. When the record points at a
+ * substituted node (a visible subgraph host shown instead of the failing leaf), that node's type
+ * legitimately differs, so comparing it refuses a correct Locate or Fix. The class is therefore compared
+ * only for the failing node's own id in a record without substitution. Tempting wrong change: comparing
+ * the class for every id the record carries; that is what refused every visible-host Locate.
+ */
+export function checkableNodeClass(nodeContext, targetId) {
+    const context = nodeContext && typeof nodeContext === 'object' ? nodeContext : {};
+    const nodeClass = knownId(context.node_class);
+    const failingId = context.node_id;
+    if (!nodeClass || failingId === null || failingId === undefined || failingId === '') return null;
+    if (hasNodeSubstitution(context)) return null;
+    return String(targetId) === String(failingId) ? nodeClass : null;
+}
+
+/**
  * What a chat reply is written for, captured when the question is sent: the error's workflow, the
- * failing node's class and the ids it is known by. A fix naming one of those ids gets the class check;
- * a fix naming any other node cannot (the model may legitimately fix an upstream node).
+ * failing node's class and the one id the class may be compared for (C-88-5: the failing node's own id,
+ * and none when the record points at a substituted node). A fix naming that id gets the class check; a
+ * fix naming any other node cannot (the model may legitimately fix an upstream node).
  * Returns null when the record carries nothing to check.
  */
 export function fixContextFromRecord(record) {
@@ -129,10 +165,9 @@ export function fixContextFromRecord(record) {
     const context = record.node_context && typeof record.node_context === 'object' ? record.node_context : {};
     // Only `node_class`: `node_name` can be a display title for records that did not come from an event.
     const nodeClass = knownId(context.node_class);
-    const nodeIds = [context.node_id, context.display_node, context.real_node_id, context.preferred_node_id]
-        .filter((value) => value !== null && value !== undefined && value !== '')
-        .map((value) => String(value))
-        .filter((value, index, all) => all.indexOf(value) === index);
+    const failingId = context.node_id;
+    const hasFailingId = failingId !== null && failingId !== undefined && failingId !== '';
+    const nodeIds = hasFailingId && !hasNodeSubstitution(context) ? [String(failingId)] : [];
     return ownership || nodeClass ? { ownership, nodeClass, nodeIds } : null;
 }
 

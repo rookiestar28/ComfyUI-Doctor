@@ -2,6 +2,8 @@
  * Right-side latest diagnosis panel rendering for the Doctor extension.
  */
 
+import { checkableNodeClass } from "./utils/workflow_ownership.js";
+
 const DEFAULT_TEXT = {
     unknown_error: "Unknown Error",
     truncated: "... truncated ...",
@@ -204,8 +206,9 @@ export function updateRightErrorPanel({
         // markup) because the open workflow is not the one whose node ids this error carries.
         const notice = container.querySelector("#doctor-locate-notice");
         const ownership = currentData.workflow_ownership || null;
-        // `node_class` only: node_name can be a display title for polled records.
-        const nodeClass = currentData.node_context?.node_class || null;
+        // `node_class` only: node_name can be a display title for polled records. The class is compared
+        // per target id and only for the failing node itself (C-88-5), so it is decided at click time.
+        const nodeContext = currentData.node_context || null;
         btn.onclick = () => {
             const nodeId = btn.getAttribute("data-node");
             if (notice) {
@@ -214,7 +217,7 @@ export function updateRightErrorPanel({
             }
             locateNodeOnCanvas(nodeId, {
                 ownership,
-                nodeClass,
+                nodeClass: checkableNodeClass(nodeContext, nodeId),
                 onRefused: (status) => {
                     if (!notice) return;
                     notice.textContent = getUIText(status === "other_workflow"
