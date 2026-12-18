@@ -435,12 +435,3 @@ def test_the_surface_rules_catch_a_leak_and_a_missing_prefix():
     assert any("not below" in p for p in surface_problems(unprefixed))
     no_surface = text.replace(".doctor-surface {", ".doctor-surfaces {", 1)
     assert surface_problems(no_surface) != []
-
-
-def test_f20_adds_the_surface_class_to_no_existing_root():
-    """F20 alone changes nothing visible: legacy rules such as `.doctor-card` and `.doctor-select` share the
-    primitives' bare names, and only a root carrying `.doctor-surface` is touched by them. A later slice that
-    adds the class to the root it restyles replaces this test with its own."""
-    for path in (ROOT / "web").rglob("*.js"):
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        assert "doctor-surface" not in text or path.name in ("doctor_theme.js",), f"{path.name} already uses doctor-surface"

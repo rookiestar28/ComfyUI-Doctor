@@ -88,9 +88,11 @@ test.describe('Doctor design stylesheet', () => {
 });
 
 test.describe('the stylesheet changes nothing visible until a surface opts in', () => {
-  // F20 alone must not restyle today's sidebar or floating panel: the roots carry `.doctor-ui` (tokens only),
-  // and no root carries `.doctor-surface`. Legacy rules such as `.doctor-card` and `.doctor-select` share names
-  // with the primitives, so they are measured with the link present and again with the link removed.
+  // The stylesheet must not restyle anything that has not opted in: the roots carry `.doctor-ui` (tokens only),
+  // and only a slice's own root carries `.doctor-surface`. Legacy rules such as `.doctor-card` and `.doctor-select`
+  // share names with the primitives, so they are measured with the link present and again with the link removed.
+  // F21 is the first slice to opt in: the sidebar shell wrapper `#doctor-shell` carries the class and the sidebar root
+  // sits on the base surface. Those are the two declared differences below; everything else stays equal.
   const PROPS = [
     'font-size', 'line-height', 'font-family', 'font-weight', 'color', 'background-color', 'background-image',
     'padding-top', 'padding-left', 'border-top-width', 'border-top-left-radius', 'row-gap', 'display',
@@ -130,7 +132,7 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
         probePanelCard: document.getElementById('probe-panel-card'),
         probePanelSelect: document.getElementById('probe-panel-select'),
         probePanelBtn: document.getElementById('probe-panel-btn'),
-        sidebarFirstChild: sidebar.firstElementChild,
+        legacyPane: sidebar.querySelector('#doctor-tab-content > *'),
         sidebarContent: sidebar.querySelector('#doctor-tab-content'),
       };
       const missing = Object.entries(targets).filter(([, el]) => !el).map(([name]) => name);
@@ -138,22 +140,39 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
         const computed = getComputedStyle(el);
         return [name, Object.fromEntries(props.map((prop) => [prop, computed.getPropertyValue(prop)]))];
       }));
+      const shell = document.querySelector('#doctor-shell');
+      const readShell = () => ({ fontSize: getComputedStyle(shell).fontSize, lineHeight: getComputedStyle(shell).lineHeight });
       const link = document.getElementById('doctor-theme-styles');
-      const withSheet = { loaded: Boolean(link?.sheet), values: read() };
+      const withSheet = { loaded: Boolean(link?.sheet), values: read(), shell: readShell() };
       link.remove();
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read() };
+      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read(), shell: readShell() };
       return { missing, withSheet, withoutSheet };
     }, PROPS);
 
     expect(result.missing).toEqual([]);
     expect(result.withSheet.loaded).toBe(true);
     expect(result.withoutSheet.loaded).toBe(false);
+    // A target that resolves in neither run would compare two empty values: the legacy pane must be there.
+    expect(Object.keys(result.withSheet.values)).toContain('legacyPane');
+    expect(Object.keys(result.withoutSheet.values)).toContain('legacyPane');
+    expect(Object.keys(result.withoutSheet.values).sort()).toEqual(Object.keys(result.withSheet.values).sort());
     for (const [name, values] of Object.entries(result.withSheet.values)) {
-      expect(values, `${name} with the link vs without it`).toEqual(result.withoutSheet.values[name]);
+      // F21 declares one difference: the sidebar root sits on the base surface once the stylesheet is there.
+      const [withLink, withoutLink] = name === 'sidebarRoot'
+        ? [{ ...values, 'background-color': undefined }, { ...result.withoutSheet.values[name], 'background-color': undefined }]
+        : [values, result.withoutSheet.values[name]];
+      expect(withLink, `${name} with the link vs without it`).toEqual(withoutLink);
     }
-    // No root carries the surface class, and the roots still carry the token class.
-    expect(await page.locator('.doctor-surface').count()).toBe(0);
+    // The declared differences are real with the link and absent without it, so the exemption cannot hide a missing rule.
+    expect(result.withSheet.values.sidebarRoot['background-color']).toBe('rgb(23, 24, 27)');
+    expect(result.withoutSheet.values.sidebarRoot['background-color']).not.toBe('rgb(23, 24, 27)');
+    expect(result.withSheet.shell).toEqual({ fontSize: '13px', lineHeight: '18px' });
+    expect(result.withoutSheet.shell.fontSize).not.toBe('13px');
+    expect(result.withoutSheet.shell.lineHeight).not.toBe('18px');
+    // Only the shell wrapper carries the surface class (the floating panel has none yet), and the roots keep the token class.
+    expect(await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).toEqual(['doctor-shell']);
+    expect(await page.locator('#doctor-sidebar.doctor-surface, #doctor-sidebar .doctor-surface').count()).toBe(0);
     expect(await page.locator('.doctor-sidebar-content.doctor-ui, #doctor-sidebar.doctor-ui').count()).toBe(2);
   });
 });
