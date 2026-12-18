@@ -4,8 +4,11 @@
  * IMPORTANT (R84): never call `fetch('/doctor/...')` or `fetch('/debugger/...')` directly, and never read
  * `window.api`. ComfyUI can be served behind a reverse proxy under a sub-path (`/comfy/`); the host's own
  * `api.fetchApi(route)` prefixes that base path and `/api`, but a root-absolute `fetch` goes to the origin
- * root and returns 404, so every Doctor call fails while the extension itself still loads. `window.api` is
- * not the host API: only the E2E harness defines it, a real host never does, so a branch guarded by it is
+ * root and returns 404, so every Doctor call fails while the extension itself still loads. That holds only
+ * because every host-module import climbs exactly to `<base>/scripts/`: `web/*.js` use `../../scripts/...`
+ * and `web/<sub>/*.js` use `../../../scripts/...` (one more `../` resolves outside the prefix and the
+ * extension never loads; a root mount hides it). `tests/test_r84_no_root_fetch.py` holds this rule.
+ * `window.api` is not the host API: only the E2E harness defines it, a real host never does, so a branch guarded by it is
  * test-only. The host module is imported, the way `doctor.js` imports it.
  *
  * Fallback order for hosts that lack part of the API: `api.fetchApi`, then `fetch(api.apiURL(route))`, then
