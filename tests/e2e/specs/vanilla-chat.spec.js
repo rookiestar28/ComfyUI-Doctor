@@ -184,6 +184,26 @@ test.describe('Vanilla chat conversation contract', () => {
       { role: 'user', content: 'q4' },
     ]);
   });
+
+  test('R85-T6: destroying and rebuilding the sidebar forgets the history', async ({ page }) => {
+    const bodies = await openHarness(page);
+    await ask(page, 'before the rebuild');
+    await expect(page.locator('#doctor-messages')).toContainText('answer 1');
+
+    // The host destroys the tab and later renders it again; the mock exposes the registered config.
+    await page.evaluate(() => {
+      const config = window.app.extensionManager.sidebarTab.sidebarTabs.find((tab) => tab.id === 'comfyui-doctor');
+      const container = document.getElementById('sidebar-tab-comfyui-doctor');
+      config.destroy();
+      config.render(container);
+    });
+    await expect(page.locator('#doctor-input')).toBeVisible();
+    await expect(page.locator('#doctor-messages')).not.toContainText('before the rebuild');
+
+    await ask(page, 'after the rebuild');
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1].messages).toEqual([{ role: 'user', content: 'after the rebuild' }]);
+  });
 });
 
 test.describe('Late Preact chat island', () => {
