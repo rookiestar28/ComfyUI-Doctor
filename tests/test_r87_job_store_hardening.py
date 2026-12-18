@@ -164,6 +164,17 @@ def anyio_backend():
     return "asyncio"
 
 
+def test_r87_t2_the_path_check_rejects_a_path_that_resolves_outside_the_directory(tmp_path):
+    """The containment check itself, without needing symlink rights: `..` also resolves outside."""
+    manager = JobManager(tmp_path)
+    checkpoints = tmp_path / "checkpoints"
+    assert manager._is_inside(checkpoints / "job_ok.json") is True
+    assert manager._is_inside(checkpoints / ".." / "job_ok.json") is False
+    assert manager._is_inside(checkpoints / "nested" / "job_ok.json") is False
+    assert manager._checkpoint_path("ok-id") == checkpoints / "job_ok-id.json"
+    assert manager._checkpoint_path("../ok-id") is None
+
+
 def _route_request(job_id):
     request = MagicMock()
     request.match_info = {"job_id": job_id}
