@@ -340,8 +340,19 @@ for (const theme of THEMES) {
         expect((await style(page, `#${id}`, ['display'])).display, `#${id} must be display: none`).toBe('none');
         await expect(page.locator(`#${id}`), `#${id} is not visible`).toBeHidden();
       }
-      // The same classes without the attribute still use their own display (the rule must not hide everything).
-      expect((await style(page, '#g-btn-secondary', ['display'])).display).toBe('inline-flex');
+      // The same classes without the attribute still use their own display (the rule must not hide everything). The
+      // probe sits in a plain block box: a flex item (the gallery's button rows) is blockified, inline-flex becomes flex.
+      const probeDisplay = await page.evaluate(() => {
+        const wrap = document.createElement('div');
+        const probe = document.createElement('button');
+        probe.className = 'doctor-btn';
+        wrap.appendChild(probe);
+        document.querySelector('#g-hidden-set').closest('.doctor-surface').appendChild(wrap);
+        const display = getComputedStyle(probe).display;
+        wrap.remove();
+        return display;
+      });
+      expect(probeDisplay).toBe('inline-flex');
     });
   });
 }
