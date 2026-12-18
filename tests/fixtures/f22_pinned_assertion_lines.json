@@ -1,0 +1,75 @@
+{
+  "note": "Chat assertions the F22 restyle must satisfy, not edit. Captured at the F22 base (b185938). A moved or changed line fails tests/test_f22_chat_contract.py.",
+  "lines": [
+    {
+      "file": "tests/e2e/specs/vanilla-chat.spec.js",
+      "line": 114,
+      "text": "await expect(page.locator('#doctor-stop-btn')).toBeHidden();"
+    },
+    {
+      "file": "tests/e2e/specs/vanilla-chat.spec.js",
+      "line": 121,
+      "text": "await expect(page.locator('#doctor-stop-btn')).toBeHidden();"
+    },
+    {
+      "file": "tests/e2e/specs/vanilla-chat.spec.js",
+      "line": 169,
+      "text": "await expect(page.locator('#doctor-stop-btn')).toBeHidden();"
+    },
+    {
+      "file": "tests/e2e/specs/chat-failure-visibility.spec.js",
+      "line": 181,
+      "text": "await expect.soft(page.locator('.doctor-chat-message.error')).toHaveCount(0);"
+    },
+    {
+      "file": "tests/e2e/specs/chat-failure-visibility.spec.js",
+      "line": 182,
+      "text": "await expect.soft(stop).toHaveCount(0);"
+    },
+    {
+      "file": "tests/e2e/specs/chat-failure-visibility.spec.js",
+      "line": 203,
+      "text": "await expect(messages).not.toContainText('Thinking...');"
+    },
+    {
+      "file": "tests/e2e/specs/sidebar.spec.js",
+      "line": 420,
+      "text": "await expect(page.locator('#doctor-provider-quick-status')).toContainText('127.0.0.1:11434');"
+    },
+    {
+      "file": "tests/e2e/specs/sidebar.spec.js",
+      "line": 1170,
+      "text": "const errorMessage = errorContext.locator('div').nth(1);"
+    },
+    {
+      "file": "tests/e2e/specs/sidebar.spec.js",
+      "line": 1172,
+      "text": "await expect(errorMessage).not.toContainText('Traceback');"
+    },
+    {
+      "file": "tests/e2e/specs/sidebar.spec.js",
+      "line": 2009,
+      "text": "const analyzeBtn = errorContext.locator('button').first();"
+    },
+    {
+      "file": "tests/e2e/specs/fix-suggestions.spec.js",
+      "line": 97,
+      "text": "if (accepted) await expect(button).toHaveClass(/applied/);"
+    },
+    {
+      "file": "tests/e2e/specs/fix-suggestions.spec.js",
+      "line": 122,
+      "text": "await expect.soft(button).toContainText(XSS_WIDGET);"
+    },
+    {
+      "file": "tests/e2e/specs/fix-suggestions.spec.js",
+      "line": 123,
+      "text": "await expect.soft(button).toHaveAttribute('title', XSS_REASON);"
+    },
+    {
+      "file": "tests/e2e/specs/fix-suggestions.spec.js",
+      "line": 159,
+      "text": "await expect(button).toHaveClass(/applied/);"
+    }
+  ]
+}
