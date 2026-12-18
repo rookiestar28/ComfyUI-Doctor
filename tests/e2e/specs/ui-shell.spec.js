@@ -250,6 +250,42 @@ for (const [theme, palette] of THEMES) {
   });
 }
 
+test.describe('sidebar shell, version label', () => {
+  // The boards draw the bare version ("2.2.1"). An unknown version hides the label instead of showing a placeholder.
+  for (const [name, meta, expected] of [
+    ['a known version is shown bare, without a prefix', { version: '2.2.1' }, '2.2.1'],
+    ['a version that arrives with a leading v is shown without it', { version: 'v2.2.1' }, '2.2.1'],
+  ]) {
+    test(name, async ({ page }) => {
+      await page.addInitScript((value) => { window.__testDoctorMeta = value; }, meta);
+      await openShell(page);
+      const version = page.locator('#doctor-sidebar-version');
+      await expect(version).toHaveText(expected);
+      await expect(version).toBeVisible();
+      expect(await version.evaluate((el) => el.hidden)).toBe(false);
+      expect(await page.locator('#doctor-shell-header').innerText()).not.toContain('v?');
+    });
+  }
+
+  for (const [name, meta] of [
+    ['an unknown version hides the label', null],
+    ['a version reported as "unknown" hides the label', { version: 'unknown' }],
+  ]) {
+    test(name, async ({ page }) => {
+      if (meta) await page.addInitScript((value) => { window.__testDoctorMeta = value; }, meta);
+      await openShell(page);
+      const version = page.locator('#doctor-sidebar-version');
+      await expect(version).toBeHidden();
+      expect(await version.evaluate((el) => el.hidden)).toBe(true);
+      // `hidden` must really remove the box: no display rule of the design stylesheet may override it.
+      expect(await version.evaluate((el) => getComputedStyle(el).display)).toBe('none');
+      const text = await page.locator('#doctor-shell-header').innerText();
+      expect(text).not.toContain('v?');
+      expect(text).not.toMatch(/\bv\d/);
+    });
+  }
+});
+
 test.describe('sidebar shell, languages', () => {
   const languages = ['en', 'de', 'ja', 'zh_TW'];
   for (const lang of languages) {

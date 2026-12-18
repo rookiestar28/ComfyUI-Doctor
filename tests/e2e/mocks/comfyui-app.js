@@ -324,7 +324,9 @@ export function createMockComfyUIAPI({ apiBase = null, headersTimeoutMs = null }
           status: 200,
           json: async () => ({
             text: uiTextData[lang] || uiTextData.en || {},
-            language: lang
+            language: lang,
+            // Test-only hook: a spec sets window.__testDoctorMeta (init script) to serve the sidebar meta; absent = no meta.
+            ...(window.__testDoctorMeta ? { meta: window.__testDoctorMeta } : {}),
           }),
         };
       }

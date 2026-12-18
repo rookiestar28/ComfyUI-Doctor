@@ -133,3 +133,21 @@ def test_the_english_fallbacks_in_the_shell_code_equal_the_english_strings():
     assert f"getShellText('sidebar_doctor_title', '{english['sidebar_doctor_title']}')" in doctor_js
     assert f"'{english['sidebar_status_error']}'" in doctor_ui_js
     assert f"'{english['sidebar_status_ok']}'" in doctor_ui_js
+
+
+def test_the_version_label_is_bare_and_hidden_when_unknown():
+    """The boards draw the bare version. There is no placeholder text: an unknown version hides the element."""
+    doctor_js = (ROOT / "web" / "doctor.js").read_text(encoding="utf-8")
+    assert "'v?'" not in doctor_js
+    assert "`v${version}`" not in doctor_js
+    assert re.search(r"versionEl\.hidden\s*=", doctor_js)
+
+
+def test_no_display_rule_overrides_the_hidden_attribute_of_the_version_label():
+    """`hidden` works through the user-agent `display: none`; a `display` declaration on the label would defeat it
+    (the first such rule must come with a `.doctor-surface [hidden]` rule, see the F21 record)."""
+    css = (ROOT / "web" / "doctor_theme.css").read_text(encoding="utf-8")
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if "doctor-shell__version" in selector:
+            assert "display" not in body, selector.strip()
+
