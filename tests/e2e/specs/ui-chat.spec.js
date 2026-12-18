@@ -317,6 +317,25 @@ for (const [theme, palette] of THEMES) {
         expect(await page.evaluate(() => window.__x)).toBeUndefined();
       });
 
+      test('a user bubble is exactly as tall as its lines: 38 px for one line, 56 px for two (no markdown margins or trailing line)', async ({ page }) => {
+        // Found by the CH-09 style comparison: the island renders the bubble through markdown (`<p>text</p>` plus a
+        // newline); under the bubble's `pre-wrap` the paragraph margins and the newline made a one-line bubble 82 px.
+        const replies = [];
+        await openChat(page, { palette, renderer, bodies: replies });
+        await ask(page, 'one line');
+        await expect(page.locator('#doctor-messages .doctor-chat-message.user')).toHaveCount(1);
+        await expect.poll(() => replies.length).toBe(1);
+        await expect(page.locator('#doctor-send-btn')).toHaveText('Send');
+        const heights = async () => page.locator('#doctor-messages .doctor-chat-message.user')
+          .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height * 10) / 10));
+        expect(await heights()).toEqual([38]);
+        await page.fill('#doctor-input', 'first line\nsecond line');
+        await page.click('#doctor-send-btn');
+        await expect.poll(() => replies.length).toBe(2);
+        await expect(page.locator('#doctor-messages .doctor-chat-message.user')).toHaveCount(2);
+        expect(await heights()).toEqual([38, 56]);
+      });
+
       test('CH-06 CH-07 the user bubble, the streaming card with its info chip, and CH-03 the AI card header', async ({ page }) => {
         const hold = deferred();
         await openChat(page, { palette, renderer, holds: [hold.promise] });
