@@ -3,7 +3,7 @@
  * Provides statistics dashboard within the Doctor sidebar.
  * Uses Island Registry for standardized mount/unmount.
  */
-import { app } from "../../../../scripts/app.js";
+import { app } from "../../../scripts/app.js";
 import { register, mount } from "../island_registry.js";
 import { renderStatisticsIsland, unmountStatisticsIsland } from "../statistics-island.js";
 import { isPreactEnabled } from "../preact-loader.js";

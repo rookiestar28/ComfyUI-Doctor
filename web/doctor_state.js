@@ -1,5 +1,5 @@
 
-import { app } from "../../../scripts/app.js";
+import { app } from "../../scripts/app.js";
 import { getRuntimeApiKey } from "./llm_key_store.js";
 import { getDoctorRuntimeSettings } from "./comfyui_frontend_compat.js";
 

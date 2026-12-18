@@ -11,7 +11,7 @@ async function loadCompatibilityModule() {
     const modulePath = path.resolve(process.cwd(), "web/comfyui_frontend_compat.js");
     const source = await readFile(modulePath, "utf8");
     const isolatedSource = source.replace(
-        /^import \{ app \} from "\.\.\/\.\.\/\.\.\/scripts\/app\.js";\r?\n/u,
+        /^import \{ app \} from "\.\.\/\.\.\/scripts\/app\.js";\r?\n/u,
         "const app = {};\n",
     );
     return import(`data:text/javascript;base64,${Buffer.from(isolatedSource, "utf8").toString("base64")}`);

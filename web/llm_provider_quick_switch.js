@@ -1,4 +1,4 @@
-import { app } from "../../../scripts/app.js";
+import { app } from "../../scripts/app.js";
 import { doctorContext } from "./doctor_state.js";
 import { getDoctorRuntimeSettings, setDoctorSetting } from "./comfyui_frontend_compat.js";
 

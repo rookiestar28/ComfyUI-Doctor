@@ -1,4 +1,4 @@
-import { app } from "../../../scripts/app.js";
+import { app } from "../../scripts/app.js";
 import { getDoctorSetting, setDoctorSetting } from "./comfyui_frontend_compat.js";
 
 let runtimeApiKey = "";

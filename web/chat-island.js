@@ -4,7 +4,7 @@
  * This is the only chat panel; tabs/chat_tab.js renders the vanilla fallback when Preact is unavailable.
  */
 
-import { app } from "../../../scripts/app.js";
+import { app } from "../../scripts/app.js";
 import { getDoctorSetting } from "./comfyui_frontend_compat.js";
 import { buildChatErrorContext } from './chat_workflow_context.js';
 import { loadPreact, isPreactEnabled } from './preact-loader.js';

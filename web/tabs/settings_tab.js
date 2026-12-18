@@ -1,4 +1,4 @@
-import { app } from "../../../../scripts/app.js";
+import { app } from "../../../scripts/app.js";
 import { DoctorAPI } from "../doctor_api.js";
 import { getRuntimeApiKey, setRuntimeApiKey } from "../llm_key_store.js";
 import { SUPPORTED_LANGUAGES, getDoctorRuntimeSettings, getDoctorSetting, setDoctorSetting } from "../comfyui_frontend_compat.js";

@@ -7,7 +7,7 @@
  * the setting defaults to off and a request built while it is off is the stored error context itself.
  */
 
-import { app } from "../../../scripts/app.js";
+import { app } from "../../scripts/app.js";
 import { getComfyRootGraph, getDoctorRuntimeSettings } from "./comfyui_frontend_compat.js";
 
 // Longest serialized graph that is sent. The backend keeps only a couple of thousand characters of it,

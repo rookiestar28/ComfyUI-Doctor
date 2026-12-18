@@ -1,7 +1,7 @@
 /**
  * Doctor UI Factory - Creates the visual elements for the Doctor extension
  */
-import { app } from "../../../scripts/app.js";
+import { app } from "../../scripts/app.js";
 import { getRuntimeApiKey } from "./llm_key_store.js";
 import {
     getComfyNodeById,

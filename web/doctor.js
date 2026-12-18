@@ -2,8 +2,8 @@
  * ComfyUI-Doctor Extension Entry Point
  * Registers settings with ComfyUI's settings panel and initializes the Doctor UI.
  */
-import { app } from "../../../scripts/app.js";
-import { api } from "../../../scripts/api.js";
+import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 import { DoctorUI } from "./doctor_ui.js";
 import { DoctorAPI } from "./doctor_api.js";
 import { isPreactEnabled, loadPreact, getLoadError } from "./preact-loader.js";

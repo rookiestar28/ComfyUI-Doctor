@@ -3,7 +3,7 @@
  * Provides AI chat interface within the Doctor sidebar.
  * Uses Island Registry for standardized mount/unmount.
  */
-import { app } from "../../../../scripts/app.js";
+import { app } from "../../../scripts/app.js";
 import { register, mount, unmount } from "../island_registry.js";
 import { activateChatIsland, renderChatIsland, unmountChatIsland } from "../chat-island.js";
 import { isPreactEnabled } from "../preact-loader.js";

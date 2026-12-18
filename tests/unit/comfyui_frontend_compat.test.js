@@ -29,7 +29,7 @@ async function loadCompatibilityModule() {
     );
     const source = await readFile(modulePath, "utf8");
     const isolatedSource = source.replace(
-        /^import \{ app \} from "\.\.\/\.\.\/\.\.\/scripts\/app\.js";\r?\n/u,
+        /^import \{ app \} from "\.\.\/\.\.\/scripts\/app\.js";\r?\n/u,
         "const app = {};\n",
     );
     const moduleUrl = `data:text/javascript;base64,${Buffer.from(

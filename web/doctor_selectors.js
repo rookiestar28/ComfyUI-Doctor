@@ -12,7 +12,7 @@
  */
 
 import { doctorContext } from './doctor_state.js';
-import { app } from '../../../scripts/app.js';
+import { app } from '../../scripts/app.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // READ-ONLY SELECTORS
