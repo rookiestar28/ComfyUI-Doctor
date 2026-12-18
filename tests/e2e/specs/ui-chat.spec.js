@@ -553,7 +553,8 @@ for (const [theme, palette] of THEMES) {
         await page.click('#doctor-regenerate-btn');
         await expect.poll(() => bodies.length).toBe(2);
         await expectIdle(page, renderer);
-        await expect.poll(lastNote).not.toBe('an answer first');
+        // An empty note must not satisfy this: the island writes a bubble's text in an effect after the element exists.
+        await expect.poll(async () => (await lastNote()).trim()).not.toMatch(/^(an answer first)?$/);
         const viaRegenerate = await lastNote();
         expect(viaRegenerate.trim().length).toBeGreaterThan(0);
         const before = await notes.count();
