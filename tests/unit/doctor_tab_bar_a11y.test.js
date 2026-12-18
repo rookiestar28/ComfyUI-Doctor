@@ -206,10 +206,10 @@ describe('sidebar page switch semantics', () => {
   it('reverses the arrows in a right-to-left bar', () => {
     global.getComputedStyle = () => ({ direction: 'rtl' });
     const { manager, keys } = setup();
-    const [chat] = keys();
+    const [chat, , settings] = keys();
     chat.fireKey('ArrowRight');
     expect(manager.activeTabId).toBe('settings');
-    chat.fireKey('ArrowLeft');
+    settings.fireKey('ArrowLeft');
     expect(manager.activeTabId).toBe('chat');
   });
 
