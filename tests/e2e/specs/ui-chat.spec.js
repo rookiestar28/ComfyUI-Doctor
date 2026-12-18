@@ -338,6 +338,8 @@ for (const [theme, palette] of THEMES) {
         await page.click('#doctor-send-btn');
         await expect.poll(() => replies.length).toBe(2);
         await expect(page.locator('#doctor-messages .doctor-chat-message.user')).toHaveCount(2);
+        // The island fills a bubble's text in an effect after the element exists: measure once the text is there.
+        await expect(page.locator('#doctor-messages .doctor-chat-message.user').last()).toContainText('second line');
         expect(await heights()).toEqual([38, 56]);
       });
 
