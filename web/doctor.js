@@ -7,6 +7,7 @@ import { api } from "../../scripts/api.js";
 import { DoctorUI } from "./doctor_ui.js";
 import { DoctorAPI } from "./doctor_api.js";
 import { doctorFetch } from "./utils/doctor_http.js";
+import { ensureThemeStylesheet, registerThemeRoot } from "./utils/doctor_theme.js";
 import { isPreactEnabled, loadPreact, getLoadError } from "./preact-loader.js";
 import { tabRegistry, TabManager } from "./doctor_tabs.js";
 import {
@@ -100,6 +101,11 @@ app.registerExtension({
             return;
         }
 
+        // F20: the design stylesheet loads whether or not Error Boundaries are enabled (error_boundary.css
+        // below is conditional; copying that placement would leave the redesign unstyled for those users).
+        // The request starts now and is awaited just before the sidebar renders so the first paint is styled.
+        const themeStylesheetReady = ensureThemeStylesheet(document, import.meta.url);
+
         const migratedLegacyApiKey = migrateLegacyApiKeyFromSettings();
 
         const {
@@ -129,6 +135,13 @@ app.registerExtension({
         // Do not remove this await unless registerSidebarTab no longer uses getUIText().
         if (doctorUI.uiTextReady) {
             await doctorUI.uiTextReady;
+        }
+
+        {
+            const themeStylesheetState = await themeStylesheetReady;
+            if (themeStylesheetState === 'error' || themeStylesheetState === 'timeout') {
+                console.warn(`[ComfyUI-Doctor] Theme stylesheet ${themeStylesheetState}; the sidebar renders without it`);
+            }
         }
 
         // Populate Doctor version for ComfyUI Settings → About badge (best effort).
@@ -161,6 +174,7 @@ app.registerExtension({
                     let doctorRoot = null;
                     let ownershipObserver = null;
                     let sidebarDestroyed = false;
+                    let unregisterThemeRoot = () => {};
                     // CRITICAL: install this cleanup before the first registry, mount, or layout
                     // mutation. Moving it below geometry/render setup makes early exceptions leak
                     // Doctor markers or PrimeVue widths; the outer catch must invoke it and rethrow.
@@ -176,6 +190,7 @@ app.registerExtension({
                             }
                         };
                         runCleanupStep(() => ownershipObserver?.disconnect());
+                        runCleanupStep(() => unregisterThemeRoot());
                         runCleanupStep(() => doctorUI.cancelPendingNodeFocus());
                         runCleanupStep(() => manager?.destroy());
                         runCleanupStep(() => tabRegistry.clear());
@@ -202,6 +217,9 @@ app.registerExtension({
                     doctorRoot.className = 'doctor-sidebar-content';
                     doctorRoot.style.cssText = 'display: flex; flex-direction: column; height: 100%; background: var(--bg-color, #1a1a2e);';
                     container.appendChild(doctorRoot);
+                    // F20: a Doctor-owned root follows the host theme; the registration is undone in cleanup so
+                    // a torn-down sidebar leaves no observer behind.
+                    unregisterThemeRoot = registerThemeRoot(doctorRoot);
                     restoreLayout = enforceDoctorSidebarMinWidth(container);
 
                     // CRITICAL: current ExtensionSlot reuses one custom mount when its extension

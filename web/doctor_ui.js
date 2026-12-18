@@ -14,6 +14,7 @@ import {
 } from "./comfyui_frontend_compat.js";
 import { DoctorAPI } from "./doctor_api.js";
 import { doctorFetch } from "./utils/doctor_http.js";
+import { registerThemeRoot } from "./utils/doctor_theme.js";
 import {
     extractErrorInfo,
     truncateError,
@@ -2510,6 +2511,9 @@ export class DoctorUI {
         // Apply visibility requested before the panel existed (early auto-open or menu toggle).
         this.panel.classList.toggle('visible', this.isVisible);
         document.body.appendChild(this.panel);
+        // F20: the floating panel is a Doctor-owned root that follows the host theme.
+        this.unregisterThemeRoot?.();
+        this.unregisterThemeRoot = registerThemeRoot(this.panel);
     }
 
     createMenuButton() {
