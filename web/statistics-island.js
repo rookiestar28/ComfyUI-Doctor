@@ -804,7 +804,8 @@ function TrustHealthSection({ uiText }) {
 
     // Hook contract: `#doctor-health-output` and `#doctor-plugins-output` exist at every moment, exactly once each, because the
     // unchanged specs and the statistics pin read them on open. Before the first refresh they are the hint line and an empty
-    // hidden element; after it the same ids live inside the two board rows, and nothing but the rows is drawn. Dropping the
+    // hidden element; after it the same ids live inside the two board rows and the hint becomes the one meta line above them
+    // (one hint at any time). Dropping the
     // placeholders, or keeping them next to the rows, breaks either those readers or the one-id rule.
     // The hint is the card's only text until the first refresh; the two board rows exist only after it (the fetch is on demand,
     // as it always was). Server text (the health summary, the pipeline status, plugin ids, files and reasons) is only ever
@@ -832,15 +833,16 @@ function TrustHealthSection({ uiText }) {
                 </button>
             </div>
             ${showRows ? null : html`
-                <div id="doctor-health-output" class="doctor-stats-output doctor-stats-hint">${hint}</div>
+                <div id="doctor-health-output" class="doctor-stats-output doctor-stats-output--meta">${hint}</div>
                 <div id="doctor-plugins-output" class="doctor-stats-output" hidden></div>
             `}
             ${showRows ? html`
+                <p class="doctor-stats-hint" data-role="trust-hint">${hint}</p>
                 <div class="doctor-stats-trust-rows">
                     <div class="doctor-row doctor-stats-trust-row" data-row="health">
                         <span class="doctor-stats-label">${uiText?.trust_row_health || 'Health check'}</span>
                         <span id="doctor-health-status" class=${`doctor-chip doctor-chip--${healthChip.tone}`}>${healthChip.text}</span>
-                        <div id="doctor-health-output" class="doctor-stats-output doctor-stats-output--detail">${healthText}</div>
+                        <div id="doctor-health-output" class="doctor-stats-output doctor-stats-output--detail doctor-stats-output--meta">${healthText}</div>
                     </div>
                     <div class="doctor-row doctor-stats-trust-row" data-row="plugins">
                         <span class="doctor-stats-label">${uiText?.trust_row_plugins || 'Plugin trust report'}</span>

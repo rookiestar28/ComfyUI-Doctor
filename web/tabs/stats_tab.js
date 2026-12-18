@@ -139,7 +139,7 @@ function renderVanilla(container) {
                 <button id="doctor-trust-health-refresh-btn" type="button" class="doctor-btn">${iconSvg('refresh')}<span>${escapeHtml(say('refresh_btn', 'Refresh'))}</span></button>
             </div>
             <div id="doctor-trust-rows">
-                <div id="doctor-health-output" class="doctor-stats-output doctor-stats-hint">${escapeHtml(say('trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'))}</div>
+                <div id="doctor-health-output" class="doctor-stats-output doctor-stats-output--meta">${escapeHtml(say('trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'))}</div>
                 <div id="doctor-plugins-output" class="doctor-stats-output" hidden></div>
             </div>
         </div>
@@ -491,7 +491,7 @@ function setupTrustHealthHandlers(container, doctorUI) {
         }
         const chip = node('span', 'doctor-chip doctor-chip--' + tone, chipText);
         chip.id = 'doctor-health-status';
-        const detail = node('div', 'doctor-stats-output doctor-stats-output--detail', healthText);
+        const detail = node('div', 'doctor-stats-output doctor-stats-output--detail doctor-stats-output--meta', healthText);
         detail.id = 'doctor-health-output';
         row.append(node('span', 'doctor-stats-label', sayOf(doctorUI, 'trust_row_health', 'Health check')), chip, detail);
         return row;
@@ -538,8 +538,11 @@ function setupTrustHealthHandlers(container, doctorUI) {
     const showRows = (healthData, healthText, pluginsRes) => {
         const wrap = node('div', 'doctor-stats-trust-rows');
         wrap.append(buildHealthRow(healthData, healthText), buildPluginsRow(pluginsRes));
-        // replaceChildren drops the hint and the hidden placeholder, so each of the two ids exists once (the rows carry them).
-        rowsSlot.replaceChildren(wrap);
+        // replaceChildren drops the placeholders (the hint line in the health output and the hidden plugins output), so each of
+        // the two ids exists once (the rows carry them) and the hint is one line at any time: the meta line above the rows.
+        const hint = node('p', 'doctor-stats-hint', sayOf(doctorUI, 'trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'));
+        hint.dataset.role = 'trust-hint';
+        rowsSlot.replaceChildren(hint, wrap);
     };
 
     const refreshTrustHealth = async () => {

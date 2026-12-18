@@ -1714,6 +1714,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.doctor-surface .doctor-stats-output--meta {
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
 .doctor-surface .doctor-stats-plugins {
   display: flex;
   flex-direction: column;
