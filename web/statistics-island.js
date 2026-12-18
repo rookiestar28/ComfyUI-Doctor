@@ -777,10 +777,10 @@ function TrustHealthSection({ uiText }) {
     const refreshTrustHealth = async () => {
         setLoading(true);
         try {
-            const healthRes = await DoctorAPI.getHealth();
+            // Both requests go out together and both states are set in the same turn (one render), so the health line never
+            // changes before the plugin list is there.
+            const [healthRes, pluginsRes] = await Promise.all([DoctorAPI.getHealth(), DoctorAPI.getPluginsReport()]);
             setHealthData(healthRes?.success ? healthRes.health : { error: healthRes?.error || 'Failed' });
-
-            const pluginsRes = await DoctorAPI.getPluginsReport();
             setPluginsData(pluginsRes?.success ? pluginsRes.plugins : { error: pluginsRes?.error || 'Failed' });
         } catch (e) {
             setHealthData({ error: e?.message || 'error' });

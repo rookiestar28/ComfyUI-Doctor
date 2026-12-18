@@ -483,8 +483,11 @@ function setupTrustHealthHandlers(container, doctorUI) {
         trustHealthBtn.disabled = true;
 
         try {
+            // Both requests go out together and both outputs are written together, so the health line never changes
+            // before the plugin list is there.
+            const [healthRes, pluginsRes] = await Promise.all([DoctorAPI.getHealth(), DoctorAPI.getPluginsReport()]);
+
             // Health
-            const healthRes = await DoctorAPI.getHealth();
             if (healthRes?.success && healthRes.health) {
                 healthOutput.textContent = formatHealthSummary(healthRes.health);
             } else {
@@ -493,7 +496,6 @@ function setupTrustHealthHandlers(container, doctorUI) {
             }
 
             // Plugins
-            const pluginsRes = await DoctorAPI.getPluginsReport();
             pluginsOutput.replaceChildren();
             if (pluginsRes?.success && pluginsRes.plugins) {
                 const payload = pluginsRes.plugins;
