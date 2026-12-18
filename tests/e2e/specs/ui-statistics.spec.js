@@ -85,7 +85,7 @@ const uiTextOf = (lang) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'i18n
  * Open the harness on the stats tab with the real i18n table, one renderer and one palette. `calls` records every request
  * to /doctor/*; `state.stats` and `state.report` can be swapped by a test between requests (the routes read them live).
  */
-async function openStats(page, { palette = 'inline-dark', renderer = 'island', lang = 'en', stats = STATS, statsStatus = 200, report = reportOf(82), telemetryEnabled = false, total = '42', needColumn = true } = {}) {
+async function openStats(page, { palette = 'inline-dark', renderer = 'island', lang = 'en', stats = STATS, statsStatus = 200, report = reportOf(82), telemetryEnabled = false, total = '42', needColumn = true, advanceableClock = false } = {}) {
   const state = { stats, report, calls: [], telemetryEnabled };
   await page.route('**/scripts/app.js', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: 'export const app = window.app;' }));
   await page.route('**/scripts/api.js', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: 'export const api = window.api;' }));
@@ -121,6 +121,19 @@ async function openStats(page, { palette = 'inline-dark', renderer = 'island', l
     const answer = answers[name];
     return answer ? route.fulfill(answer()) : route.fallback();
   });
+  if (advanceableClock) {
+    // The header time is client clock text: make it change on demand (a 2 minute step) so a refetch re-sets the header string
+    // deterministically. Only `new Date()` and `Date.now()` move; timers and animations run on the real clock.
+    await page.addInitScript(() => {
+      const RealDate = Date;
+      let offset = 0;
+      window.__advanceClock = (ms) => { offset += ms; };
+      window.Date = class extends RealDate {
+        constructor(...args) { if (args.length === 0) super(RealDate.now() + offset); else super(...args); }
+        static now() { return RealDate.now() + offset; }
+      };
+    });
+  }
   await page.addInitScript((value) => localStorage.setItem('mock_comfyui_setting:Doctor.General.Language', value), lang);
   if (renderer === 'vanilla') await page.addInitScript(() => localStorage.setItem('doctor_preact_disabled', 'true'));
   await page.setViewportSize({ width: 1280, height: 1400 });
@@ -421,45 +434,60 @@ for (const [theme, palette] of THEMES) {
         expect(await inlineStyleOffenders(page, '#doctor-tab-stats')).toEqual([]);
       });
 
-      test('focus survives a re-set: the refresh button keeps keyboard focus across its own refetch; focus elsewhere or nowhere is not moved', async ({ page }) => {
-        const state = await openStats(page, { palette, renderer });
+      test('focus survives a re-set: the refresh button is re-created by its own refetch and the new one has keyboard focus; focus elsewhere or nowhere is not moved', async ({ page }) => {
+        const state = await openStats(page, { palette, renderer, advanceableClock: true });
         const refresh = page.locator('#doctor-stats-header [data-action="refresh"]');
         await refresh.focus();
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Tab');
+        const old = await refresh.elementHandle();
+        const timeBefore = await page.locator('#doctor-stats-updated').innerText();
         const count = () => state.calls.filter((call) => call === 'GET /doctor/statistics').length;
         const start = count();
         state.stats = STATS_CHANGED;
+        await page.evaluate(() => window.__advanceClock(120000)); // the last-updated text must differ, so the header string is re-set
         await page.keyboard.press('Enter');
         await expect.poll(count).toBe(start + 1);
         await expect(page.locator('#stats-total')).toHaveText('60');
-        await expect(page.locator('#doctor-stats-header [data-action="refresh"]')).toBeFocused();
-        expect(await page.locator('#doctor-stats-header [data-action="refresh"]').evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+        await expect(page.locator('#doctor-stats-updated')).not.toHaveText(timeBefore);
+        // The string was re-set: the focused node is gone and the new button took the focus (F-P1).
+        expect(await old.evaluate((el) => el.isConnected), 'the old refresh button was replaced').toBe(false);
+        const fresh = page.locator('#doctor-stats-header [data-action="refresh"]');
+        await expect(fresh).toBeFocused();
+        expect(await fresh.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
         // Focus on another control (the telemetry switch) is left where it is by a re-set of the header string.
         const toggle = page.locator('#doctor-telemetry-panel [role="switch"]');
         await toggle.focus();
         state.stats = STATS;
+        await page.evaluate(() => window.__advanceClock(120000));
         await page.evaluate(() => document.querySelector('#doctor-stats-header [data-action="refresh"]').click());
         await expect(page.locator('#stats-total')).toHaveText('42');
         await expect(toggle).toBeFocused();
         // Focus on nothing: a re-set focuses nothing.
         await page.evaluate(() => document.activeElement && document.activeElement.blur());
+        await page.evaluate(() => window.__advanceClock(120000));
         await page.evaluate(() => document.querySelector('#doctor-stats-header [data-action="refresh"]').click());
         await expect.poll(count).toBeGreaterThanOrEqual(start + 3);
         await waitIdle(page);
         expect(await page.evaluate(() => document.activeElement === document.body || document.activeElement === null)).toBe(true);
       });
 
-      test('focus stays on the reset button when the language changes under it (the native confirm dismissed)', async ({ page }) => {
+      test('the reset button is re-created by a language change and the new one has keyboard focus and the new label (the native confirm dismissed)', async ({ page }) => {
         await openStats(page, { palette, renderer });
         page.on('dialog', (dialog) => dialog.dismiss());
         const reset = page.locator('#doctor-stats-reset-btn');
         await reset.focus();
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Tab');
+        const old = await reset.elementHandle();
         await page.evaluate(async () => { const doctor = window.app.Doctor; doctor.language = 'ja'; await doctor.loadUIText(); });
         await waitIdle(page);
+        const ja = uiTextOf('ja');
+        await expect(page.locator('#doctor-stats-reset-btn')).toContainText(ja.stats_reset_btn);
+        // The row string changed with the locale: the old node is gone and the new button took the focus (F-P2).
+        expect(await old.evaluate((el) => el.isConnected), 'the old reset button was replaced').toBe(false);
         await expect(page.locator('#doctor-stats-reset-btn')).toBeFocused();
+        expect(await page.locator('#doctor-stats-reset-btn').evaluate((el) => el.matches(':focus-visible'))).toBe(true);
       });
 
       test('the pane has no horizontal overflow in en, de, ja and zh_TW (loaded and expanded)', async ({ page }) => {
