@@ -356,3 +356,44 @@ for (const theme of THEMES) {
     });
   });
 }
+
+// The floating panel injects an unscoped stylesheet (web/doctor_ui.js) whose `.doctor-card` rule declares a margin and a
+// border that the card primitive does not, so on any card under `.doctor-surface` the legacy values win (28 px gaps
+// instead of 16, a grey border drawn next to the shadow edge, a red bar on `.doctor-card.error`). The primitive owns its
+// whole box: margin 0 and no border. The legacy rules below are a literal test fixture (never imported); the select rule
+// is fully overridden by the primitive and must change nothing.
+const LEGACY_PANEL_SHEET = `
+.doctor-card { background: #2a2a2a; border: 1px solid #444; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+.doctor-card.error { border-left: 4px solid #ff4444; }
+.doctor-select { background: #111; color: #eee; border: 1px solid #444; padding: 4px; border-radius: 3px; width: 120px; }
+`;
+const SELECT_BOX = ['width', 'height', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-top-width', 'border-left-width',
+  'border-top-left-radius', 'background-color', 'background-image', 'color', 'box-shadow'];
+
+for (const theme of THEMES) {
+  test.describe(`legacy panel stylesheet versus the primitives, ${theme} theme`, () => {
+    test('a card keeps margin 0 and no border, with or without the legacy rules, and the select is unchanged', async ({ page }) => {
+      await openGallery(page, theme);
+      const selectBefore = await style(page, '#g-select', SELECT_BOX);
+      await page.addStyleTag({ content: LEGACY_PANEL_SHEET });
+      await page.evaluate(() => {
+        const card = document.createElement('section');
+        card.id = 'g-error-card';
+        card.className = 'doctor-card error';
+        card.textContent = 'Error card';
+        document.querySelector('#g-card').after(card);
+      });
+      const sides = ['top', 'right', 'bottom', 'left'];
+      for (const id of ['g-card', 'g-error-card']) {
+        const computed = await style(page, `#${id}`, [
+          ...sides.map((side) => `margin-${side}`), ...sides.map((side) => `border-${side}-width`),
+        ]);
+        for (const side of sides) {
+          expect(computed[`margin-${side}`], `#${id} margin-${side}`).toBe('0px');
+          expect(computed[`border-${side}-width`], `#${id} border-${side}-width`).toBe('0px');
+        }
+      }
+      expect(await style(page, '#g-select', SELECT_BOX)).toEqual(selectBefore);
+    });
+  });
+}
