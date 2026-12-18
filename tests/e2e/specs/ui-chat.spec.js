@@ -222,9 +222,13 @@ for (const [theme, palette] of THEMES) {
         const errorCard = await rect(page, '#doctor-error-context .doctor-chat-error');
         const messages = await rect(page, '#doctor-messages');
         near(messages.top - errorCard.bottom, 16, 0.5);
-        const first = await rect(page, '#doctor-messages .doctor-chat-ai >> nth=0');
-        const second = await rect(page, '#doctor-messages .doctor-chat-ai >> nth=1');
-        near(second.top - first.bottom, 16, 0.5);
+        // Every pair of consecutive blocks in the message list (question bubble, answer card, question bubble, answer card).
+        const gaps = await page.locator('#doctor-messages').evaluate((list) => {
+          const boxes = [...list.children].map((el) => el.getBoundingClientRect());
+          return boxes.slice(1).map((box, index) => box.top - boxes[index].bottom);
+        });
+        expect(gaps.length).toBeGreaterThanOrEqual(3);
+        for (const gap of gaps) near(gap, 16, 0.5);
         near((await rect(page, '.doctor-chat-composer')).top - messages.bottom, 16, 0.5);
       });
 
