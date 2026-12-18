@@ -733,6 +733,14 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
+/* GUARD: the floating panel injects an UNSCOPED `.doctor-card { margin-bottom: 12px; border: 1px solid #444 }` (doctor_ui.js)
+   that also matches every card here. The card primitive declares no margin and no border (its edge is the shadow), so the
+   legacy values win: 28 px instead of 16 px between blocks, and a grey border drawn next to the shadow edge. Reset both in
+   the chat; do not edit the primitive or the panel's sheet from here. */
+.doctor-surface .doctor-chat .doctor-card {
+  margin: 0;
+  border: 0;
+}
 .doctor-surface .doctor-chat-privacy,
 .doctor-surface .doctor-chat-slot,
 .doctor-surface .doctor-chat-composer {
