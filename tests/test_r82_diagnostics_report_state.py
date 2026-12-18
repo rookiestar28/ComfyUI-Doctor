@@ -12,6 +12,8 @@ and their ids are deterministic. The overlap matrix runs the real checks.
 from __future__ import annotations
 
 import asyncio
+import sys
+import types
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -394,3 +396,35 @@ def test_r82_cr1_the_last_report_route_serves_a_legacy_report_with_the_new_field
     assert body.get("source") == "history"
     assert body["report"]["partial"] is False and body["report"]["incomplete_checks"] == []
     assert body["report"]["status_counts"]["open"] == 1
+
+
+# ---------------------------------------------------------------------------------------------- T9
+def test_r82_t9_configure_torch_does_not_leak_into_later_harnesses():
+    """The torch stub outlives one harness when another test left it in ``sys.modules``.
+
+    The full suite hit this: a CUDA-configured stub (``is_available`` true, no ``device_count``) stayed
+    behind and every later harness failed in the package's startup banner. ``configure_torch`` must leave
+    the stub exactly as it found it when the harness exits.
+    """
+    stock_cuda = types.SimpleNamespace(is_available=lambda: False)
+    stub = types.ModuleType("torch")
+    stub.__version__ = "0.0-harness-stub"
+    stub.cuda = stock_cuda
+    previous = sys.modules.get("torch")
+    sys.modules["torch"] = stub
+    try:
+        with DoctorRouteHarness() as harness:
+            assert harness.configure_torch(cuda=True, vram_gb=8.0)
+            assert stub.cuda.is_available() is True
+            assert stub.cuda.device_count() == 1
+        assert sys.modules.get("torch") is stub
+        assert stub.__version__ == "0.0-harness-stub"
+        assert stub.cuda is stock_cuda
+        assert not hasattr(stub, "backends")
+        assert not hasattr(stub, "version")
+        assert not hasattr(stub, "_doctor_harness_stub")
+    finally:
+        if previous is None:
+            sys.modules.pop("torch", None)
+        else:
+            sys.modules["torch"] = previous

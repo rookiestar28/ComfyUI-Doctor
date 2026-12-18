@@ -70,6 +70,9 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 _BLOCKED_LOOPBACK_PORTS = frozenset({11434, 1234})
 _SCRUBBED_ENV_TOKENS = ("API_KEY", "DOCTOR", "TOKEN", "SECRET", "PROXY")
 _HOST_STUB_NAMES = ("folder_paths", "server", "torch")
+# Attributes ``DoctorRouteHarness.configure_torch`` replaces on the shared torch stub, and the marker for "was not there".
+_TORCH_STUB_ATTRIBUTES = ("__version__", "backends", "cuda", "version", "_doctor_harness_stub")
+_ABSENT = object()
 _API_LOGGER_NAME = "ComfyUI-Doctor-API"
 _INTERNAL_LOGGER_NAME = "doctor._internal"
 
@@ -588,6 +591,16 @@ class DoctorRouteHarness:
             getattr(torch, "__version__", "") == "0.0-harness-stub" or getattr(torch, "_doctor_harness_stub", False)
         ):
             return False
+        if self._stack is None:
+            raise RuntimeError("configure_torch needs an entered harness")
+        # IMPORTANT: the stub is process-wide and can outlive this harness (another test may have left it in
+        # sys.modules). Put every attribute touched below back when the harness exits; a CUDA-configured stub
+        # left behind makes every later harness fail in the package's startup banner (``device_count``).
+        self._stack.callback(
+            self._restore_torch_attributes,
+            torch,
+            {name: getattr(torch, name, _ABSENT) for name in _TORCH_STUB_ATTRIBUTES},
+        )
         torch._doctor_harness_stub = True  # type: ignore[attr-defined]
         torch.__version__ = "2.9.0"  # at or above the baseline version, so env_deps adds no finding
         torch.backends = types.SimpleNamespace(  # type: ignore[attr-defined]
@@ -596,12 +609,22 @@ class DoctorRouteHarness:
         )
         torch.cuda = types.SimpleNamespace(  # type: ignore[attr-defined]
             is_available=lambda: bool(cuda),
+            device_count=lambda: 1 if cuda else 0,
             get_device_name=lambda _index=0: "HARNESS-GPU",
             get_device_properties=lambda _index=0: types.SimpleNamespace(total_memory=int(vram_gb * (1024 ** 3))),
         )
         torch.version = types.SimpleNamespace(cuda="0.0" if cuda else None)  # type: ignore[attr-defined]
         self.module("services.diagnostics.checks.env_deps")._clear_env_cache()
         return True
+
+    @staticmethod
+    def _restore_torch_attributes(torch: types.ModuleType, saved: Mapping[str, Any]) -> None:
+        for name, value in saved.items():
+            if value is _ABSENT:
+                if hasattr(torch, name):
+                    delattr(torch, name)
+            else:
+                setattr(torch, name, value)
 
     @property
     def registered_operations(self) -> List[Tuple[str, str]]:
