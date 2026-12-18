@@ -4,6 +4,7 @@ Admin guard helpers for write-sensitive endpoints.
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import os
 from typing import Any, Dict, Optional, Tuple
@@ -66,8 +67,34 @@ def is_loopback_request(request: Any) -> bool:
         return False
 
 
+def _tokens_match(provided: str, configured: str) -> bool:
+    """
+    Constant-time token comparison.
+
+    IMPORTANT (S37): never go back to `provided == configured`. A plain comparison stops at the first
+    differing byte, and the project's own convention (secret_store.py) is `hmac.compare_digest`.
+    Both sides are encoded with `surrogatepass` on purpose: aiohttp decodes header bytes with
+    `surrogateescape` (lone surrogates U+DC80 to U+DCFF) and a JSON body can carry any lone surrogate
+    through a unicode escape, such as U+D800. A strict `.encode("utf-8")` raises on those and would turn a
+    wrong token into an unhandled HTTP 500, and `compare_digest(str, str)` raises `TypeError` on any
+    non-ASCII text.
+    """
+    if not isinstance(provided, str) or not isinstance(configured, str):
+        return False
+    if not provided or not configured:
+        return False
+    return hmac.compare_digest(
+        provided.encode("utf-8", "surrogatepass"),
+        configured.encode("utf-8", "surrogatepass"),
+    )
+
+
 def _extract_admin_token(request: Any, payload: Optional[Dict[str, Any]] = None) -> str:
-    body_token = ((payload or {}).get("admin_token") or "").strip()
+    # A JSON body can be any value: a non-dict payload or a non-string token counts as absent, so a
+    # hostile body ends in the normal 401 and never in an AttributeError (HTTP 500).
+    body = payload if isinstance(payload, dict) else {}
+    raw_body_token = body.get("admin_token")
+    body_token = raw_body_token.strip() if isinstance(raw_body_token, str) else ""
     if body_token:
         return body_token
 
@@ -93,7 +120,7 @@ def validate_admin_request(request: Any, payload: Optional[Dict[str, Any]] = Non
     provided_token = _extract_admin_token(request, payload=payload)
 
     if configured_token:
-        if provided_token and provided_token == configured_token:
+        if _tokens_match(provided_token, configured_token):
             return True, "ok", "authorized"
         return False, "unauthorized", "Invalid or missing admin token"
 

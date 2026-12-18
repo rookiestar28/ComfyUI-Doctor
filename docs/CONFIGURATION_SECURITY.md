@@ -129,6 +129,11 @@ Admin modes:
 
 Use strict token mode for any shared server, remote ComfyUI instance, tunnel, LAN exposure, or container exposed outside the local machine.
 
+Two limits to know about:
+
+- Loopback convenience mode trusts the address of the connecting socket. A reverse proxy running on the same machine connects from loopback, so requests it forwards from remote clients look local. Behind any proxy, set `DOCTOR_REQUIRE_ADMIN_TOKEN=1` together with `DOCTOR_ADMIN_TOKEN`.
+- Failed admin attempts are not rate limited or locked out. Use a long random token and restrict network access to the server.
+
 ## Server-Side Credential Store
 
 The Advanced Key Store is optional. It is intended for trusted/admin-controlled environments that need server-side persistence.
