@@ -130,6 +130,8 @@ describe("fixContextFromRecord", () => {
     test("nothing to check gives null; a class alone is kept", () => {
         expect(fixContextFromRecord(null)).toBeNull();
         expect(fixContextFromRecord({ last_error: "x" })).toBeNull();
-        expect(fixContextFromRecord({ node_context: { node_name: "Foo" } })).toEqual({ ownership: null, nodeClass: "Foo", nodeIds: [] });
+        expect(fixContextFromRecord({ node_context: { node_class: "Foo" } })).toEqual({ ownership: null, nodeClass: "Foo", nodeIds: [] });
+        // node_name can be a display title, so it never becomes the expected class.
+        expect(fixContextFromRecord({ node_context: { node_name: "Foo" } })).toBeNull();
     });
 });

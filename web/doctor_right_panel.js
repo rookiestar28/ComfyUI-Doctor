@@ -204,7 +204,8 @@ export function updateRightErrorPanel({
         // markup) because the open workflow is not the one whose node ids this error carries.
         const notice = container.querySelector("#doctor-locate-notice");
         const ownership = currentData.workflow_ownership || null;
-        const nodeClass = currentData.node_context?.node_class || currentData.node_context?.node_name || null;
+        // `node_class` only: node_name can be a display title for polled records.
+        const nodeClass = currentData.node_context?.node_class || null;
         btn.onclick = () => {
             const nodeId = btn.getAttribute("data-node");
             if (notice) {

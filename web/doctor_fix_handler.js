@@ -179,9 +179,12 @@ export class FixHandler {
                 : (i18n?.fix_apply_tooltip || 'Apply parameter fix');
             btn.dataset.fixIndex = index;
 
-            // Render-time view only: the workflow can change after this paint, so applyFix re-checks.
+            // Render-time view only, and deliberately NOT the `disabled` property: the open workflow can
+            // change after this paint in either direction, and a disabled button cannot be clicked again
+            // without a re-render. applyFix re-checks at click time and is the only enforcement.
             if (this.isOtherWorkflow(fixContext)) {
-                btn.disabled = true;
+                btn.setAttribute('aria-disabled', 'true');
+                btn.style.opacity = '0.5';
                 btn.title = i18n?.fix_error_other_workflow || FALLBACK_ERRORS.fix_error_other_workflow;
             }
             btn.onclick = () => this.applyFix(fix, btn, i18n, fixContext);
@@ -207,6 +210,8 @@ export class FixHandler {
     async applyFix(fix, button, i18n, fixContext = null) {
         try {
             button.disabled = true;
+            button.removeAttribute('aria-disabled');
+            button.style.opacity = '';
             button.textContent = i18n?.fix_applying || 'Applying...';
 
             // IMPORTANT (R88): the node id in a fix refers to the workflow the question was asked about.

@@ -127,7 +127,8 @@ export function fixContextFromRecord(record) {
     if (!record || typeof record !== 'object') return null;
     const ownership = record[OWNERSHIP_FIELD] ? { ...record[OWNERSHIP_FIELD] } : null;
     const context = record.node_context && typeof record.node_context === 'object' ? record.node_context : {};
-    const nodeClass = knownId(context.node_class) || knownId(context.node_name);
+    // Only `node_class`: `node_name` can be a display title for records that did not come from an event.
+    const nodeClass = knownId(context.node_class);
     const nodeIds = [context.node_id, context.display_node, context.real_node_id, context.preferred_node_id]
         .filter((value) => value !== null && value !== undefined && value !== '')
         .map((value) => String(value))
