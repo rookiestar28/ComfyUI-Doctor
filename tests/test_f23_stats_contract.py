@@ -157,3 +157,72 @@ def test_the_builder_module_is_pure_and_imports_no_host_module():
         assert target.startswith("./"), target  # a sibling utility, never the host application or a vendor module
     assert not re.search(r"\.innerHTML\s*=|insertAdjacentHTML|document\.write|outerHTML\s*=", source)
     assert not re.search(r"\b(document|window|localStorage|fetch)\b", "\n".join(code_lines(source)))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Round 1 of the acceptance review (V1-V4): the board copy of ST-01, ST-04, ST-07, ST-08 and ST-11, and the new row strings.
+# ---------------------------------------------------------------------------------------------------------------------
+BOARD_COPY_KEYS = (
+    "stats_last_updated", "stats_latest_error", "stats_node_ref", "stats_reset_note", "stats_reset_btn",
+    "diagnostics_score_line", "trust_row_health", "trust_row_plugins", "trust_status_ok", "trust_status_error",
+)
+BOARD_COPY_PLACEHOLDER_KEYS = ("stats_last_updated", "stats_latest_error", "stats_node_ref", "diagnostics_score_line")
+# The board's wording (zh_TW is the board's language) and the English meaning of it. The other seven languages carry the same
+# meaning; they are pinned only for presence, plain text, placeholders and not being an untranslated copy.
+BOARD_COPY = {
+    "zh_TW": {
+        "stats_last_updated": "上次更新 {0}",
+        "stats_latest_error": "最近的錯誤：{0}",
+        "stats_node_ref": "節點 #{0}",
+        "stats_reset_note": "重置會清除所有錯誤歷史記錄，無法復原。",
+        "stats_reset_btn": "重置統計",
+        "diagnostics_score_line": "健康度 {0} / 100",
+        "trust_row_health": "健康檢查",
+        "trust_row_plugins": "插件信任報告",
+        "trust_status_ok": "正常",
+    },
+    "en": {
+        "stats_last_updated": "Last updated {0}",
+        "stats_latest_error": "Latest error: {0}",
+        "stats_node_ref": "Node #{0}",
+        "stats_reset_note": "Resetting clears all error history and cannot be undone.",
+        "stats_reset_btn": "Reset statistics",
+        "diagnostics_score_line": "Health {0} / 100",
+        "trust_row_health": "Health check",
+        "trust_row_plugins": "Plugin trust report",
+        "trust_status_ok": "OK",
+    },
+}
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+@pytest.mark.parametrize("key", BOARD_COPY_KEYS)
+def test_v1_v4_every_board_copy_string_exists_as_plain_text_in_every_language(lang, key):
+    value = ui_text(lang).get(key)
+    assert isinstance(value, str) and value.strip(), (lang, key)
+    assert not GLYPH.search(value), (lang, key, value)
+
+
+@pytest.mark.parametrize("lang", [lang for lang in LANGUAGES if lang != "en"])
+@pytest.mark.parametrize("key", BOARD_COPY_KEYS)
+def test_v1_v4_no_board_copy_string_is_an_untranslated_copy_of_the_english_one(lang, key):
+    assert ui_text(lang)[key] != ui_text("en")[key], (lang, key)
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+@pytest.mark.parametrize("key", BOARD_COPY_PLACEHOLDER_KEYS)
+def test_v1_v4_the_board_copy_strings_with_a_value_keep_their_placeholder(lang, key):
+    assert "{0}" in ui_text(lang)[key], (lang, key)
+
+
+@pytest.mark.parametrize("lang", sorted(BOARD_COPY))
+def test_v1_v4_the_board_wording_is_used_exactly(lang):
+    text = ui_text(lang)
+    for key, expected in BOARD_COPY[lang].items():
+        assert text[key] == expected, (lang, key)
+
+
+def test_v1_the_reset_button_text_is_only_read_by_the_statistics_tab():
+    """The planner's condition for changing `stats_reset_btn` in place: no other source reads it."""
+    readers = [path for path in (ROOT / "web").rglob("*.js") if "stats_reset_btn" in path.read_text(encoding="utf-8")]
+    assert sorted(path.relative_to(ROOT).as_posix() for path in readers) == ["web/utils/doctor_stats_blocks.js"]
