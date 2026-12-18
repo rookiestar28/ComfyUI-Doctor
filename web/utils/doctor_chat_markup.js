@@ -67,12 +67,16 @@ function titleCase(word) {
     return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
-/** One chip: an optional leading icon and a text span that truncates with an ellipsis. */
-function chip({ id, tone, text, icon = '' }) {
+/**
+ * One chip: an optional leading icon (by name, from the fixed icon table) and a text span that truncates with an
+ * ellipsis. Every value is escaped here, so a caller can pass data without thinking about it.
+ */
+function chip({ id, tone, text, iconName = '' }) {
     const label = escapeHtml(text);
-    const idAttribute = id ? ` id="${id}"` : '';
-    const iconClass = icon ? ' doctor-chat-chip--icon' : '';
-    return `<span${idAttribute} class="doctor-chip doctor-chip--${tone}${iconClass}" title="${label}">${icon}<span class="doctor-chat-chip__text">${label}</span></span>`;
+    const idAttribute = id ? ` id="${escapeHtml(id)}"` : '';
+    const iconClass = iconName ? ' doctor-chat-chip--icon' : '';
+    const iconMarkup = iconName ? iconSvg(iconName) : '';
+    return `<span${idAttribute} class="doctor-chip doctor-chip--${escapeHtml(tone)}${iconClass}" title="${label}">${iconMarkup}<span class="doctor-chat-chip__text">${label}</span></span>`;
 }
 
 /**
@@ -84,12 +88,12 @@ export function privacyChipsHtml(metadata, uiText) {
     if (!metadata || typeof metadata !== 'object') return '';
     const mode = typeof metadata.privacy_mode === 'string' && metadata.privacy_mode ? metadata.privacy_mode : 'basic';
     const piiFound = metadata.pii_found === true;
-    const modeLabel = t(uiText, `sanitization_${mode}`, Object.hasOwn(MODE_FALLBACK, mode) ? MODE_FALLBACK[mode] : mode);
+    const modeLabel = t(uiText, 'sanitization_' + mode, Object.hasOwn(MODE_FALLBACK, mode) ? MODE_FALLBACK[mode] : mode);
     const privacyText = String(t(uiText, 'chat_privacy_chip', 'Privacy: {0}')).replace('{0}', () => String(modeLabel));
     const piiText = piiFound
         ? t(uiText, 'sanitization_pii_found', 'PII removed')
         : t(uiText, 'sanitization_pii_not_found', 'No PII detected');
-    return chip({ id: 'doctor-privacy-chip', tone: 'neutral', text: privacyText, icon: iconSvg('lock', { size: 12 }) })
+    return chip({ id: 'doctor-privacy-chip', tone: 'neutral', text: privacyText, iconName: 'lock' })
         + chip({ id: 'doctor-pii-chip', tone: piiFound ? 'warn' : 'ok', text: piiText });
 }
 
@@ -145,10 +149,10 @@ export function errorCardHtml(record, uiText) {
         || summarizeError(record.last_error);
     const suggestion = suggestionText(record.suggestion);
     const time = formatClock(record.timestamp);
-    const meta = [nodeId ? `${t(uiText, 'node_label', 'Node')} #${nodeId}` : '', time].filter(Boolean).join(' \u00B7 ');
+    const meta = [nodeId ? t(uiText, 'node_label', 'Node') + ' #' + nodeId : '', time].filter(Boolean).join(' \u00B7 ');
     const title = nodeContext.node_name || nodeContext.node_class || t(uiText, 'unknown_error', 'Unknown Error');
     const category = typeof record.category === 'string' && record.category
-        ? t(uiText, `category_${record.category}`, titleCase(record.category))
+        ? t(uiText, 'category_' + record.category, titleCase(record.category))
         : '';
     const fullError = String(record.last_error).trim();
 

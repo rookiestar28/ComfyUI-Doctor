@@ -20,6 +20,8 @@ const THEMES = [['dark', 'inline-dark'], ['light', 'inline-light']];
 const RENDERERS = ['island', 'vanilla'];
 const GLYPH = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u25B6\u25BA\u25B8\u2B50\u2705\u274C\u26A1\u2713\u2714]/u;
 
+const PAYLOAD = '"><img src=x onerror=window.__x=1>\'&';
+
 const WF_A = '11111111-1111-4111-8111-111111111111';
 const WF_B = '22222222-2222-4222-8222-222222222222';
 
@@ -260,6 +262,36 @@ for (const [theme, palette] of THEMES) {
         await expect(page.locator('.doctor-chat-card__full-text')).toContainText('<img src=x onerror=');
         expect(await page.locator('#doctor-error-context img').count()).toBe(0);
         expect(await page.evaluate(() => window.__f22Xss || 0)).toBe(0);
+      });
+
+      test('F-F22-21 an attack payload in every data field of the card reaches the page as text and nothing else', async ({ page }) => {
+        // Guard for the shared builders, which both renderers write with innerHTML: the unit tests parse their output,
+        // this test proves the same in the browser. The old markup did not draw these fields, so it is not green at base.
+        await openChat(page, { palette, renderer });
+        await page.evaluate(() => { window.__x = undefined; });
+        await raise(page, {
+          ...ERROR,
+          last_error: `Traceback:\n${PAYLOAD}\nValueError: ${PAYLOAD}`,
+          node_context: { node_id: PAYLOAD, node_name: PAYLOAD, node_class: PAYLOAD },
+          suggestion: `💡 SUGGESTION: ${PAYLOAD}`,
+          category: PAYLOAD,
+          analysis_metadata: { sanitization: { privacy_mode: PAYLOAD, pii_found: true } },
+        });
+        const card = page.locator('#doctor-error-context');
+        await expect(card.locator('.doctor-chat-card__title')).toHaveText(PAYLOAD);
+        expect(await page.locator('#doctor-chat-locate-btn').getAttribute('data-node')).toBe(PAYLOAD);
+        await expect(card.locator('.doctor-chat-card__category')).toHaveText(PAYLOAD);
+        await expect(card.locator('.doctor-chat-suggestion')).toContainText(PAYLOAD);
+        await expect(page.locator('#doctor-privacy-chip')).toContainText(PAYLOAD);
+        expect(await page.locator('#doctor-tab-chat img, #doctor-tab-chat script').count()).toBe(0);
+        expect(await page.evaluate(() => [...document.querySelectorAll('#doctor-tab-chat *')]
+          .flatMap((el) => [...el.attributes].map((attr) => attr.name)).filter((name) => /^on/i.test(name)))).toEqual([]);
+        expect(await page.evaluate(() => window.__x)).toBeUndefined();
+        // The pending header and the provider labels are builder output too.
+        await ask(page, PAYLOAD);
+        await expect(page.locator('#doctor-messages .doctor-chat-message.user')).toHaveText(PAYLOAD);
+        expect(await page.locator('#doctor-tab-chat img').count()).toBe(0);
+        expect(await page.evaluate(() => window.__x)).toBeUndefined();
       });
 
       test('CH-06 CH-07 the user bubble, the streaming card with its info chip, and CH-03 the AI card header', async ({ page }) => {
