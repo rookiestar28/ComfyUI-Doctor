@@ -207,14 +207,13 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
                 userSetStatus.current = false;
             }
             // The latest-error meta is client text taken from what the sidebar already holds: the time of the last
-            // analysed error and its node. It is empty (and the row omitted) while there is no node to name.
+            // analysed error and its node. It is empty (and the row omitted) while there is none.
             const last = window.app?.Doctor?.lastErrorData;
             const clock = last?.timestamp ? formatClock(last.timestamp) : '';
             const node = last?.node_context && typeof last.node_context === 'object'
                 ? [last.node_context.node_name || last.node_context.node_class || '', last.node_context.node_id != null ? `#${last.node_context.node_id}` : ''].filter(Boolean).join(' ')
                 : '';
-            // A time alone is not enough to name an error: the row needs the node.
-            setLatestError(node ? [clock, node].filter(Boolean).join(' \u00b7 ') : '');
+            setLatestError([clock, node].filter(Boolean).join(' \u00b7 '));
         };
 
         updateFromContext();
