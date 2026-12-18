@@ -404,6 +404,8 @@ for (const [theme, palette] of THEMES) {
       test('re-render: a refetch keeps the actions working, the server text, the open disclosure and the typed values; geometry follows the data', async ({ page }) => {
         const state = await openStats(page, { palette, renderer });
         await page.click('#doctor-trust-health-refresh-btn');
+        // Wait for the refetched server text itself: the initial hint already satisfies a bare non-blank match.
+        await expect(page.locator('#doctor-plugins-output')).toContainText('example.plugin');
         await expect(page.locator('#doctor-health-output')).toContainText(/\S/);
         const healthText = await page.locator('#doctor-health-output').innerText();
         const pluginText = await page.locator('#doctor-plugins-output').innerText();
