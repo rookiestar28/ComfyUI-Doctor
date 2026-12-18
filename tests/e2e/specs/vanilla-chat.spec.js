@@ -224,9 +224,12 @@ test.describe('Late Preact chat island', () => {
       node_context: { node_id: '5', node_name: 'KSampler', node_class: 'KSampler' },
     }));
     await letIslandLoad(page, release);
+    // The island reuses the ids of the fallback, so the DOM proof is where the messages live.
     await expect(page.locator('.chat-island')).toHaveCount(1);
-    await expect(page.locator('#doctor-messages')).toHaveCount(0);
-    await expect(page.locator('#doctor-stop-btn')).toHaveCount(0);
+    await expect(page.locator('.chat-island #doctor-messages')).toHaveCount(1);
+    await expect(page.locator('#doctor-messages')).toHaveCount(1);
+    await expect(page.locator('#doctor-clear-btn')).toHaveCount(1);
+    expect(await page.evaluate(() => window.app.Doctor.sidebarStopBtn ?? null)).toBeNull(); // the fallback's refs are released
     expect(await page.evaluate(() => window.app.Doctor.chatIslandActive)).toBe(true);
   });
 
