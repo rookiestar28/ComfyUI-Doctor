@@ -241,14 +241,18 @@ for (const [theme, palette] of THEMES) {
         }
       });
 
-      test('V3 the suggestion label has the weight of the suggestion text', async ({ page }) => {
+      test('V3 and V6 the suggestion label has the weight and the colour of the suggestion text', async ({ page }) => {
         await openChat(page, { palette, renderer });
         await raise(page);
         const weights = await page.evaluate(() => ({
           label: getComputedStyle(document.querySelector('.doctor-chat-suggestion__label')).fontWeight,
           body: getComputedStyle(document.querySelector('.doctor-chat-suggestion__body')).fontWeight,
+          labelColour: getComputedStyle(document.querySelector('.doctor-chat-suggestion__label')).color,
+          bodyColour: getComputedStyle(document.querySelector('.doctor-chat-suggestion__body')).color,
         }));
         expect(weights.label).toBe(weights.body);
+        // V6: the board draws the label inside one paragraph of one colour.
+        expect(weights.labelColour).toBe(weights.bodyColour);
       });
 
       test('V4 no emoji in the chat column: text, labels and button content, with a code block and its copy button', async ({ page }) => {
