@@ -172,6 +172,14 @@ function RawBlock({ markup, actions, busy }) {
  * F15: Resolution Actions Component
  * Allows users to mark the latest error as resolved/unresolved/ignored.
  */
+/** The detail of the latest-error meta: 「name · 節點 #id」 for an error with a node, the clock time otherwise. */
+function latestErrorText(packed, uiText) {
+    const [name, id, clock] = String(packed).split('\u0001');
+    if (!name && !id) return clock;
+    const ref = id ? (uiText?.stats_node_ref || 'Node #{0}').replace('{0}', id) : '';
+    return [name, ref].filter(Boolean).join(' \u00b7 ');
+}
+
 function ResolutionActions({ uiText, onStatusUpdate }) {
     const { html, useState, useEffect, useRef } = preactModules;
 
@@ -206,14 +214,16 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
                 lastSeenTimestamp.current = null;
                 userSetStatus.current = false;
             }
-            // The latest-error meta is client text taken from what the sidebar already holds: the time of the last
-            // analysed error and its node. It is empty (and the row omitted) while there is none.
+            // The latest-error meta is client text taken from what the sidebar already holds. The pieces are kept as data and
+            // joined at render time, so a language change re-words it. With a node it names the node (board: 「name · 節點 #id」);
+            // an error without a node keeps the time of the last analysed error (F-P3: the actions stay tied to that error).
             const last = window.app?.Doctor?.lastErrorData;
+            const node = last?.node_context && typeof last.node_context === 'object' ? last.node_context : null;
+            const name = node ? String(node.node_name || node.node_class || '') : '';
+            const id = node && node.node_id != null ? String(node.node_id) : '';
             const clock = last?.timestamp ? formatClock(last.timestamp) : '';
-            const node = last?.node_context && typeof last.node_context === 'object'
-                ? [last.node_context.node_name || last.node_context.node_class || '', last.node_context.node_id != null ? `#${last.node_context.node_id}` : ''].filter(Boolean).join(' ')
-                : '';
-            setLatestError([clock, node].filter(Boolean).join(' \u00b7 '));
+            // One string, so an unchanged error does not re-render on every poll (the parts are split again by `latestErrorText`).
+            setLatestError((name || id) ? [name, id, ''].join('\u0001') : (clock ? ['', '', clock].join('\u0001') : ''));
         };
 
         updateFromContext();
@@ -265,8 +275,7 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
         <div id="resolution-actions" class="doctor-stats-mark">
             <div class="doctor-stats-mark__head">
                 <span class="doctor-stats-label">${uiText?.mark_as || 'Mark as'}</span>
-                <span class="doctor-stats-spacer"></span>
-                ${latestError ? html`<span data-role="latest-error" class="doctor-stats-meta">${(uiText?.stats_latest_error || 'Latest error: {0}').replace('{0}', latestError)}</span>` : null}
+                ${latestError ? html`<span data-role="latest-error" class="doctor-stats-meta">${(uiText?.stats_latest_error || 'Latest error: {0}').replace('{0}', latestErrorText(latestError, uiText))}</span>` : null}
             </div>
             <div class="doctor-stats-actions">
                 ${choices.map((choice) => html`
@@ -618,6 +627,9 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
     const counts = report?.counts || {};
     const intents = report ? getDominantIntents(report) : [];
     const lastRun = report?.timestamp ? new Date(report.timestamp) : null;
+    // 「上次執行 <time>」 beside the card title, the same clock text as the header's (ST-01); no duration.
+    const lastRunClock = lastRun ? formatClock(lastRun) : '';
+    const lastRunText = lastRunClock ? `${uiText?.diagnostics_last_run || 'Last run'} ${lastRunClock}` : '';
     const severityLabel = {
         critical: uiText?.diagnostics_critical || 'Critical',
         warning: uiText?.diagnostics_warning || 'Warning',
@@ -628,6 +640,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
         <div id="doctor-diagnostics-panel" class="doctor-card">
             <div class="doctor-stats-card-head">
                 <h3 class="doctor-stats-card-title">${uiText?.diagnostics_title || 'Diagnostics'}</h3>
+                ${lastRunText ? html`<span data-role="last-run" class="doctor-stats-meta">${lastRunText}</span>` : null}
                 <span class="doctor-stats-spacer"></span>
                 <button id="doctor-run-diagnostics-btn" type="button" class="doctor-btn doctor-btn--primary" onClick=${runDiagnostics} disabled=${loading}>
                     ${loading ? (uiText?.diagnostics_running || 'Running...') : (uiText?.diagnostics_run_btn || 'Run Diagnostics')}
@@ -648,21 +661,19 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
             ` : null}
 
             ${report ? html`
-                <div class="doctor-stats-health">
+                <div id="doctor-diagnostics-score" class="doctor-nested doctor-stats-health">
                     <svg id="doctor-health-ring" class="doctor-stats-ring" viewBox="0 0 56 56" role="img" aria-label=${`${uiText?.diagnostics_score || 'Health'} ${Math.round(score)}`}>
                         <circle class="doctor-stats-ring__track" cx="28" cy="28" r="23"></circle>
                         <circle class=${`doctor-stats-ring__arc doctor-stats-ring__arc--${healthBand(score)}`} cx="28" cy="28" r="23" stroke-dasharray=${arc} transform="rotate(-90 28 28)"></circle>
                         <text id="diagnostics-health-score" class="doctor-stats-ring__score" x="28" y="28" text-anchor="middle" dominant-baseline="central">${Math.round(score)}</text>
                     </svg>
                     <div class="doctor-stats-health__text">
+                        <span id="diagnostics-health-line" class="doctor-stats-label">${(uiText?.diagnostics_score_line || 'Health {0} / 100').replace('{0}', String(Math.round(score)))}</span>
                         <div class="doctor-stats-chips">
                             <span id="diagnostics-critical-count" class="doctor-chip doctor-chip--error">${severityLabel.critical} ${toSafeCount(counts.critical)}</span>
                             <span id="diagnostics-warning-count" class="doctor-chip doctor-chip--warn">${severityLabel.warning} ${toSafeCount(counts.warning)}</span>
                             <span id="diagnostics-info-count" class="doctor-chip doctor-chip--info">${severityLabel.info} ${toSafeCount(counts.info)}</span>
                         </div>
-                        ${lastRun && !Number.isNaN(lastRun.getTime()) ? html`
-                            <span class="doctor-stats-meta">${uiText?.diagnostics_last_run || 'Last run'}: ${lastRun.toLocaleString()}${Number.isFinite(Number(report.duration_ms)) ? ` (${Number(report.duration_ms)}ms)` : ''}</span>
-                        ` : null}
                     </div>
                 </div>
 
@@ -699,7 +710,6 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
                 ` : null)}
 
                 ${report.issues?.length > 0 ? html`
-                    <span class="doctor-stats-label">${uiText?.diagnostics_issues || 'Issues'} (${report.issues.length})</span>
                     <div id="diagnostics-issues-list" class="doctor-stats-issues">
                         ${report.issues.map((issue) => {
         const open = !!expanded[issue.issue_id];
@@ -792,13 +802,21 @@ function TrustHealthSection({ uiText }) {
 
     const renderBadge = (trust) => html`<span class=${`doctor-chip doctor-chip--${TRUST_TONE[trust] || 'neutral'}`}>${trust || 'unknown'}</span>`;
 
-    const healthText = formatHealthSummary(
-        healthData,
-        uiText?.trust_health_hint || 'Fetch /doctor/health and plugin trust report (scan-only).',
-    );
+    // The hint is the card's only text until the first refresh; the two board rows exist only after it (the fetch is on demand,
+    // as it always was). Server text (the health summary, the pipeline status, plugin ids, files and reasons) is only ever
+    // given to the template as a text child, never as markup: Preact renders it as a text node.
+    const hint = uiText?.trust_health_hint || 'Fetch /doctor/health and plugin trust report (scan-only).';
+    const showRows = healthData !== null || pluginsData !== null;
+    // The hint is the formatter's text for an empty result; the rows only exist with a result, so it is never shown here.
+    const healthText = formatHealthSummary(healthData, hint);
+    let healthChip = { tone: 'warn', text: 'unknown' };
+    if (healthData?.error) healthChip = { tone: 'error', text: uiText?.trust_status_error || 'Error' };
+    else if (healthData) {
+        const status = healthData.last_analysis?.pipeline_status;
+        healthChip = status === 'ok' ? { tone: 'ok', text: uiText?.trust_status_ok || 'OK' } : { tone: 'warn', text: status || 'unknown' };
+    }
+    const noPlugins = !pluginsData?.error && !(pluginsData?.plugins?.length > 0);
 
-    // Server text (the health summary, plugin ids, files and reasons) is only ever given to the template as a text child,
-    // never as markup: Preact renders it as a text node.
     return html`
         <div id="doctor-trust-health-panel" class="doctor-card">
             <div class="doctor-stats-card-head">
@@ -809,35 +827,44 @@ function TrustHealthSection({ uiText }) {
                     <span>${uiText?.refresh_btn || 'Refresh'}</span>
                 </button>
             </div>
-            <div id="doctor-health-output" class="doctor-stats-output">
-                ${healthText}
-            </div>
-            <div id="doctor-plugins-output" class="doctor-stats-output">
-                ${pluginsData?.error
+            <p class="doctor-stats-hint" data-role="trust-hint">${hint}</p>
+            ${showRows ? html`
+                <div class="doctor-stats-trust-rows">
+                    <div class="doctor-row doctor-stats-trust-row" data-row="health">
+                        <span class="doctor-stats-label">${uiText?.trust_row_health || 'Health check'}</span>
+                        <span id="doctor-health-status" class=${`doctor-chip doctor-chip--${healthChip.tone}`}>${healthChip.text}</span>
+                        <div id="doctor-health-output" class="doctor-stats-output doctor-stats-output--detail">${healthText}</div>
+                    </div>
+                    <div class="doctor-row doctor-stats-trust-row" data-row="plugins">
+                        <span class="doctor-stats-label">${uiText?.trust_row_plugins || 'Plugin trust report'}</span>
+                        <div id="doctor-plugins-output" class=${noPlugins || pluginsData?.error ? 'doctor-stats-output doctor-stats-output--inline' : 'doctor-stats-output doctor-stats-output--detail'}>
+                            ${pluginsData?.error
             ? `Plugins: ${pluginsData.error}`
             : pluginsData?.plugins?.length > 0
                 ? html`
-                            <div class="doctor-stats-hint">
-                                Plugins: ${pluginsData.config?.enabled ? 'enabled' : 'disabled'}, allowlist=${pluginsData.config?.allowlist_count ?? 0}, signature=${pluginsData.config?.signature_required ? 'required' : 'optional'}
-                            </div>
-                            <div class="doctor-stats-plugins">
-                                ${pluginsData.plugins.slice(0, 10).map(p => html`
-                                    <div class="doctor-stats-plugin">
-                                        ${renderBadge(p.trust)}
-                                        <div class="doctor-stats-plugin__text">
-                                            <div class="doctor-stats-plugin__name">${p.plugin_id || p.file || 'unknown'}</div>
-                                            <div class="doctor-stats-plugin__file">${p.file || ''}${p.reason ? ` \u00b7 ${p.reason}` : ''}</div>
-                                        </div>
+                                    <div class="doctor-stats-hint">
+                                        Plugins: ${pluginsData.config?.enabled ? 'enabled' : 'disabled'}, allowlist=${pluginsData.config?.allowlist_count ?? 0}, signature=${pluginsData.config?.signature_required ? 'required' : 'optional'}
                                     </div>
-                                `)}
-                            </div>
-                            <div class="doctor-stats-hint">
-                                Trust counts: ${Object.entries(pluginsData.trust_counts || {}).map(([k, v]) => `${k}=${v}`).join(', ') || 'none'}
-                            </div>
-                        `
-                : ''
-        }
-            </div>
+                                    <div class="doctor-stats-plugins">
+                                        ${pluginsData.plugins.slice(0, 10).map(p => html`
+                                            <div class="doctor-stats-plugin">
+                                                ${renderBadge(p.trust)}
+                                                <div class="doctor-stats-plugin__text">
+                                                    <div class="doctor-stats-plugin__name">${p.plugin_id || p.file || 'unknown'}</div>
+                                                    <div class="doctor-stats-plugin__file">${p.file || ''}${p.reason ? ` \u00b7 ${p.reason}` : ''}</div>
+                                                </div>
+                                            </div>
+                                        `)}
+                                    </div>
+                                    <div class="doctor-stats-hint">
+                                        Trust counts: ${Object.entries(pluginsData.trust_counts || {}).map(([k, v]) => `${k}=${v}`).join(', ') || 'none'}
+                                    </div>
+                                `
+                : (pluginsData ? (uiText?.plugins_none_found || 'No plugins found.') : '')}
+                        </div>
+                    </div>
+                </div>
+            ` : null}
         </div>
     `;
 }
@@ -949,7 +976,7 @@ function TelemetrySection({ uiText }) {
                 </button>
             </div>
             <div id="doctor-telemetry-stats" class="doctor-stats-hint">
-                ${uiText?.telemetry_buffer_count?.replace('{n}', bufferCount) || `Currently buffered: ${bufferCount} events`}
+                ${(uiText?.telemetry_buffer_count?.replace('{n}', bufferCount) || `Currently buffered: ${bufferCount} events`) + ' \u00b7 ' + (uiText?.telemetry_upload_none || 'Upload destination: None (local only)')}
             </div>
             <div class="doctor-stats-actions">
                 <button id="doctor-telemetry-view-btn" type="button" class="doctor-btn" onClick=${handleView}>${uiText?.telemetry_view_buffer || 'View Buffer'}</button>
@@ -957,7 +984,6 @@ function TelemetrySection({ uiText }) {
                 <button id="doctor-telemetry-clear-btn" type="button" class="doctor-btn doctor-btn--danger" onClick=${handleClear}>${uiText?.telemetry_clear_all || 'Clear All'}</button>
             </div>
             ${message ? html`<p class=${message.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${message.text}</p>` : null}
-            <div class="doctor-stats-hint">${uiText?.telemetry_upload_none || 'Upload destination: None (local only)'}</div>
         </div>
     `;
 }

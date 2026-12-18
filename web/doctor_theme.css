@@ -1387,6 +1387,10 @@
   align-items: center;
   gap: var(--doctor-space-2);
 }
+.doctor-surface .doctor-stats-mark__head .doctor-stats-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .doctor-surface .doctor-stats-icon--ok {
   color: var(--doctor-status-ok);
 }
@@ -1733,6 +1737,32 @@
 .doctor-surface .doctor-stats-plugin__file {
   font: var(--doctor-font-meta) var(--doctor-font-stack);
   color: var(--doctor-text-tertiary);
+}
+
+/* The two board rows of the card (健康檢查 with a status chip, 插件信任報告): they exist only after a refresh. The label and the
+   chip share the first line; the detail text and a plugin list take the full width below, a short answer (「找不到插件。」)
+   sits at the end of the label's line. */
+.doctor-surface .doctor-stats-trust-rows {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--doctor-row-divider);
+}
+.doctor-surface .doctor-stats-trust-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--doctor-space-3);
+  row-gap: var(--doctor-space-1);
+  padding: var(--doctor-space-2) 0;
+}
+.doctor-surface .doctor-stats-trust-row .doctor-chip {
+  justify-self: end;
+}
+.doctor-surface .doctor-stats-output--detail {
+  grid-column: 1 / -1;
+}
+.doctor-surface .doctor-stats-output--inline {
+  text-align: end;
 }
 
 /* telemetry */

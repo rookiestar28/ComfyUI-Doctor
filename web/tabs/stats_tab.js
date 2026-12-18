@@ -138,8 +138,8 @@ function renderVanilla(container) {
                 <span class="doctor-stats-spacer"></span>
                 <button id="doctor-trust-health-refresh-btn" type="button" class="doctor-btn">${iconSvg('refresh')}<span>${escapeHtml(say('refresh_btn', 'Refresh'))}</span></button>
             </div>
-            <div id="doctor-health-output" class="doctor-stats-output">${escapeHtml(say('trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'))}</div>
-            <div id="doctor-plugins-output" class="doctor-stats-output"></div>
+            <p class="doctor-stats-hint" data-role="trust-hint">${escapeHtml(say('trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'))}</p>
+            <div id="doctor-trust-rows" hidden></div>
         </div>
         <div id="doctor-telemetry-panel" class="doctor-card">
             <div class="doctor-stats-switch-row">
@@ -149,14 +149,13 @@ function renderVanilla(container) {
                 </span>
                 <button id="doctor-telemetry-toggle" type="button" role="switch" class="doctor-switch" aria-checked="false" aria-label="${escapeHtml(say('telemetry_label', 'Anonymous Telemetry'))}"><span class="doctor-switch__knob"></span></button>
             </div>
-            <div id="doctor-telemetry-stats" class="doctor-stats-hint"></div>
+            <div id="doctor-telemetry-stats" class="doctor-stats-hint">${escapeHtml(say('telemetry_upload_none', 'Upload destination: None (local only)'))}</div>
             <div class="doctor-stats-actions">
                 <button id="doctor-telemetry-view-btn" type="button" class="doctor-btn">${escapeHtml(say('telemetry_view_buffer', 'View Buffer'))}</button>
                 <button id="doctor-telemetry-export-btn" type="button" class="doctor-btn">${escapeHtml(say('telemetry_export', 'Export'))}</button>
                 <button id="doctor-telemetry-clear-btn" type="button" class="doctor-btn doctor-btn--danger">${escapeHtml(say('telemetry_clear_all', 'Clear All'))}</button>
             </div>
             <p id="doctor-telemetry-message" class="doctor-stats-note" role="status" hidden></p>
-            <div class="doctor-stats-hint">${escapeHtml(say('telemetry_upload_none', 'Upload destination: None (local only)'))}</div>
         </div>
         <details id="doctor-feedback-panel" class="doctor-card doctor-disclosure doctor-stats-feedback">
             <summary class="doctor-stats-feedback__summary">
@@ -459,83 +458,104 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
 
 function setupTrustHealthHandlers(container, doctorUI) {
     const trustHealthBtn = container.querySelector('#doctor-trust-health-refresh-btn');
-    const healthOutput = container.querySelector('#doctor-health-output');
-    const pluginsOutput = container.querySelector('#doctor-plugins-output');
+    // The two board rows (健康檢查 with a status chip, 插件信任報告) exist only after a refresh: the fetch is on demand, as it
+    // always was, and before it only the hint shows. The island draws the same rows from a template.
+    const rowsSlot = container.querySelector('#doctor-trust-rows');
 
     // Server text only ever reaches the page as a text node.
-    const textNode = (className, text) => {
-        const el = document.createElement('div');
-        el.className = className;
-        el.textContent = text;
+    const node = (tag, className, text) => {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        if (text !== undefined) el.textContent = text;
         return el;
     };
 
-    const renderTrustBadge = (trust) => {
-        const el = document.createElement('span');
-        el.textContent = trust || 'unknown';
-        el.className = 'doctor-chip doctor-chip--' + (TRUST_TONES[trust] || 'neutral');
-        return el;
+    const renderTrustBadge = (trust) => node('span', 'doctor-chip doctor-chip--' + (TRUST_TONES[trust] || 'neutral'), trust || 'unknown');
+
+    const buildHealthRow = (healthData, healthText) => {
+        const row = node('div', 'doctor-row doctor-stats-trust-row');
+        row.dataset.row = 'health';
+        let tone = 'warn';
+        let chipText = 'unknown';
+        if (healthData.error) {
+            tone = 'error';
+            chipText = sayOf(doctorUI, 'trust_status_error', 'Error');
+        } else {
+            const status = healthData.last_analysis?.pipeline_status;
+            tone = status === 'ok' ? 'ok' : 'warn';
+            chipText = status === 'ok' ? sayOf(doctorUI, 'trust_status_ok', 'OK') : (status || 'unknown');
+        }
+        const chip = node('span', 'doctor-chip doctor-chip--' + tone, chipText);
+        chip.id = 'doctor-health-status';
+        const detail = node('div', 'doctor-stats-output doctor-stats-output--detail', healthText);
+        detail.id = 'doctor-health-output';
+        row.append(node('span', 'doctor-stats-label', sayOf(doctorUI, 'trust_row_health', 'Health check')), chip, detail);
+        return row;
+    };
+
+    const buildPluginsRow = (pluginsRes) => {
+        const row = node('div', 'doctor-row doctor-stats-trust-row');
+        row.dataset.row = 'plugins';
+        const output = node('div', 'doctor-stats-output doctor-stats-output--inline');
+        output.id = 'doctor-plugins-output';
+        if (pluginsRes?.success && pluginsRes.plugins) {
+            const payload = pluginsRes.plugins;
+            const items = payload.plugins || [];
+            if (!items.length) {
+                output.textContent = sayOf(doctorUI, 'plugins_none_found', 'No plugins found.');
+            } else {
+                output.className = 'doctor-stats-output doctor-stats-output--detail';
+                const enabled = payload.config?.enabled ? 'enabled' : 'disabled';
+                const allowlistCount = payload.config?.allowlist_count ?? 0;
+                const sigRequired = payload.config?.signature_required ? 'required' : 'optional';
+                output.appendChild(node('div', 'doctor-stats-hint', 'Plugins: ' + enabled + ', allowlist=' + allowlistCount + ', signature=' + sigRequired));
+                const list = node('div', 'doctor-stats-plugins');
+                items.slice(0, 10).forEach((p) => {
+                    const entry = node('div', 'doctor-stats-plugin');
+                    const text = node('div', 'doctor-stats-plugin__text');
+                    text.append(
+                        node('div', 'doctor-stats-plugin__name', p.plugin_id || p.file || 'unknown'),
+                        node('div', 'doctor-stats-plugin__file', (p.file || '') + (p.reason ? ' \u00b7 ' + p.reason : '')),
+                    );
+                    entry.append(renderTrustBadge(p.trust), text);
+                    list.appendChild(entry);
+                });
+                output.appendChild(list);
+                const trustCounts = payload.trust_counts || {};
+                output.appendChild(node('div', 'doctor-stats-hint', 'Trust counts: ' + (Object.entries(trustCounts).map(([k, v]) => k + '=' + v).join(', ') || 'none')));
+            }
+        } else if (pluginsRes) {
+            output.textContent = 'Plugins: ' + (pluginsRes.error || 'Failed to load /doctor/plugins');
+        }
+        row.append(node('span', 'doctor-stats-label', sayOf(doctorUI, 'trust_row_plugins', 'Plugin trust report')), output);
+        return row;
+    };
+
+    const showRows = (healthData, healthText, pluginsRes) => {
+        const wrap = node('div', 'doctor-stats-trust-rows');
+        wrap.append(buildHealthRow(healthData, healthText), buildPluginsRow(pluginsRes));
+        rowsSlot.replaceChildren(wrap);
+        rowsSlot.hidden = false;
     };
 
     const refreshTrustHealth = async () => {
-        if (!trustHealthBtn) return;
+        if (!trustHealthBtn || !rowsSlot) return;
 
         trustHealthBtn.disabled = true;
 
         try {
-            // Both requests go out together and both outputs are written together, so the health line never changes
+            // Both requests go out together and both rows are written together, so the health line never changes
             // before the plugin list is there.
             const [healthRes, pluginsRes] = await Promise.all([DoctorAPI.getHealth(), DoctorAPI.getPluginsReport()]);
-
-            // Health
             if (healthRes?.success && healthRes.health) {
-                healthOutput.textContent = formatHealthSummary(healthRes.health);
+                showRows(healthRes.health, formatHealthSummary(healthRes.health), pluginsRes);
             } else {
-                const msg = healthRes?.error || 'Failed to load /doctor/health';
-                healthOutput.textContent = formatHealthSummary({ error: msg });
-            }
-
-            // Plugins
-            pluginsOutput.replaceChildren();
-            if (pluginsRes?.success && pluginsRes.plugins) {
-                const payload = pluginsRes.plugins;
-                const trustCounts = payload.trust_counts || {};
-                const enabled = payload.config?.enabled ? 'enabled' : 'disabled';
-                const allowlistCount = payload.config?.allowlist_count ?? 0;
-                const sigRequired = payload.config?.signature_required ? 'required' : 'optional';
-                pluginsOutput.appendChild(textNode('doctor-stats-hint', 'Plugins: ' + enabled + ', allowlist=' + allowlistCount + ', signature=' + sigRequired));
-
-                const list = document.createElement('div');
-                list.className = 'doctor-stats-plugins';
-
-                const items = payload.plugins || [];
-                if (!items.length) {
-                    list.appendChild(textNode('doctor-stats-hint', sayOf(doctorUI, 'plugins_none_found', 'No plugins found.')));
-                } else {
-                    items.slice(0, 10).forEach((p) => {
-                        const row = document.createElement('div');
-                        row.className = 'doctor-stats-plugin';
-
-                        const name = document.createElement('div');
-                        name.className = 'doctor-stats-plugin__text';
-                        name.appendChild(textNode('doctor-stats-plugin__name', p.plugin_id || p.file || 'unknown'));
-                        name.appendChild(textNode('doctor-stats-plugin__file', (p.file || '') + (p.reason ? ' \u00b7 ' + p.reason : '')));
-
-                        row.appendChild(renderTrustBadge(p.trust));
-                        row.appendChild(name);
-                        list.appendChild(row);
-                    });
-                }
-
-                pluginsOutput.appendChild(list);
-                pluginsOutput.appendChild(textNode('doctor-stats-hint', 'Trust counts: ' + (Object.entries(trustCounts).map(([k, v]) => k + '=' + v).join(', ') || 'none')));
-            } else {
-                const msg = pluginsRes?.error || 'Failed to load /doctor/plugins';
-                pluginsOutput.textContent = 'Plugins: ' + msg;
+                const failed = { error: healthRes?.error || 'Failed to load /doctor/health' };
+                showRows(failed, formatHealthSummary(failed), pluginsRes);
             }
         } catch (e) {
-            healthOutput.textContent = 'Health: ' + (e?.message || 'error');
-            pluginsOutput.textContent = '';
+            const failed = { error: e?.message || 'error' };
+            showRows(failed, formatHealthSummary(failed), null);
         } finally {
             trustHealthBtn.disabled = false;
         }
@@ -571,6 +591,9 @@ function setupTelemetryHandlers(container, doctorUI) {
         setTimeout(() => { telemetryMessage.hidden = true; }, 1500);
     };
 
+    // One meta line above the buttons: the buffer count and the upload destination (ST-09).
+    const withDestination = (countText) => countText + ' \u00b7 ' + sayOf(doctorUI, 'telemetry_upload_none', 'Upload destination: None (local only)');
+
     const updateTelemetryStats = async () => {
         if (!telemetryStats) return;
         try {
@@ -579,10 +602,10 @@ function setupTelemetryHandlers(container, doctorUI) {
             if (data.success) {
                 setEnabled(!!data.enabled);
                 const count = data.stats?.count || 0;
-                telemetryStats.textContent = sayOf(doctorUI, 'telemetry_buffer_count', '').replace('{n}', count) || 'Currently buffered: ' + count + ' events';
+                telemetryStats.textContent = withDestination(sayOf(doctorUI, 'telemetry_buffer_count', '').replace('{n}', count) || 'Currently buffered: ' + count + ' events');
             }
         } catch (e) {
-            telemetryStats.textContent = 'Status unavailable';
+            telemetryStats.textContent = withDestination('Status unavailable');
         }
     };
 

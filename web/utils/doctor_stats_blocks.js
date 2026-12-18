@@ -31,7 +31,7 @@ export function plainTitle(text) {
 export function buildStatsBlocks(stats, text, updatedAt) {
     const title = plainTitle(t(text, 'statistics_title', 'Error Statistics'));
     const updatedText = updatedAt
-        ? t(text, 'stats_last_updated', 'Updated {0}').replace('{0}', formatClock(updatedAt))
+        ? t(text, 'stats_last_updated', 'Last updated {0}').replace('{0}', formatClock(updatedAt))
         : '';
     const data = stats || {};
 
@@ -87,6 +87,6 @@ export function buildStatsBlocks(stats, text, updatedAt) {
         patterns: patternsHtml({ title: t(text, 'stats_top_patterns', 'Top Error Patterns'), emptyText: t(text, 'stats_no_data', 'No data yet'), rows: patternRows }),
         categories: categoriesHtml({ title: t(text, 'stats_categories', 'Categories'), rows: categoryRows }),
         hasCategories: categoryRows.length > 0,
-        reset: resetRowHtml({ note: t(text, 'stats_reset_note', 'Clears the stored error history. This cannot be undone.'), buttonLabel: t(text, 'stats_reset_btn', 'Reset') }),
+        reset: resetRowHtml({ note: t(text, 'stats_reset_note', 'Resetting clears all error history and cannot be undone.'), buttonLabel: t(text, 'stats_reset_btn', 'Reset statistics') }),
     };
 }

@@ -137,12 +137,12 @@ export function categoriesHtml({ title, rows }) {
         + `</div>`;
 }
 
-/** The last row: a warning note and the one danger button. */
+/** The last row: a warning note and the one danger button (text only, as the board draws it: 重置統計 has no icon). */
 export function resetRowHtml({ note, buttonLabel }) {
     return `<div id="doctor-stats-reset-row" class="doctor-stats-reset-row">`
         + `<p class="doctor-stats-meta">${escapeHtml(note)}</p>`
         + `<button id="doctor-stats-reset-btn" type="button" class="doctor-btn doctor-btn--danger" data-action="reset">`
-        + `${iconSvg('trash')}<span>${escapeHtml(buttonLabel)}</span></button>`
+        + `<span>${escapeHtml(buttonLabel)}</span></button>`
         + `</div>`;
 }
 
