@@ -431,7 +431,8 @@ for (const [theme, palette] of THEMES) {
         const fills = await page.locator('#doctor-category-breakdown .bar-fill').evaluateAll((els) => els.map((el) => ({
           value: Number(el.dataset.value), ratio: el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width * 100,
         })));
-        expect(fills.map((fill) => Math.round(fill.value))).toEqual([10, 20, 50, 20]);
+        // The bars are sorted by count, descending (calculateCategoryBreakdown): model_loading 30, workflow 12, framework 12, memory 6 of 60.
+        expect(fills.map((fill) => Math.round(fill.value))).toEqual([50, 20, 20, 10]);
         for (const fill of fills) near(fill.ratio, fill.value, 1.5);
         expect(await inlineStyleOffenders(page, '#doctor-tab-stats')).toEqual([]);
       });
