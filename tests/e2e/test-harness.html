@@ -60,6 +60,7 @@
     const harnessParams = new URLSearchParams(window.location.search);
     window.app = createMockComfyUIApp({
       sidebarApiMode: harnessParams.get('sidebarApi') || 'current',
+      uiSettingsMode: harnessParams.get('uiSettings') || 'both',
     });
     // ?apiBase=/comfy models a reverse proxy that serves ComfyUI under that sub-path (R84).
     window.api = createMockComfyUIAPI({

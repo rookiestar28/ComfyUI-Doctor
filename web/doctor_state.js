@@ -1,7 +1,7 @@
 
 import { app } from "../../scripts/app.js";
 import { getRuntimeApiKey } from "./llm_key_store.js";
-import { getDoctorRuntimeSettings } from "./comfyui_frontend_compat.js";
+import { getDoctorRuntimeSettings, hasDoctorSettingsApi } from "./comfyui_frontend_compat.js";
 
 /**
  * Global State Management for Doctor Chat
@@ -122,9 +122,20 @@ class DoctorContext {
     }
 
     refreshSettings() {
-        if (!app?.ui?.settings) return;
+        // IMPORTANT (R86): gate on "any settings API", never on the legacy `app.ui.settings` alone. A host
+        // that exposes only `extensionManager.setting` was skipped here, so the chat request kept empty
+        // base URL, model and language and the backend refused it. With no API at all (very early load)
+        // the previous settings stay, as before.
+        if (!hasDoctorSettingsApi(app)) return;
 
-        const { baseUrl, model, language, provider } = getDoctorRuntimeSettings(app);
+        let runtime;
+        try {
+            runtime = getDoctorRuntimeSettings(app);
+        } catch (error) {
+            console.warn('[ComfyUI-Doctor] Could not read the Doctor settings; keeping the previous ones:', error);
+            return;
+        }
+        const { baseUrl, model, language, provider } = runtime;
         const newSettings = {
             apiKey: getRuntimeApiKey(),
             baseUrl: baseUrl || "",

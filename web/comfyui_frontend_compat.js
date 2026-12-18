@@ -153,6 +153,15 @@ function getLegacySettingsApi(appInstance = app) {
     return appInstance?.ui?.settings || null;
 }
 
+/**
+ * Whether the host exposes any settings API Doctor can read: the modern `extensionManager.setting` or
+ * the legacy `ui.settings`. A host that builds only the modern one is a supported shape, so callers must
+ * not gate on the legacy object alone.
+ */
+export function hasDoctorSettingsApi(appInstance = app) {
+    return Boolean(getModernSettingsApi(appInstance) || getLegacySettingsApi(appInstance));
+}
+
 export function getDoctorSetting(id, fallback, appInstance = app) {
     const modernSettings = getModernSettingsApi(appInstance);
     const legacySettings = getLegacySettingsApi(appInstance);

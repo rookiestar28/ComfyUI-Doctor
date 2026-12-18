@@ -14,7 +14,7 @@ import { doctorContext } from './doctor_state.js';
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * Refresh settings from app.ui.settings.
+ * Refresh settings from the host settings API (modern or legacy).
  */
 export function refreshSettings() {
     doctorContext.refreshSettings?.();

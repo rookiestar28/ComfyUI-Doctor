@@ -12,7 +12,7 @@ export function createMockComfyUIApp(options = {}) {
 
   function registerExtensionSettings(extension) {
     extension.settings?.forEach((setting) => {
-      app.ui.settings.addSetting(setting);
+      uiSettings.addSetting(setting);
     });
   }
   const mockSidebarTabs = [];
@@ -129,43 +129,45 @@ export function createMockComfyUIApp(options = {}) {
   const graph = createMockGraph();
   graph.isRootGraph = true;
 
-  const app = {
-    ui: {
-      settings: {
-        addSetting(config) {
-          console.log('[Mock] Adding setting:', config.id);
-          mockSettings.set(config.id, config);
-          // Persist settings across page reloads within Playwright via localStorage.
-          // This is required for tests that validate "persist after reload" behavior.
-          const stored = readStoredSetting(config.id);
-          if (typeof stored !== 'undefined') {
-            mockSettings.get(config.id).value = stored;
-          } else if (config.defaultValue !== undefined) {
-            mockSettings.get(config.id).value = config.defaultValue;
-            writeStoredSetting(config.id, config.defaultValue);
-          }
-          return config;
-        },
-        getSettingValue(id, defaultValue) {
-          const stored = readStoredSetting(id);
-          if (typeof stored !== 'undefined') {
-            return stored;
-          }
-          const setting = mockSettings.get(id);
-          return setting?.value ?? setting?.defaultValue ?? defaultValue;
-        },
-        setSettingValue(id, value) {
-          const setting = mockSettings.get(id);
-          if (setting) {
-            setting.value = value;
-          } else {
-            // Create setting if it doesn't exist
-            mockSettings.set(id, { id, value, defaultValue: value });
-          }
-          writeStoredSetting(id, value);
-        },
-      },
+  // R86: the settings API is built once so a host that exposes only `extensionManager.setting`
+  // (options.uiSettingsMode === 'modern-only', tests only) can be modelled without `app.ui`.
+  const uiSettings = {
+    addSetting(config) {
+      console.log('[Mock] Adding setting:', config.id);
+      mockSettings.set(config.id, config);
+      // Persist settings across page reloads within Playwright via localStorage.
+      // This is required for tests that validate "persist after reload" behavior.
+      const stored = readStoredSetting(config.id);
+      if (typeof stored !== 'undefined') {
+        mockSettings.get(config.id).value = stored;
+      } else if (config.defaultValue !== undefined) {
+        mockSettings.get(config.id).value = config.defaultValue;
+        writeStoredSetting(config.id, config.defaultValue);
+      }
+      return config;
     },
+    getSettingValue(id, defaultValue) {
+      const stored = readStoredSetting(id);
+      if (typeof stored !== 'undefined') {
+        return stored;
+      }
+      const setting = mockSettings.get(id);
+      return setting?.value ?? setting?.defaultValue ?? defaultValue;
+    },
+    setSettingValue(id, value) {
+      const setting = mockSettings.get(id);
+      if (setting) {
+        setting.value = value;
+      } else {
+        // Create setting if it doesn't exist
+        mockSettings.set(id, { id, value, defaultValue: value });
+      }
+      writeStoredSetting(id, value);
+    },
+  };
+
+  const app = {
+    ui: options.uiSettingsMode === 'modern-only' ? {} : { settings: uiSettings },
     graph,
     rootGraph: graph,
     isGraphReady: true,
@@ -193,10 +195,10 @@ export function createMockComfyUIApp(options = {}) {
       lastExecutionError: null,
       setting: {
         get(id) {
-          return app.ui.settings.getSettingValue(id);
+          return uiSettings.getSettingValue(id);
         },
         set(id, value) {
-          app.ui.settings.setSettingValue(id, value);
+          uiSettings.setSettingValue(id, value);
         },
       },
       sidebarTab: options.sidebarApiMode === 'deprecated-only' ? undefined : {
