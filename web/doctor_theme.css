@@ -833,6 +833,12 @@
 .doctor-surface .doctor-chat-select .doctor-select:focus-visible {
   outline-offset: calc(var(--doctor-focus-width) * -1);
 }
+/* GUARD: the column clips horizontally, and the select's resting edge (a 1 px ring plus a 2 px blur, the primitive's
+   shadow) is drawn outside its box. Flush at the clipped edge, its right hairline would be cut while the other three
+   show. Keep the 2 px inset; it is a documented deviation from the board (which does not clip). */
+.doctor-surface .doctor-chat-select {
+  margin-inline-end: 2px;
+}
 .doctor-surface .doctor-chat-select__chevron {
   position: absolute;
   top: 50%;
