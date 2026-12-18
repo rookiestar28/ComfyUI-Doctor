@@ -8,6 +8,7 @@ import { DoctorUI } from "./doctor_ui.js";
 import { DoctorAPI } from "./doctor_api.js";
 import { doctorFetch } from "./utils/doctor_http.js";
 import { ensureThemeStylesheet, registerThemeRoot } from "./utils/doctor_theme.js";
+import { iconSvg } from "./utils/doctor_icons.js";
 import { isPreactEnabled, loadPreact, getLoadError } from "./preact-loader.js";
 import { tabRegistry, TabManager } from "./doctor_tabs.js";
 import {
@@ -215,7 +216,8 @@ app.registerExtension({
                     container.replaceChildren();
                     doctorRoot = document.createElement('div');
                     doctorRoot.className = 'doctor-sidebar-content';
-                    doctorRoot.style.cssText = 'display: flex; flex-direction: column; height: 100%; background: var(--bg-color, #1a1a2e);';
+                    // SH-07: the root sits on the design's base surface; the host colour is only the fallback when the stylesheet is missing.
+                    doctorRoot.style.cssText = 'display: flex; flex-direction: column; height: 100%; background: var(--doctor-surface-base, var(--bg-color, #1a1a2e));';
                     container.appendChild(doctorRoot);
                     // F20: a Doctor-owned root follows the host theme; the registration is undone in cleanup so
                     // a torn-down sidebar leaves no observer behind.
@@ -246,7 +248,7 @@ app.registerExtension({
                         style.textContent = `
                             .doctor-sidebar-content {
                                 box-sizing: border-box;
-                                padding: 15px;
+                                padding: 0;
                                 height: 100%;
                                 min-height: 0;
                                 min-width: 560px;
@@ -275,17 +277,6 @@ app.registerExtension({
                                 display: flex;
                                 align-items: center;
                                 gap: 8px;
-                            }
-                            .doctor-sidebar-content .status-indicator {
-                                width: 10px;
-                                height: 10px;
-                                border-radius: 50%;
-                                background: #4caf50;
-                                display: inline-block;
-                            }
-                            .doctor-sidebar-content .status-indicator.error {
-                                background: #ff4444;
-                                animation: pulse 1s infinite;
                             }
                             @keyframes pulse {
                                 0%, 100% { opacity: 1; }
@@ -479,29 +470,6 @@ app.registerExtension({
                         // F13: Tab System Styles
                         const tabStyle = document.createElement('style');
                         tabStyle.textContent = `
-                            .doctor-tab-bar {
-                                display: flex;
-                                border-bottom: 1px solid var(--border-color, #444);
-                                background: rgba(0,0,0,0.2);
-                            }
-                            .doctor-tab-button {
-                                flex: 1;
-                                text-align: center;
-                                padding: 10px;
-                                cursor: pointer;
-                                color: #888;
-                                border-bottom: 2px solid transparent;
-                                transition: all 0.2s;
-                            }
-                            .doctor-tab-button:hover {
-                                background: rgba(255,255,255,0.05);
-                                color: #ddd;
-                            }
-                            .doctor-tab-button.active {
-                                color: #4caf50;
-                                border-bottom-color: #4caf50;
-                                background: rgba(76, 175, 80, 0.1);
-                            }
                             .doctor-tab-pane {
                                 height: 100%;
                                 display: none;
@@ -537,20 +505,53 @@ app.registerExtension({
                     // ═══════════════════════════════════════════════════════════════
 
                     // Create sidebar content - TAB BASED STRUCTURE (F13)
-                    // 1. Header
-                    const header = document.createElement('div');
-                    header.style.cssText = 'padding: 12px 15px; border-bottom: 1px solid var(--border-color, #444); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;';
-                    header.innerHTML = `
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span class="status-indicator" id="doctor-tab-status" style="width: 10px; height: 10px; border-radius: 50%; background: #4caf50; display: inline-block;"></span>
-                            <span style="font-size: 16px; font-weight: bold; color: var(--fg-color, #eee);">🏥 ${app.Doctor.getUIText('sidebar_doctor_title')}</span>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 10px;">
-                            <span id="doctor-sidebar-version" style="font-size: 13px; color: #c8ccd4;">v?</span>
-                            <a id="doctor-sidebar-github-link" href="https://github.com/rookiestar28/ComfyUI-Doctor" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 4px 10px; border: 1px solid var(--border-color, #4a4f5a); border-radius: 999px; font-size: 12px; font-weight: 600; text-decoration: none; color: var(--fg-color, #f1f5f9); background: rgba(255,255,255,0.03);">View on GitHub</a>
-                        </div>
-                    `;
-                    doctorRoot.appendChild(header);
+                    // 1. Shell: glass title bar with the status dot, title, version, page switch and GitHub link.
+                    // IMPORTANT: `.doctor-surface` goes on this wrapper only. The root and the tab panes are not
+                    // restyled yet (each tab slice opts in for its own pane), and a root that carries the class
+                    // would give the whole subtree the base font and colour half way. The page switch (the
+                    // `#doctor-tab-bar` element handed to TabManager) lives inside the bar.
+                    // getUIText() returns a `[Missing: key]` marker for an unknown key, so read the table directly to fall back.
+                    const getShellText = (key, fallback) => {
+                        const text = app.Doctor.uiText?.[key];
+                        return (typeof text === 'string' && text.trim()) ? text : fallback;
+                    };
+                    const shell = document.createElement('div');
+                    shell.id = 'doctor-shell';
+                    shell.className = 'doctor-shell doctor-surface';
+                    const header = document.createElement('header');
+                    header.id = 'doctor-shell-header';
+                    header.className = 'doctor-shell__bar doctor-glass';
+                    const statusDot = document.createElement('span');
+                    statusDot.id = 'doctor-tab-status';
+                    statusDot.className = 'doctor-shell__dot';
+                    statusDot.setAttribute('role', 'img');
+                    statusDot.dataset.state = 'ok';
+                    statusDot.setAttribute('aria-label', getShellText('sidebar_status_ok', 'Status: no errors'));
+                    const shellTitle = document.createElement('h2');
+                    shellTitle.className = 'doctor-shell__title';
+                    shellTitle.textContent = getShellText('sidebar_doctor_title', 'Doctor');
+                    const versionEl = document.createElement('span');
+                    versionEl.id = 'doctor-sidebar-version';
+                    versionEl.className = 'doctor-shell__version';
+                    versionEl.textContent = 'v?';
+                    const spacer = document.createElement('span');
+                    spacer.className = 'doctor-shell__spacer';
+                    const tabBar = document.createElement('div');
+                    tabBar.id = 'doctor-tab-bar';
+                    tabBar.className = 'doctor-seg';
+                    tabBar.setAttribute('aria-label', getShellText('sidebar_nav_label', 'Doctor pages'));
+                    const githubLink = document.createElement('a');
+                    githubLink.id = 'doctor-sidebar-github-link';
+                    githubLink.className = 'doctor-btn doctor-shell__link';
+                    githubLink.href = 'https://github.com/rookiestar28/ComfyUI-Doctor';
+                    githubLink.target = '_blank';
+                    githubLink.rel = 'noopener noreferrer';
+                    // The link text is the product name, not a translation. The icon markup is a constant.
+                    githubLink.textContent = 'GitHub';
+                    githubLink.insertAdjacentHTML('beforeend', iconSvg('externalLink', { className: 'doctor-shell__link-icon' }));
+                    header.append(statusDot, shellTitle, versionEl, spacer, tabBar, githubLink);
+                    shell.appendChild(header);
+                    doctorRoot.appendChild(shell);
 
                     const applySidebarMeta = (meta) => {
                         const versionEl = header.querySelector('#doctor-sidebar-version');
@@ -586,17 +587,14 @@ app.registerExtension({
                     };
                     void loadSidebarMeta();
 
-                    // 2. Tab Bar
-                    const tabBar = document.createElement('div');
-                    tabBar.id = 'doctor-tab-bar';
-                    tabBar.className = 'doctor-tab-bar';
-                    doctorRoot.appendChild(tabBar);
+                    // 2. The page switch (`tabBar`) was created inside the shell bar above.
 
                     // 3. Tab Content
                     const content = document.createElement('div');
                     content.id = 'doctor-tab-content';
                     // ⚠️ CRITICAL: min-height: 0 required for nested flex scrolling
-                    content.style.cssText = 'flex: 1 1 0; overflow: hidden; position: relative; min-height: 0;';
+                    // SH-06: 16 px page padding (and the 16 px gap below the title bar) comes from this one place.
+                    content.style.cssText = 'flex: 1 1 0; overflow: hidden; position: relative; min-height: 0; box-sizing: border-box; padding: 16px 16px 0;';
                     doctorRoot.appendChild(content);
 
                     // Register Tabs
@@ -644,7 +642,7 @@ app.registerExtension({
                         doctorUI.tabManager = manager;
                         // Update status dot if error exists
                         if (doctorUI.lastErrorData) {
-                            const statusDot = header.querySelector('#doctor-tab-status');
+                            doctorUI.setStatusDotState(true);
                         }
                     } catch (tabError) {
                         console.error("[ComfyUI-Doctor] ❌ Tab initialization failed:", tabError);

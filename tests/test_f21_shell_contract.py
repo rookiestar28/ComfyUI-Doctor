@@ -119,3 +119,17 @@ def test_the_minimum_width_layout_rules_are_unchanged():
     assert text.count(".sidebar-content-container :has(> .doctor-sidebar-content) {") == 1
     assert text.count("min-width: 560px !important;") == 1
     assert ".side-bar-panel:has(.doctor-sidebar-content)," in text
+
+
+def test_the_english_fallbacks_in_the_shell_code_equal_the_english_strings():
+    """The shell reads the UI text table directly and falls back to English when a key is missing (the loader's
+    own `[Missing: key]` marker is truthy, so it cannot be used for a fallback). The fallback must be the
+    shipped English string, so a missing translation never shows different wording."""
+    english = ui_text("en")
+    doctor_js = (ROOT / "web" / "doctor.js").read_text(encoding="utf-8")
+    doctor_ui_js = (ROOT / "web" / "doctor_ui.js").read_text(encoding="utf-8")
+    assert f"getShellText('sidebar_nav_label', '{english['sidebar_nav_label']}')" in doctor_js
+    assert f"getShellText('sidebar_status_ok', '{english['sidebar_status_ok']}')" in doctor_js
+    assert f"getShellText('sidebar_doctor_title', '{english['sidebar_doctor_title']}')" in doctor_js
+    assert f"'{english['sidebar_status_error']}'" in doctor_ui_js
+    assert f"'{english['sidebar_status_ok']}'" in doctor_ui_js

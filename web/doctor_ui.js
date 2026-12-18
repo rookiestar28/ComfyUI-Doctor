@@ -263,6 +263,23 @@ export class DoctorUI {
     }
 
     /**
+     * Show the sidebar status dot's state. The colour comes from the stylesheet (`data-state` selects the
+     * `--doctor-dot-ok` or `--doctor-dot-error` token); the accessible name carries the state in words, so the
+     * dot never relies on colour alone. IMPORTANT: do not set a colour inline here; an inline style would win
+     * over the theme and the dot would stay wrong in the other colour scheme.
+     * @param {boolean} hasError True while the latest diagnosis is an error
+     */
+    setStatusDotState(hasError) {
+        const dot = document.getElementById('doctor-tab-status');
+        if (!dot) return;
+        dot.dataset.state = hasError ? 'error' : 'ok';
+        const text = this.uiText?.[hasError ? 'sidebar_status_error' : 'sidebar_status_ok'];
+        dot.setAttribute('aria-label', (typeof text === 'string' && text.trim())
+            ? text
+            : (hasError ? 'Status: error detected' : 'Status: no errors'));
+    }
+
+    /**
      * Update UI language when language changes
      */
     updateUILanguage() {
@@ -1672,6 +1689,11 @@ export class DoctorUI {
         // ChatIsland manages its own DOM via Preact. DoctorUI should only
         // update doctorContext (which ChatIsland subscribes to).
         // ═══════════════════════════════════════════════════════════════
+        // GUARD: this call must stay BEFORE the chat-island early return below. The status dot lives in the
+        // sidebar shell, outside the island; when it was updated only after that return (the vanilla fallback),
+        // the dot never turned red in the default Preact renderer. Do not move it back below the return.
+        this.setStatusDotState(Boolean(data && data.last_error));
+
         if (this.chatIslandActive) {
             // Just update context state - ChatIsland will react
             if (doctorContext) {
@@ -1689,18 +1711,8 @@ export class DoctorUI {
 
         const errorContext = this.sidebarErrorContext;
         const messages = this.sidebarMessages;
-        const statusDot = document.getElementById('doctor-tab-status');
 
         if (!errorContext || !messages) return;
-
-        // Update status indicator
-        if (statusDot) {
-            if (data && data.last_error) {
-                statusDot.style.background = '#ff4444';
-            } else {
-                statusDot.style.background = '#4caf50';
-            }
-        }
 
         if (!data || !data.last_error) {
             errorContext.style.display = 'none';

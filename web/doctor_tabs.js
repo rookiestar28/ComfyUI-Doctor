@@ -136,6 +136,9 @@ export class TabManager {
             targetEl = document.createElement('div');
             targetEl.id = `doctor-tab-${tabId}`;
             targetEl.className = 'doctor-tab-pane';
+            // ARIA: the pane belongs to the tab key with the matching id (see renderTabBar).
+            targetEl.setAttribute('role', 'tabpanel');
+            targetEl.setAttribute('aria-labelledby', `doctor-tab-btn-${tabId}`);
             // Initially hidden, will be shown below
             this.contentContainer.appendChild(targetEl);
 
@@ -201,6 +204,12 @@ export class TabManager {
 
     /**
      * Render the Tab Bar buttons
+     *
+     * The bar is an ARIA tablist and each key a `button[role=tab]` with a roving tabindex.
+     * IMPORTANT: other specs and `doctor_selectors.js` locate keys by the exact class `doctor-tab-button`, the
+     * `data-tab-id` attribute and the `active` class, and the unit double compares `className` exactly. Those
+     * stay as they are: the segmented-control look is added through `classList` (`doctor-seg__key`), never by
+     * rewriting `className`, and the active state is exposed twice, as `active` and as `aria-selected`.
      */
     renderTabBar() {
         if (!this.tabBarContainer) {
@@ -209,36 +218,80 @@ export class TabManager {
         }
 
         this.tabBarContainer.innerHTML = '';
+        this.tabBarContainer.setAttribute('role', 'tablist');
         const tabs = this.registry.getAllTabs();
         console.log(`[ComfyUI-Doctor] renderTabBar: rendering ${tabs.length} tabs`);
 
         tabs.forEach(tab => {
-            const btn = document.createElement('div');
+            const btn = document.createElement('button');
             btn.className = 'doctor-tab-button';
+            btn.classList.add('doctor-seg__key');
+            btn.setAttribute('type', 'button');
+            btn.setAttribute('role', 'tab');
+            btn.id = `doctor-tab-btn-${tab.id}`;
+            btn.setAttribute('aria-controls', `doctor-tab-${tab.id}`);
             btn.dataset.tabId = tab.id;
             btn.title = tab.label;
-
-            // Icon + Label
-            btn.innerHTML = `<span class="tab-icon">${tab.icon}</span> <span class="tab-label">${tab.label}</span>`;
+            // SECURITY: the label is data (a translation or a registered name); it is text, never markup.
+            btn.textContent = tab.label;
 
             btn.onclick = () => this.activateTab(tab.id);
+            btn.onkeydown = (event) => this.handleTabKeydown(event, tab.id);
             this.tabBarContainer.appendChild(btn);
         });
 
         this.updateTabBarUI();
     }
 
+    /**
+     * Arrow keys, Home and End move the selection and the focus (automatic activation).
+     * The arrows follow the reading direction of the bar, so they are mirrored in a right-to-left page.
+     * @param {KeyboardEvent} event
+     * @param {string} tabId Tab of the key that received the event
+     */
+    handleTabKeydown(event, tabId) {
+        const tabs = this.registry.getAllTabs();
+        const index = tabs.findIndex((tab) => tab.id === tabId);
+        if (index < 0 || tabs.length === 0) return;
+
+        let rtl = false;
+        try {
+            rtl = typeof getComputedStyle === 'function'
+                && getComputedStyle(this.tabBarContainer).direction === 'rtl';
+        } catch (_) {
+            rtl = false;
+        }
+        const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+        const backward = rtl ? 'ArrowRight' : 'ArrowLeft';
+
+        let target = null;
+        if (event.key === forward) target = (index + 1) % tabs.length;
+        else if (event.key === backward) target = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') target = 0;
+        else if (event.key === 'End') target = tabs.length - 1;
+        if (target === null) return;
+
+        event.preventDefault();
+        const targetId = tabs[target].id;
+        this.activateTab(targetId);
+        const targetKey = this.tabBarContainer.querySelector(`#doctor-tab-btn-${targetId}`);
+        if (targetKey && typeof targetKey.focus === 'function') targetKey.focus();
+    }
+
     updateTabBarUI() {
         if (!this.tabBarContainer) return;
 
-        // Reset all active classes
+        // Reset all active classes; exactly one key is selected and reachable by Tab (roving tabindex).
         const buttons = this.tabBarContainer.querySelectorAll('.doctor-tab-button');
         buttons.forEach(btn => {
-            if (btn.dataset.tabId === this.activeTabId) {
+            const selected = btn.dataset.tabId === this.activeTabId;
+            if (selected) {
                 btn.classList.add('active');
             } else {
                 btn.classList.remove('active');
             }
+            btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+            btn.setAttribute('tabindex', selected ? '0' : '-1');
         });
     }
 

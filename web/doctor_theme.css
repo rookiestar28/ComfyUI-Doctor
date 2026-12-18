@@ -641,6 +641,55 @@
   overscroll-behavior: contain;
 }
 
+/* ── sidebar shell (title bar) ─────────────────────────────────────────────────────────────────────── */
+/* The wrapper that carries `.doctor-surface` holds the bar only; the tab content below it is not part of it. */
+.doctor-surface .doctor-shell__bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  margin: var(--doctor-space-2) var(--doctor-space-2) 0;
+  padding: 0 var(--doctor-space-2) 0 14px;
+}
+.doctor-surface .doctor-shell__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--doctor-dot-ok);
+}
+.doctor-surface .doctor-shell__dot[data-state="error"] {
+  background: var(--doctor-dot-error);
+}
+.doctor-surface .doctor-shell__title {
+  margin: 0;
+  font: var(--doctor-font-title) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+  white-space: nowrap;
+}
+.doctor-surface .doctor-shell__version {
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doctor-surface .doctor-shell__spacer {
+  flex: 1 1 0;
+}
+.doctor-surface .doctor-shell__bar .doctor-seg,
+.doctor-surface .doctor-shell__link {
+  flex: none;
+}
+.doctor-surface .doctor-shell__link {
+  color: var(--doctor-btn-tinted-text);
+}
+.doctor-surface .doctor-shell__link-icon {
+  width: 14px;
+  height: 14px;
+}
+
 /* ── fallbacks ─────────────────────────────────────────────────────────────────────────────────────── */
 @media (prefers-reduced-transparency: reduce) {
   .doctor-surface .doctor-glass {
@@ -650,6 +699,10 @@
   }
 }
 @media (forced-colors: active) {
+  /* The dot is the only carrier of the state colour, so the system palette must not replace it. */
+  .doctor-surface .doctor-shell__dot {
+    forced-color-adjust: none;
+  }
   .doctor-surface .doctor-btn,
   .doctor-surface .doctor-tile,
   .doctor-surface .doctor-seg__key,
