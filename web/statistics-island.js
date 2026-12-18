@@ -2,6 +2,12 @@
  * Preact component for ComfyUI-Doctor Statistics Dashboard.
  * Visualizes error trends, patterns, and resolution rates.
  * Replaces vanilla JS rendering in doctor_ui.js.
+ *
+ * F23 restyle: the tab is one column (`#doctor-stats-column`) of blocks drawn with the design primitives
+ * (web/doctor_theme.css, below the surface scope). The rows that depend only on data (header, totals, resolution bar, patterns,
+ * categories, reset row) are escaped HTML strings from web/utils/doctor_stats_markup.js, shared with the vanilla
+ * fallback and mounted through `RawBlock`; the rows with their own state (mark-as actions, diagnostics, trust and
+ * health, telemetry, community feedback) are components. Nothing here carries an inline style.
  */
 
 import { loadPreact, isPreactEnabled } from './preact-loader.js';
@@ -14,11 +20,15 @@ import { setState } from './doctor_actions.js';
 // R5: Error Boundaries
 import { createErrorBoundaryAsync } from './ErrorBoundary.js';
 // T14: Utils
-import { formatPatternName, calculateCategoryBreakdown, getCategoryColor } from './utils/stats_logic.js';
+import { toSafeCount } from './utils/stats_logic.js';
 import { t } from './utils/i18n_fallback.js';
 import { getComfyRootGraph, getDoctorSetting, isDoctorErrorBoundariesEnabled } from './comfyui_frontend_compat.js';
 import { getDominantIntents, hasNoMatchedIntent } from './utils/intent_logic.js';
 import { formatHealthSummary } from './utils/health_summary.js';
+import { iconSvg } from './utils/doctor_icons.js';
+import { buildStatsBlocks, formatClock } from './utils/doctor_stats_blocks.js';
+import { splitStatsBlock } from './utils/doctor_stats_markup.js';
+import { applyDoctorValues, captureFocusAction, restoreFocusAction, setBusy } from './utils/doctor_stats_dom.js';
 
 let preactModules = null;
 let islandMounted = false;
@@ -71,63 +81,91 @@ function buildFeedbackSeed({ stats }) {
     };
 }
 
+/** A finding's evidence entry as one line of text (a string, or the `{kind, value}` object the report holds). */
+function evidenceText(entry) {
+    if (entry == null) return '';
+    if (typeof entry === 'string') return entry;
+    if (typeof entry === 'object') {
+        const raw = entry.value ?? entry.explain ?? entry.signal_id ?? '';
+        const value = typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+        return entry.kind ? `${entry.kind}: ${value}` : value;
+    }
+    return String(entry);
+}
+
+function recommendationText(entry) {
+    if (typeof entry === 'string') return entry;
+    return entry && typeof entry === 'object' ? String(entry.text || entry.message || '') : '';
+}
+
+const SEVERITY_TONE = Object.freeze({ critical: 'error', warning: 'warn', info: 'info' });
+const TRUST_TONE = Object.freeze({ trusted: 'ok', unsigned: 'warn', untrusted: 'error', blocked: 'error' });
+
+function healthBand(score) {
+    if (score >= 80) return 'ok';
+    if (score >= 50) return 'warn';
+    return 'error';
+}
+
 // =========================================================
 // COMPONENTS
 // =========================================================
 
-function StatCard({ label, value, color, id }) {
+function Icon({ name, tone }) {
     const { html } = preactModules;
-    return html`
-        <div class="stat-card" style="
-            background: #2a2a2a;
-            border: 1px solid #444;
-            border-radius: 6px;
-            padding: 12px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            text-align: center;
-        ">
-            <div id=${id} class="stat-value" style="font-size: 24px; font-weight: bold; color: ${color || '#eee'};">${value}</div>
-            <div class="stat-label" style="font-size: 11px; color: #888; margin-top: 4px;">${label}</div>
-        </div>
-    `;
+    const className = tone ? `doctor-stats-icon doctor-stats-icon--${tone}` : 'doctor-stats-icon';
+    return html`<span class=${className} dangerouslySetInnerHTML=${{ __html: iconSvg(name) }}></span>`;
 }
 
-function ResolutionChart({ rates, uiText }) {
-    const { html } = preactModules;
-    const { resolved = 0, unresolved = 0, ignored = 0 } = rates || {};
-    const total = resolved + unresolved + ignored || 1; // Avoid div by zero
+/**
+ * Mounts one builder string (web/utils/doctor_stats_markup.js) as an element of the column.
+ *
+ * IMPORTANT (focus and geometry): the element itself is rendered by Preact and only its inside is the string, so a changed
+ * string re-creates the controls inside it. Three things are then redone: the bar geometry (`applyDoctorValues`), the
+ * busy state, and keyboard focus. Focus is read in the render phase, BEFORE Preact sets the new inside, and only when the
+ * string is about to change and focus is inside this block; it is restored in the layout effect after the set. A set that
+ * leaves the string alone, or that happens while focus is elsewhere, never moves focus. Handlers are delegated through a
+ * fixed table (`actions`), never built from the string, and a busy control is `aria-disabled` (not `disabled`, which would
+ * drop its focus).
+ */
+function RawBlock({ markup, actions, busy }) {
+    const { html, useRef, useLayoutEffect } = preactModules;
+    const ref = useRef(null);
+    const committed = useRef(markup);
+    const pendingFocus = useRef('');
+    if (markup !== committed.current) {
+        pendingFocus.current = captureFocusAction(ref.current);
+    }
 
-    const getPercent = (val) => Math.round((val / total) * 100);
+    useLayoutEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+        applyDoctorValues(element);
+        if (pendingFocus.current) restoreFocusAction(element, pendingFocus.current);
+        pendingFocus.current = '';
+        committed.current = markup;
+    }, [markup]);
 
-    return html`
-        <div class="resolution-section" style="margin-bottom: 20px; padding: 12px; background: #222; border-radius: 6px;">
-            <h5 style="margin: 0 0 10px 0; font-size: 11px; color: #aaa; text-transform: uppercase;">
-                ${uiText?.stats_resolution_rate || 'Resolution Rate'}
-            </h5>
-            
-            <!-- Simple Bar Chart instead of Pie for easier CSS -->
-            <div style="display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-bottom: 10px;">
-                <div style="background: #4caf50; width: ${getPercent(resolved)}%"></div>
-                <div style="background: #ff9800; width: ${getPercent(unresolved)}%"></div>
-                <div style="background: #888888; width: ${getPercent(ignored)}%"></div>
-            </div>
+    const busyKey = (busy || []).join(',');
+    useLayoutEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+        const known = [...element.querySelectorAll('[data-action]')].map((control) => control.dataset.action);
+        setBusy(element, known, false);
+        setBusy(element, busy || [], true);
+    }, [markup, busyKey]);
 
-            <div style="display: flex; justify-content: space-between; font-size: 11px;">
-                <span style="color: #4caf50;">
-                    ✔ ${uiText?.stats_resolved || 'Resolved'}: <strong id="stats-resolved-count">${resolved}</strong>
-                </span>
-                <span style="color: #ff9800;">
-                    ⚠ ${uiText?.stats_unresolved || 'Unresolved'}: <strong id="stats-unresolved-count">${unresolved}</strong>
-                </span>
-                <span style="color: #888;">
-                    ⚪ ${uiText?.stats_ignored || 'Ignored'}: <strong id="stats-ignored-count">${ignored}</strong>
-                </span>
-            </div>
-        </div>
-    `;
+    const handleClick = (event) => {
+        const element = ref.current;
+        const control = event.target && event.target.closest ? event.target.closest('[data-action]') : null;
+        if (!element || !control || !element.contains(control)) return;
+        if (control.getAttribute('aria-disabled') === 'true') return;
+        const name = control.dataset.action;
+        if (actions && Object.hasOwn(actions, name)) actions[name]();
+    };
+
+    const parts = splitStatsBlock(markup);
+    return html`<${parts.tag} ref=${ref} id=${parts.id || undefined} class=${parts.className || undefined} onClick=${handleClick} dangerouslySetInnerHTML=${{ __html: parts.inner }} />`;
 }
 
 /**
@@ -141,6 +179,7 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
     const [currentStatus, setCurrentStatus] = useState(null);
     const [updating, setUpdating] = useState(false);
     const [message, setMessage] = useState(null);
+    const [latestError, setLatestError] = useState('');
 
     // Track the last seen timestamp to detect new errors
     const lastSeenTimestamp = useRef(null);
@@ -167,6 +206,14 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
                 lastSeenTimestamp.current = null;
                 userSetStatus.current = false;
             }
+            // The latest-error meta is client text taken from what the sidebar already holds: the time of the last
+            // analysed error and its node. It is empty (and the row omitted) while there is none.
+            const last = window.app?.Doctor?.lastErrorData;
+            const clock = last?.timestamp ? formatClock(last.timestamp) : '';
+            const node = last?.node_context && typeof last.node_context === 'object'
+                ? [last.node_context.node_name || last.node_context.node_class || '', last.node_context.node_id != null ? `#${last.node_context.node_id}` : ''].filter(Boolean).join(' ')
+                : '';
+            setLatestError([clock, node].filter(Boolean).join(' \u00b7 '));
         };
 
         updateFromContext();
@@ -191,7 +238,7 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
                 if (ctx?.timestamp === timestamp) {
                     setState({ workflowContext: { ...ctx, resolution_status: status } });
                 }
-                setMessage({ type: 'success', text: uiText?.status_update_success || 'Status updated' });
+                setMessage({ type: 'ok', text: uiText?.status_update_success || 'Status updated' });
                 // Trigger stats refresh
                 onStatusUpdate?.();
             } else {
@@ -207,65 +254,38 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
     };
 
     const disabled = !timestamp || updating;
-
-    const btnStyle = (status) => `
-        padding: 6px 10px;
-        border: 1px solid ${currentStatus === status ? '#4caf50' : '#555'};
-        border-radius: 4px;
-        background: ${currentStatus === status ? 'rgba(76, 175, 80, 0.2)' : 'transparent'};
-        color: ${disabled ? '#666' : '#ccc'};
-        cursor: ${disabled ? 'not-allowed' : 'pointer'};
-        font-size: 11px;
-        transition: all 0.2s;
-    `;
+    const noError = uiText?.no_error_to_mark || 'No error to mark';
+    const choices = [
+        { id: 'btn-mark-resolved', status: 'resolved', icon: 'check', tone: 'ok', label: uiText?.mark_resolved_btn || 'Resolved' },
+        { id: 'btn-mark-unresolved', status: 'unresolved', icon: 'warning', tone: 'warn', label: uiText?.mark_unresolved_btn || 'Unresolved' },
+        { id: 'btn-mark-ignored', status: 'ignored', icon: 'minusCircle', tone: 'neutral', label: uiText?.mark_ignored_btn || 'Ignored' },
+    ];
 
     return html`
-        <div id="resolution-actions" class="resolution-actions" style="margin-bottom: 20px; padding: 12px; background: #222; border-radius: 6px;">
-            <h5 style="margin: 0 0 10px 0; font-size: 11px; color: #aaa; text-transform: uppercase;">
-                ${uiText?.mark_as || 'Mark as'}
-            </h5>
-            
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button 
-                    id="btn-mark-resolved"
-                    onClick=${() => handleMarkStatus('resolved')}
-                    disabled=${disabled}
-                    style=${btnStyle('resolved')}
-                    title=${disabled ? (uiText?.no_error_to_mark || 'No error to mark') : ''}
-                >
-                    ${uiText?.mark_resolved_btn || '✔ Resolved'}
-                </button>
-                <button 
-                    id="btn-mark-unresolved"
-                    onClick=${() => handleMarkStatus('unresolved')}
-                    disabled=${disabled}
-                    style=${btnStyle('unresolved')}
-                    title=${disabled ? (uiText?.no_error_to_mark || 'No error to mark') : ''}
-                >
-                    ${uiText?.mark_unresolved_btn || '⚠ Unresolved'}
-                </button>
-                <button 
-                    id="btn-mark-ignored"
-                    onClick=${() => handleMarkStatus('ignored')}
-                    disabled=${disabled}
-                    style=${btnStyle('ignored')}
-                    title=${disabled ? (uiText?.no_error_to_mark || 'No error to mark') : ''}
-                >
-                    ${uiText?.mark_ignored_btn || '⚪ Ignored'}
-                </button>
+        <div id="resolution-actions" class="doctor-stats-mark">
+            <div class="doctor-stats-mark__head">
+                <span class="doctor-stats-label">${uiText?.mark_as || 'Mark as'}</span>
+                <span class="doctor-stats-spacer"></span>
+                ${latestError ? html`<span data-role="latest-error" class="doctor-stats-meta">${(uiText?.stats_latest_error || 'Latest error: {0}').replace('{0}', latestError)}</span>` : null}
             </div>
-            
-            ${message ? html`
-                <div style="margin-top: 8px; font-size: 11px; color: ${message.type === 'success' ? '#4caf50' : '#ff6b6b'};">
-                    ${message.text}
-                </div>
-            ` : null}
-            
-            ${disabled && !updating ? html`
-                <div style="margin-top: 8px; font-size: 10px; color: #666; font-style: italic;">
-                    ${uiText?.no_error_to_mark || 'No error to mark'}
-                </div>
-            ` : null}
+            <div class="doctor-stats-actions">
+                ${choices.map((choice) => html`
+                    <button
+                        id=${choice.id}
+                        type="button"
+                        class=${currentStatus === choice.status ? 'doctor-btn doctor-btn--tinted' : 'doctor-btn'}
+                        aria-pressed=${currentStatus === choice.status ? 'true' : 'false'}
+                        onClick=${() => handleMarkStatus(choice.status)}
+                        disabled=${disabled}
+                        title=${disabled ? noError : undefined}
+                    >
+                        <${Icon} name=${choice.icon} tone=${choice.tone} />
+                        <span>${choice.label}</span>
+                    </button>
+                `)}
+            </div>
+            ${message ? html`<p class=${message.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${message.text}</p>` : null}
+            ${disabled && !updating ? html`<p class="doctor-stats-hint">${noError}</p>` : null}
         </div>
     `;
 }
@@ -389,137 +409,65 @@ function CommunityFeedbackSection({ uiText, stats }) {
     };
 
     return html`
-        <details id="doctor-feedback-panel" style="margin-top: 20px; border-top: 1px solid #444; padding-top: 12px;">
-            <summary style="cursor: pointer; color: #ccc; font-size: 13px; user-select: none;">
-                📨 ${uiText?.feedback_quick_title || 'Quick Community Feedback (GitHub PR)'}
+        <details id="doctor-feedback-panel" class="doctor-card doctor-disclosure doctor-stats-feedback">
+            <summary class="doctor-stats-feedback__summary">
+                <span class="doctor-stats-feedback__lead"><${Icon} name="chat" /></span>
+                <span class="doctor-stats-feedback__text">
+                    <span class="doctor-stats-label">${uiText?.feedback_quick_title || 'Quick Community Feedback (GitHub PR)'}</span>
+                    <span class="doctor-stats-hint">${uiText?.feedback_quick_hint || 'Create a sanitized feedback PR with pattern candidate + verified suggestion. Server-side GitHub token required for submit.'}</span>
+                </span>
+                <${Icon} name="chevronRight" />
             </summary>
-            <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-size: 11px; color: #888;">
-                    ${uiText?.feedback_quick_hint || 'Create a sanitized feedback PR with pattern candidate + verified suggestion. Server-side GitHub token required for submit.'}
+            <div class="doctor-stats-feedback__body">
+                <div class="doctor-stats-feedback__pair">
+                    <input id="doctor-feedback-pattern-id" class="doctor-field" value=${patternId} onInput=${(e) => setPatternId(e.target.value)} placeholder=${uiText?.feedback_pattern_id_placeholder || 'pattern id'} />
+                    <span class="doctor-stats-select">
+                        <select id="doctor-feedback-category" class="doctor-select" value=${category} onChange=${(e) => setCategory(e.target.value)}>
+                            <option value="generic">generic</option>
+                            <option value="workflow">workflow</option>
+                            <option value="memory">memory</option>
+                            <option value="model_loading">model_loading</option>
+                            <option value="framework">framework</option>
+                            <option value="validation">validation</option>
+                            <option value="type">type</option>
+                            <option value="execution">execution</option>
+                        </select>
+                        <span class="doctor-stats-select__chevron-box" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: iconSvg('chevronDown', { className: 'doctor-select__chevron doctor-stats-select__chevron' }) }}></span>
+                    </span>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 110px; gap: 8px;">
-                    <input id="doctor-feedback-pattern-id" value=${patternId} onInput=${(e) => setPatternId(e.target.value)} placeholder=${uiText?.feedback_pattern_id_placeholder || "pattern id"} style="padding:6px;background:#111;border:1px solid #444;border-radius:4px;color:#eee;font-size:12px;" />
-                    <select id="doctor-feedback-category" value=${category} onChange=${(e) => setCategory(e.target.value)} style="padding:6px;background:#111;border:1px solid #444;border-radius:4px;color:#eee;font-size:12px;">
-                        <option value="generic">generic</option>
-                        <option value="workflow">workflow</option>
-                        <option value="memory">memory</option>
-                        <option value="model_loading">model_loading</option>
-                        <option value="framework">framework</option>
-                        <option value="validation">validation</option>
-                        <option value="type">type</option>
-                        <option value="execution">execution</option>
-                    </select>
+                <div class="doctor-stats-feedback__pair doctor-stats-feedback__pair--wide">
+                    <textarea id="doctor-feedback-pattern-regex" class="doctor-field" value=${regexText} onInput=${(e) => setRegexText(e.target.value)} rows="2" placeholder=${uiText?.feedback_regex_placeholder || 'Regex pattern'}></textarea>
+                    <input id="doctor-feedback-priority" class="doctor-field" type="number" min="1" max="100" value=${priority} onInput=${(e) => setPriority(e.target.value)} placeholder="60" />
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 80px; gap: 8px;">
-                    <textarea id="doctor-feedback-pattern-regex" value=${regexText} onInput=${(e) => setRegexText(e.target.value)} rows="2" placeholder=${uiText?.feedback_regex_placeholder || "Regex pattern"} style="padding:6px;background:#111;border:1px solid #444;border-radius:4px;color:#eee;font-size:12px;resize:vertical;"></textarea>
-                    <input id="doctor-feedback-priority" type="number" min="1" max="100" value=${priority} onInput=${(e) => setPriority(e.target.value)} placeholder="60" style="padding:6px;background:#111;border:1px solid #444;border-radius:4px;color:#eee;font-size:12px;" />
-                </div>
-                <textarea id="doctor-feedback-suggestion" value=${suggestion} onInput=${(e) => setSuggestion(e.target.value)} rows="3" placeholder=${uiText?.feedback_suggestion_placeholder || "Verified suggestion / fix notes"} style="padding:6px;background:#111;border:1px solid #444;border-radius:4px;color:#eee;font-size:12px;resize:vertical;"></textarea>
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                    <label style="font-size:11px;color:#aaa;display:flex;align-items:center;gap:6px;">
+                <textarea id="doctor-feedback-suggestion" class="doctor-field" value=${suggestion} onInput=${(e) => setSuggestion(e.target.value)} rows="3" placeholder=${uiText?.feedback_suggestion_placeholder || 'Verified suggestion / fix notes'}></textarea>
+                <div class="doctor-stats-feedback__bar">
+                    <label class="doctor-stats-feedback__check">
                         <input id="doctor-feedback-include-stats" type="checkbox" checked=${includeStats} onChange=${(e) => setIncludeStats(!!e.target.checked)} />
                         ${uiText?.feedback_include_stats_label || 'Include statistics snapshot (30d)'}
                     </label>
-                    <button id="doctor-feedback-autofill-btn" onClick=${handleAutofill} type="button" style="padding:5px 8px;background:#333;border:1px solid #444;border-radius:4px;color:#eee;font-size:11px;cursor:pointer;">${uiText?.feedback_autofill_btn || '↺ Autofill from latest error'}</button>
-                </div>
-                <input id="doctor-feedback-admin-token" type="password" value=${adminToken} onInput=${(e) => setAdminToken(e.target.value)} placeholder=${uiText?.feedback_admin_token_placeholder || "Admin token (optional if loopback/no DOCTOR_ADMIN_TOKEN)"} style="padding:6px;background:#111;border:1px solid #444;border-radius:4px;color:#eee;font-size:12px;" />
-                <div style="display:flex; gap:8px;">
-                    <button id="doctor-feedback-preview-btn" onClick=${handlePreview} disabled=${loadingPreview || submitting} style="flex:1;padding:8px;background:#2d6cdf;border:none;border-radius:4px;color:white;font-size:12px;cursor:${loadingPreview ? 'not-allowed' : 'pointer'};">
-                        ${loadingPreview ? (uiText?.feedback_previewing_btn || '⏳ Previewing...') : (uiText?.feedback_preview_btn || 'Preview Sanitized Payload')}
-                    </button>
-                    <button id="doctor-feedback-submit-btn" onClick=${handleSubmit} disabled=${submitting || loadingPreview} style="flex:1;padding:8px;background:#2e7d32;border:none;border-radius:4px;color:white;font-size:12px;cursor:${submitting ? 'not-allowed' : 'pointer'};">
-                        ${submitting ? (uiText?.feedback_submitting_btn || '⏳ Creating PR...') : (uiText?.feedback_submit_btn || 'Create GitHub PR')}
+                    <button id="doctor-feedback-autofill-btn" type="button" class="doctor-btn" onClick=${handleAutofill}>
+                        <${Icon} name="refresh" />
+                        <span>${uiText?.feedback_autofill_btn || 'Autofill from latest error'}</span>
                     </button>
                 </div>
-                <div id="doctor-feedback-status" style="font-size:11px; color:${status?.type === 'error' ? '#ff6b6b' : '#8bc34a'};">
+                <input id="doctor-feedback-admin-token" class="doctor-field" type="password" value=${adminToken} onInput=${(e) => setAdminToken(e.target.value)} placeholder=${uiText?.feedback_admin_token_placeholder || 'Admin token (optional if loopback/no DOCTOR_ADMIN_TOKEN)'} />
+                <div class="doctor-stats-feedback__buttons">
+                    <button id="doctor-feedback-preview-btn" type="button" class="doctor-btn" onClick=${handlePreview} disabled=${loadingPreview || submitting}>
+                        ${loadingPreview ? (uiText?.feedback_previewing_btn || 'Previewing...') : (uiText?.feedback_preview_btn || 'Preview Sanitized Payload')}
+                    </button>
+                    <button id="doctor-feedback-submit-btn" type="button" class="doctor-btn doctor-btn--primary" onClick=${handleSubmit} disabled=${submitting || loadingPreview}>
+                        ${submitting ? (uiText?.feedback_submitting_btn || 'Creating PR...') : (uiText?.feedback_submit_btn || 'Create GitHub PR')}
+                    </button>
+                </div>
+                <div id="doctor-feedback-status" class=${status?.type === 'error' ? 'doctor-stats-note doctor-stats-note--error' : 'doctor-stats-note doctor-stats-note--ok'} role="status">
                     ${status?.url
-            ? html`<span>${status.text}: </span><a href=${status.url} target="_blank" rel="noopener noreferrer" style="color:#7db7ff;">${status.url}</a>`
+            ? html`<span>${status.text}: </span><a class="doctor-stats-feedback__link" href=${status.url} target="_blank" rel="noopener noreferrer">${status.url}</a>`
             : (status?.text || '')}
                 </div>
-                <pre id="doctor-feedback-preview-output" style="margin:0; max-height:220px; overflow:auto; white-space:pre-wrap; word-break:break-word; background:#161616; border:1px solid #333; border-radius:4px; padding:8px; color:#bbb; font-size:11px;">${previewOutput || (uiText?.feedback_preview_empty || 'Preview output will appear here.')}</pre>
-                ${previewMeta?.warnings?.length ? html`
-                    <div style="font-size:11px; color:#f0ad4e;">
-                        ${previewMeta.warnings.join(' | ')}
-                    </div>
-                ` : null}
+                <pre id="doctor-feedback-preview-output" class="doctor-stats-feedback__preview">${previewOutput || (uiText?.feedback_preview_empty || 'Preview output will appear here.')}</pre>
+                ${previewMeta?.warnings?.length ? html`<p class="doctor-stats-note doctor-stats-note--warn">${previewMeta.warnings.join(' | ')}</p>` : null}
             </div>
         </details>
-    `;
-}
-
-function PatternList({ patterns, uiText }) {
-    const { html } = preactModules;
-    // Keep output stable for UI/tests by limiting to 5 items.
-    const topPatterns = (patterns || []).slice(0, 5);
-
-    return html`
-        <div id="doctor-top-patterns" class="top-patterns" style="margin-top: 20px;">
-            <h5 style="margin: 0 0 10px 0; color: #eee; font-size: 13px;">
-                🔥 ${uiText?.stats_top_patterns || 'Top Error Patterns'}
-            </h5>
-            ${(topPatterns.length === 0)
-            ? html`<div class="stats-empty" style="text-align: center; padding: 20px; color: #666;">${uiText?.stats_no_data || 'No data yet'}</div>`
-            : html`
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        ${topPatterns.map(p => html`
-                            <div class="pattern-item" style="
-                                display: flex; 
-                                justify-content: space-between; 
-                                align-items: center; 
-                                padding: 8px; 
-                                background: #2a2a2a; 
-                                border-radius: 4px;
-                                border-left: 3px solid #f44;
-                            ">
-                                <span class="pattern-name" style="font-size: 12px; color: #ddd; word-break: break-all;">
-                                    ${formatPatternName(p.pattern_id)}
-                                </span>
-                                <span class="pattern-count" style="font-weight: bold; font-size: 12px; background: rgba(255, 68, 68, 0.2); color: #f44; padding: 2px 6px; border-radius: 10px;">
-                                    ${p.count}
-                                </span>
-                            </div>
-                        `)}
-                    </div>
-                `
-        }
-        </div>
-    `;
-}
-
-function CategoryBreakdown({ breakdown, total, uiText }) {
-    const { html } = preactModules;
-
-    if (!breakdown) return null;
-
-    if (!breakdown) return null;
-
-    const categories = calculateCategoryBreakdown(breakdown, total);
-
-    return html`
-        <div id="doctor-category-breakdown" class="category-breakdown" style="margin-top: 20px;">
-            <h5 style="margin: 0 0 10px 0; color: #eee; font-size: 13px;">
-                📁 ${uiText?.stats_categories || 'Categories'}
-            </h5>
-            <div style="display: flex; flex-direction: column; gap: 8px;">
-                ${categories.map(catItem => {
-        // T14: catItem is { id, count, percent }
-        const color = getCategoryColor(catItem.id);
-        const label = t(uiText, `category_${catItem.id}`, catItem.id.replace(/_/g, ' '));
-
-        return html`
-                        <div class="category-bar" style="font-size: 11px;">
-                            <div class="bar-label" style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-                                <span>${label}</span>
-                                <span class="bar-label-count">${catItem.count} (${catItem.percent}%)</span>
-                            </div>
-                            <div class="bar-track" style="height: 6px; background: #333; border-radius: 3px; overflow: hidden;">
-                                <div class="bar-fill" style="height: 100%; width: ${catItem.percent}%; background: ${color};"></div>
-                            </div>
-                        </div>
-                    `;
-    })}
-            </div>
-        </div>
     `;
 }
 
@@ -541,7 +489,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
         setExpandedEvidence(prev => ({ ...prev, [intentId]: !prev[intentId] }));
     }, []);
 
-    // Fetch last report on mount
+    // Fetch last report on mount (and again after a finding is acknowledged: ST-12)
     const fetchLastReport = useCallback(async () => {
         try {
             const res = await doctorFetch('/doctor/health_report');
@@ -639,7 +587,10 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
         }
     }, []);
 
-    // Acknowledge issue
+    // Acknowledge issue.
+    // IMPORTANT (ST-12): the backend merges the acknowledgement into the stored report, which is also what changes the
+    // score and the counts. The reply carries only success, so the merged report is read back with the read-only GET; the
+    // local copy is never patched (it would keep the old score) and no new check is run (no POST health_check).
     const handleAckIssue = useCallback(async (reportId, issueId, status) => {
         try {
             const res = await doctorFetch('/doctor/health_ack', {
@@ -649,282 +600,164 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
             });
             const data = await res.json();
             if (data.success) {
-                // Update local state
-                setReport(prev => {
-                    if (!prev) return prev;
-                    return {
-                        ...prev,
-                        issues: prev.issues.map(issue =>
-                            issue.issue_id === issueId ? { ...issue, status } : issue
-                        )
-                    };
-                });
+                await fetchLastReport();
             }
         } catch (e) {
             console.error('[DiagnosticsSection] Ack error:', e);
         }
-    }, []);
+    }, [fetchLastReport]);
 
     // Toggle issue expansion
     const toggleExpand = useCallback((issueId) => {
         setExpanded(prev => ({ ...prev, [issueId]: !prev[issueId] }));
     }, []);
 
-    // Health score badge color
-    const getScoreColor = (score) => {
-        if (score >= 80) return '#4caf50';
-        if (score >= 50) return '#ff9800';
-        return '#f44336';
-    };
-
-    // Severity colors
-    const severityColors = {
-        critical: '#f44336',
-        warning: '#ff9800',
-        info: '#2196f3'
-    };
-
-    // Severity icons
-    const severityIcons = {
-        critical: '🔴',
-        warning: '🟡',
-        info: '🔵'
+    const score = report && Number.isFinite(Number(report.health_score)) ? Math.min(Math.max(Number(report.health_score), 0), 100) : 0;
+    const circumference = 2 * Math.PI * 23;
+    const arc = `${(circumference * score / 100).toFixed(2)} ${circumference.toFixed(2)}`;
+    const counts = report?.counts || {};
+    const intents = report ? getDominantIntents(report) : [];
+    const lastRun = report?.timestamp ? new Date(report.timestamp) : null;
+    const severityLabel = {
+        critical: uiText?.diagnostics_critical || 'Critical',
+        warning: uiText?.diagnostics_warning || 'Warning',
+        info: uiText?.diagnostics_info || 'Info',
     };
 
     return html`
-        <div id="doctor-diagnostics-panel" style="border-top: 1px solid #444; padding-top: 15px; margin-top: 20px;">
-            <!-- Header -->
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
-                <div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #aaa;">
-                    🩺 <span>${uiText?.diagnostics_title || 'Diagnostics'}</span>
-                </div>
-                <button
-                    id="doctor-run-diagnostics-btn"
-                    onClick=${runDiagnostics}
-                    disabled=${loading}
-                    style="padding: 6px 12px; background: ${loading ? '#333' : '#2563eb'}; border: 1px solid ${loading ? '#444' : '#3b82f6'}; border-radius: 4px; color: #fff; cursor: ${loading ? 'not-allowed' : 'pointer'}; font-size: 12px; transition: all 0.2s;"
-                >
-                    ${loading ? '⏳ ' + (uiText?.diagnostics_running || 'Running...') : '▶ ' + (uiText?.diagnostics_run_btn || 'Run Diagnostics')}
+        <div id="doctor-diagnostics-panel" class="doctor-card">
+            <div class="doctor-stats-card-head">
+                <h3 class="doctor-stats-card-title">${uiText?.diagnostics_title || 'Diagnostics'}</h3>
+                <span class="doctor-stats-spacer"></span>
+                <button id="doctor-run-diagnostics-btn" type="button" class="doctor-btn doctor-btn--primary" onClick=${runDiagnostics} disabled=${loading}>
+                    ${loading ? (uiText?.diagnostics_running || 'Running...') : (uiText?.diagnostics_run_btn || 'Run Diagnostics')}
                 </button>
             </div>
 
-            ${error ? html`
-                <div style="padding: 10px; background: rgba(244, 67, 54, 0.1); border: 1px solid rgba(244, 67, 54, 0.3); border-radius: 4px; color: #ff6b6b; font-size: 12px; margin-bottom: 12px;">
-                    ⚠️ ${error}
-                </div>
-            ` : null}
+            ${error ? html`<div class="doctor-stats-notice doctor-stats-notice--error" role="alert">${error}</div>` : null}
 
             ${stoppedCheckNames ? html`
-                <div id="diagnostics-partial-notice" style="padding: 10px; background: rgba(255, 152, 0, 0.1); border: 1px solid rgba(255, 152, 0, 0.3); border-radius: 4px; color: #ffb74d; font-size: 12px; margin-bottom: 12px;">
-                    ⏱️ ${(uiText?.diagnostics_partial_notice || 'Some checks stopped early, so these results are incomplete: {checks}.').replace('{checks}', stoppedCheckNames)}
+                <div id="diagnostics-partial-notice" class="doctor-stats-notice doctor-stats-notice--warn">
+                    ${(uiText?.diagnostics_partial_notice || 'Some checks stopped early, so these results are incomplete: {checks}.').replace('{checks}', stoppedCheckNames)}
                 </div>
             ` : null}
             ${failedCheckNames ? html`
-                <div id="diagnostics-check-failed-notice" style="padding: 10px; background: rgba(244, 67, 54, 0.1); border: 1px solid rgba(244, 67, 54, 0.3); border-radius: 4px; color: #ff6b6b; font-size: 12px; margin-bottom: 12px;">
-                    ⚠️ ${(uiText?.diagnostics_check_failed_notice || 'Some checks could not run: {checks}.').replace('{checks}', failedCheckNames)}
+                <div id="diagnostics-check-failed-notice" class="doctor-stats-notice doctor-stats-notice--error">
+                    ${(uiText?.diagnostics_check_failed_notice || 'Some checks could not run: {checks}.').replace('{checks}', failedCheckNames)}
                 </div>
             ` : null}
 
             ${report ? html`
-                <!-- Health Score & Summary -->
-                <div style="display: flex; gap: 12px; margin-bottom: 15px;">
-                    <!-- Score Badge -->
-                    <div style="flex: 0 0 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; background: #1a1a1a; border-radius: 8px; border: 2px solid ${getScoreColor(report.health_score)};">
-                        <div id="diagnostics-health-score" style="font-size: 28px; font-weight: bold; color: ${getScoreColor(report.health_score)};">
-                            ${report.health_score}
+                <div class="doctor-stats-health">
+                    <svg id="doctor-health-ring" class="doctor-stats-ring" viewBox="0 0 56 56" role="img" aria-label=${`${uiText?.diagnostics_score || 'Health'} ${Math.round(score)}`}>
+                        <circle class="doctor-stats-ring__track" cx="28" cy="28" r="23"></circle>
+                        <circle class=${`doctor-stats-ring__arc doctor-stats-ring__arc--${healthBand(score)}`} cx="28" cy="28" r="23" stroke-dasharray=${arc} transform="rotate(-90 28 28)"></circle>
+                        <text id="diagnostics-health-score" class="doctor-stats-ring__score" x="28" y="28" text-anchor="middle" dominant-baseline="central">${Math.round(score)}</text>
+                    </svg>
+                    <div class="doctor-stats-health__text">
+                        <div class="doctor-stats-chips">
+                            <span id="diagnostics-critical-count" class="doctor-chip doctor-chip--error">${severityLabel.critical} ${toSafeCount(counts.critical)}</span>
+                            <span id="diagnostics-warning-count" class="doctor-chip doctor-chip--warn">${severityLabel.warning} ${toSafeCount(counts.warning)}</span>
+                            <span id="diagnostics-info-count" class="doctor-chip doctor-chip--info">${severityLabel.info} ${toSafeCount(counts.info)}</span>
                         </div>
-                        <div style="font-size: 10px; color: #888; text-transform: uppercase;">
-                            ${uiText?.diagnostics_score || 'Health'}
-                        </div>
-                    </div>
-
-                    <!-- Counts -->
-                    <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px;">
-                        <div style="display: flex; gap: 12px; font-size: 12px;">
-                            <span id="diagnostics-critical-count" style="color: ${severityColors.critical};">
-                                ${severityIcons.critical} ${uiText?.diagnostics_critical || 'Critical'}: <strong>${report.counts?.critical || 0}</strong>
-                            </span>
-                            <span id="diagnostics-warning-count" style="color: ${severityColors.warning};">
-                                ${severityIcons.warning} ${uiText?.diagnostics_warning || 'Warning'}: <strong>${report.counts?.warning || 0}</strong>
-                            </span>
-                            <span id="diagnostics-info-count" style="color: ${severityColors.info};">
-                                ${severityIcons.info} ${uiText?.diagnostics_info || 'Info'}: <strong>${report.counts?.info || 0}</strong>
-                            </span>
-                        </div>
-                        <div style="font-size: 11px; color: #666;">
-                            ${uiText?.diagnostics_last_run || 'Last run'}: ${new Date(report.timestamp).toLocaleString()} (${report.duration_ms}ms)
-                        </div>
+                        ${lastRun && !Number.isNaN(lastRun.getTime()) ? html`
+                            <span class="doctor-stats-meta">${uiText?.diagnostics_last_run || 'Last run'}: ${lastRun.toLocaleString()}${Number.isFinite(Number(report.duration_ms)) ? ` (${Number(report.duration_ms)}ms)` : ''}</span>
+                        ` : null}
                     </div>
                 </div>
 
-                <!-- Intent Banner -->
-                <!-- Intent Banner (P3: Top-K & Rich UI) -->
-                ${getDominantIntents(report).length > 0 ? html`
-                    <div id="diagnostics-intent-banner" style="padding: 10px; background: rgba(37, 99, 235, 0.1); border: 1px solid rgba(37, 99, 235, 0.3); border-radius: 6px; margin-bottom: 15px;">
-                        <div style="font-size: 12px; color: #93c5fd; margin-bottom: 8px; font-weight: bold;">
-                             🎯 ${t(uiText, 'diagnostics_likely_intents', 'Likely intents')}
-                        </div>
-                        
-                        <div style="display: flex; flex-direction: column; gap: 10px;">
-                            ${getDominantIntents(report).map((intent, idx) => {
+                ${intents.length > 0 ? html`
+                    <div id="diagnostics-intent-banner" class="doctor-nested doctor-stats-intents">
+                        <span class="doctor-stats-label">${t(uiText, 'diagnostics_likely_intents', 'Likely intents')}</span>
+                        ${intents.map((intent) => {
         const isExpanded = expandedEvidence[intent.intent_id];
-        const isPrimary = idx === 0;
-
         return html`
-                                    <div class="intent-row" style="padding-left: 10px; border-left: 3px solid ${isPrimary ? '#60a5fa' : '#444'};">
-                                         <!-- Intent Header -->
-                                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                            <strong style="color: ${isPrimary ? '#60a5fa' : '#ccc'}; font-size: ${isPrimary ? '13px' : '12px'};">
-                                                ${t(uiText, `intent_${intent.intent_id}`, intent.intent_id)}
-                                            </strong>
-                                            
-                                            <span style="font-size: 10px; padding: 2px 6px; background: rgba(255,255,255,0.1); border-radius: 10px; color: #aaa;">
-                                                ${Math.round(intent.confidence * 100)}%
-                                            </span>
-                                            
-                                            ${intent.stage ? html`
-                                                <span style="font-size: 10px; padding: 2px 6px; background: rgba(33, 150, 243, 0.2); border-radius: 4px; color: #64b5f6;">
-                                                    ${t(uiText, `intent_stage_${intent.stage}`, intent.stage)}
-                                                </span>
-                                            ` : null}
-                                         </div>
-
-                                         <!-- Evidence -->
-                                         ${intent.evidence?.length > 0 ? html`
-                                            <div style="margin-top: 4px;">
-                                                ${intent.evidence.slice(0, isExpanded ? 8 : 2).map(ev => html`
-                                                    <div style="font-size: 11px; color: #888; padding-left: 2px; margin-bottom: 2px;">
-                                                        <span style="color: #555;">•</span> ${ev.explain || ev.signal_id}
-                                                    </div>
-                                                `)}
-                                                
-                                                ${intent.evidence.length > 2 ? html`
-                                                    <div 
-                                                        onClick=${() => toggleEvidence(intent.intent_id)}
-                                                        style="font-size: 10px; color: #60a5fa; cursor: pointer; margin-top: 3px; display: inline-block;"
-                                                        title="${isExpanded ? t(uiText, 'diagnostics_show_less', 'Show less') : t(uiText, 'diagnostics_show_more', 'Show more')}"
-                                                    >
-                                                        ${isExpanded ? '▲' : '▼'} ${isExpanded ? t(uiText, 'diagnostics_show_less', 'Show less') : t(uiText, 'diagnostics_show_more', 'Show more')}
-                                                    </div>
-                                                ` : null}
-                                            </div>
-                                         ` : null}
-                                    </div>
-                                `;
+                            <div class="intent-row doctor-stats-intent">
+                                <div class="doctor-stats-intent__head">
+                                    <strong>${t(uiText, `intent_${intent.intent_id}`, intent.intent_id)}</strong>
+                                    <span class="doctor-chip doctor-chip--info">${Math.round(intent.confidence * 100)}%</span>
+                                    ${intent.stage ? html`<span class="doctor-chip doctor-chip--neutral">${t(uiText, `intent_stage_${intent.stage}`, intent.stage)}</span>` : null}
+                                </div>
+                                ${intent.evidence?.length > 0 ? html`
+                                    ${intent.evidence.slice(0, isExpanded ? 8 : 2).map((ev) => html`
+                                        <span class="doctor-stats-hint">${ev.explain || ev.signal_id}</span>
+                                    `)}
+                                    ${intent.evidence.length > 2 ? html`
+                                        <button type="button" class="doctor-stats-linkbtn" onClick=${() => toggleEvidence(intent.intent_id)}>
+                                            ${isExpanded ? t(uiText, 'diagnostics_show_less', 'Show less') : t(uiText, 'diagnostics_show_more', 'Show more')}
+                                        </button>
+                                    ` : null}
+                                ` : null}
+                            </div>
+                        `;
     })}
-                        </div>
                     </div>
                 ` : (hasNoMatchedIntent(report) ? html`
-                    <!-- Fallback: Intent System Active but No Match -->
-                    <div id="diagnostics-intent-banner" style="padding: 10px; background: rgba(100, 100, 100, 0.1); border: 1px solid rgba(100, 100, 100, 0.2); border-radius: 6px; margin-bottom: 15px;">
-                         <div style="font-size: 12px; color: #888; font-style: italic;">
-                             🎯 ${t(uiText, 'diagnostics_intent_none', 'No dominant intent detected')}
-                         </div>
+                    <div id="diagnostics-intent-banner" class="doctor-nested doctor-stats-intents">
+                        <span class="doctor-stats-hint">${t(uiText, 'diagnostics_intent_none', 'No dominant intent detected')}</span>
                     </div>
                 ` : null)}
 
-                <!-- Issues List -->
                 ${report.issues?.length > 0 ? html`
-                    <div id="diagnostics-issues-list" style="display: flex; flex-direction: column; gap: 8px;">
-                        <div style="font-size: 11px; color: #888; text-transform: uppercase; margin-bottom: 4px;">
-                            ${uiText?.diagnostics_issues || 'Issues'} (${report.issues.length})
-                        </div>
-                        ${report.issues.map(issue => html`
-                            <div
-                                class="diagnostics-issue"
-                                data-issue-id=${issue.issue_id}
-                                style="padding: 10px; background: #1a1a1a; border-radius: 6px; border-left: 3px solid ${severityColors[issue.severity]};"
-                            >
-                                <!-- Issue Header -->
-                                <div
-                                    style="display: flex; align-items: center; justify-content: space-between; cursor: pointer;"
-                                    onClick=${() => toggleExpand(issue.issue_id)}
-                                >
-                                    <div style="display: flex; align-items: center; gap: 8px;">
-                                        <span style="font-size: 14px;">${severityIcons[issue.severity]}</span>
-                                        <span style="font-size: 12px; color: #ddd; font-weight: 500;">${issue.title}</span>
-                                        ${issue.status !== 'open' ? html`
-                                            <span style="font-size: 10px; padding: 2px 6px; background: rgba(100,100,100,0.3); border-radius: 10px; color: #888;">
-                                                ${issue.status}
-                                            </span>
-                                        ` : null}
-                                    </div>
-                                    <span style="color: #666; font-size: 12px;">${expanded[issue.issue_id] ? '▼' : '▶'}</span>
-                                </div>
-
-                                <!-- Issue Summary -->
-                                <div style="font-size: 11px; color: #999; margin-top: 4px; padding-left: 22px;">
-                                    ${issue.summary}
-                                </div>
-
-                                <!-- Expanded Details -->
-                                ${expanded[issue.issue_id] ? html`
-                                    <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #333;">
-                                        <!-- Evidence -->
-                                        ${issue.evidence?.length > 0 ? html`
-                                            <div style="margin-bottom: 8px;">
-                                                <div style="font-size: 10px; color: #666; text-transform: uppercase; margin-bottom: 4px;">
-                                                    ${uiText?.diagnostics_evidence || 'Evidence'}
-                                                </div>
-                                                ${issue.evidence.map(ev => html`
-                                                    <div style="font-size: 11px; color: #888; padding-left: 10px;">• ${ev}</div>
-                                                `)}
+                    <span class="doctor-stats-label">${uiText?.diagnostics_issues || 'Issues'} (${report.issues.length})</span>
+                    <div id="diagnostics-issues-list" class="doctor-stats-issues">
+                        ${report.issues.map((issue) => {
+        const open = !!expanded[issue.issue_id];
+        const evidence = Array.isArray(issue.evidence) ? issue.evidence : [];
+        const recommendations = Array.isArray(issue.recommendation) ? issue.recommendation : [];
+        const tone = SEVERITY_TONE[issue.severity] || 'neutral';
+        return html`
+                            <div class="diagnostics-issue" data-issue-id=${issue.issue_id}>
+                                <button type="button" class="doctor-stats-issue__toggle" data-action="toggle-issue" aria-expanded=${open ? 'true' : 'false'} onClick=${() => toggleExpand(issue.issue_id)}>
+                                    <span class=${`doctor-chip doctor-chip--${tone}`}>${severityLabel[issue.severity] || issue.severity}</span>
+                                    <span class="doctor-stats-issue__title">${issue.title}</span>
+                                    ${issue.status !== 'open' ? html`<span class="doctor-chip doctor-chip--neutral">${issue.status}</span>` : null}
+                                    <${Icon} name="chevronDown" />
+                                </button>
+                                <p class="doctor-stats-issue__summary">${issue.summary}</p>
+                                ${open ? html`
+                                    <div class="doctor-stats-issue__body">
+                                        ${evidence.length > 0 || recommendations.length > 0 ? html`
+                                            <div class="doctor-stats-facts">
+                                                ${evidence.length > 0 ? html`
+                                                    <span class="doctor-stats-hint">${uiText?.diagnostics_evidence || 'Evidence'}</span>
+                                                    <div>${evidence.map((ev) => html`<div class="doctor-stats-facts__mono">${evidenceText(ev)}</div>`)}</div>
+                                                ` : null}
+                                                ${recommendations.length > 0 ? html`
+                                                    <span class="doctor-stats-hint">${uiText?.diagnostics_recommendation || 'Recommendation'}</span>
+                                                    <div>${recommendations.map((rec) => html`<p class="doctor-stats-facts__value">${recommendationText(rec)}</p>`)}</div>
+                                                ` : null}
                                             </div>
                                         ` : null}
-
-                                        <!-- Recommendations -->
-                                        ${issue.recommendation?.length > 0 ? html`
-                                            <div style="margin-bottom: 8px;">
-                                                <div style="font-size: 10px; color: #666; text-transform: uppercase; margin-bottom: 4px;">
-                                                    ${uiText?.diagnostics_recommendation || 'Recommendation'}
-                                                </div>
-                                                ${issue.recommendation.map(rec => html`
-                                                    <div style="font-size: 11px; color: #a8d08d; padding-left: 10px;">💡 ${rec}</div>
-                                                `)}
-                                            </div>
-                                        ` : null}
-
-                                        <!-- Actions -->
-                                        <div style="display: flex; gap: 6px; margin-top: 8px;">
+                                        <div class="doctor-stats-actions">
                                             ${issue.target?.node_id != null ? html`
-                                                <button
-                                                    onClick=${() => handleLocateNode(issue.target.node_id)}
-                                                    style="padding: 4px 8px; background: #333; border: 1px solid #444; border-radius: 4px; color: #ccc; cursor: pointer; font-size: 10px;"
-                                                >
-                                                    📍 ${uiText?.diagnostics_locate_node || 'Locate Node'}
+                                                <button type="button" class="doctor-btn" data-action="locate" onClick=${() => handleLocateNode(issue.target.node_id)}>
+                                                    <${Icon} name="locateTarget" />
+                                                    <span>${uiText?.diagnostics_locate_node || 'Locate Node'}</span>
                                                 </button>
                                             ` : null}
                                             ${issue.status === 'open' ? html`
-                                                <button
-                                                    onClick=${() => handleAckIssue(report.report_id, issue.issue_id, 'acknowledged')}
-                                                    style="padding: 4px 8px; background: #333; border: 1px solid #444; border-radius: 4px; color: #ccc; cursor: pointer; font-size: 10px;"
-                                                >
-                                                    ✓ ${uiText?.diagnostics_ack || 'Acknowledge'}
+                                                <button type="button" class="doctor-btn" data-action="ack" onClick=${() => handleAckIssue(report.report_id, issue.issue_id, 'acknowledged')}>
+                                                    <${Icon} name="check" tone="ok" />
+                                                    <span>${uiText?.diagnostics_ack || 'Acknowledge'}</span>
                                                 </button>
-                                                <button
-                                                    onClick=${() => handleAckIssue(report.report_id, issue.issue_id, 'ignored')}
-                                                    style="padding: 4px 8px; background: #333; border: 1px solid #444; border-radius: 4px; color: #888; cursor: pointer; font-size: 10px;"
-                                                >
-                                                    ⚪ ${uiText?.diagnostics_ignore || 'Ignore'}
+                                                <button type="button" class="doctor-btn" data-action="ignore" onClick=${() => handleAckIssue(report.report_id, issue.issue_id, 'ignored')}>
+                                                    <${Icon} name="eyeOff" tone="neutral" />
+                                                    <span>${uiText?.diagnostics_ignore || 'Ignore'}</span>
                                                 </button>
                                             ` : null}
                                         </div>
                                     </div>
                                 ` : null}
                             </div>
-                        `)}
+                        `;
+    })}
                     </div>
                 ` : html`
-                    <div id="diagnostics-no-issues" style="text-align: center; padding: 20px; color: #4caf50; font-size: 12px;">
-                        ✅ ${uiText?.diagnostics_no_issues || 'No issues detected'}
-                    </div>
+                    <div id="diagnostics-no-issues" class="doctor-stats-state">${uiText?.diagnostics_no_issues || 'No issues detected'}</div>
                 `}
             ` : html`
-                <!-- Empty State -->
-                <div id="diagnostics-empty-state" style="text-align: center; padding: 30px; color: #666; font-size: 12px;">
-                    <div style="font-size: 32px; margin-bottom: 10px; opacity: 0.5;">🩺</div>
-                    <div>${uiText?.diagnostics_empty || 'Run diagnostics to check your workflow health'}</div>
-                </div>
+                <div id="diagnostics-empty-state" class="doctor-stats-state">${uiText?.diagnostics_empty || 'Run diagnostics to check your workflow health'}</div>
             `}
         </div>
     `;
@@ -957,53 +790,48 @@ function TrustHealthSection({ uiText }) {
         }
     };
 
-    const renderBadge = (trust) => {
-        const colors = {
-            trusted: { bg: 'rgba(76, 175, 80, 0.18)', border: 'rgba(76, 175, 80, 0.35)', fg: '#c8f7c5' },
-            unsigned: { bg: 'rgba(255, 193, 7, 0.14)', border: 'rgba(255, 193, 7, 0.35)', fg: '#ffe5b4' },
-            untrusted: { bg: 'rgba(244, 67, 54, 0.14)', border: 'rgba(244, 67, 54, 0.35)', fg: '#ffd6d6' },
-            blocked: { bg: 'rgba(244, 67, 54, 0.20)', border: 'rgba(244, 67, 54, 0.45)', fg: '#ffbdbd' },
-        };
-        const c = colors[trust] || { bg: 'rgba(158,158,158,0.10)', border: 'rgba(158,158,158,0.25)', fg: '#ddd' };
-        return html`<span style="display:inline-block; padding:2px 6px; border-radius:999px; font-size:11px; border:1px solid ${c.border}; background:${c.bg}; color:${c.fg};">${trust || 'unknown'}</span>`;
-    };
+    const renderBadge = (trust) => html`<span class=${`doctor-chip doctor-chip--${TRUST_TONE[trust] || 'neutral'}`}>${trust || 'unknown'}</span>`;
 
     const healthText = formatHealthSummary(
         healthData,
         uiText?.trust_health_hint || 'Fetch /doctor/health and plugin trust report (scan-only).',
     );
 
+    // Server text (the health summary, plugin ids, files and reasons) is only ever given to the template as a text child,
+    // never as markup: Preact renders it as a text node.
     return html`
-        <div id="doctor-trust-health-panel" style="border-top: 1px solid #444; padding-top: 15px; margin-top: 20px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                <div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #aaa;">
-                    🛡️ <span>${uiText?.trust_health_title || 'Trust & Health'}</span>
-                </div>
-                <button id="doctor-trust-health-refresh-btn" onClick=${refreshTrustHealth} disabled=${loading} style="padding: 6px 10px; background: #333; border: 1px solid #444; border-radius: 4px; color: #eee; cursor: pointer; font-size: 12px;" title="${uiText?.refresh_btn || 'Refresh'}">${loading ? '⏳' : '🔄'}</button>
+        <div id="doctor-trust-health-panel" class="doctor-card">
+            <div class="doctor-stats-card-head">
+                <h3 class="doctor-stats-card-title">${uiText?.trust_health_title || 'Trust & Health'}</h3>
+                <span class="doctor-stats-spacer"></span>
+                <button id="doctor-trust-health-refresh-btn" type="button" class="doctor-btn" onClick=${refreshTrustHealth} disabled=${loading}>
+                    <${Icon} name="refresh" />
+                    <span>${uiText?.refresh_btn || 'Refresh'}</span>
+                </button>
             </div>
-            <div id="doctor-health-output" style="margin-top: 10px; font-size: 12px; color: #bbb; line-height: 1.4;">
+            <div id="doctor-health-output" class="doctor-stats-output">
                 ${healthText}
             </div>
-            <div id="doctor-plugins-output" style="margin-top: 10px; font-size: 12px; color: #bbb; line-height: 1.4;">
+            <div id="doctor-plugins-output" class="doctor-stats-output">
                 ${pluginsData?.error
             ? `Plugins: ${pluginsData.error}`
             : pluginsData?.plugins?.length > 0
                 ? html`
-                            <div style="color:#aaa; font-size:12px; margin-bottom:6px;">
+                            <div class="doctor-stats-hint">
                                 Plugins: ${pluginsData.config?.enabled ? 'enabled' : 'disabled'}, allowlist=${pluginsData.config?.allowlist_count ?? 0}, signature=${pluginsData.config?.signature_required ? 'required' : 'optional'}
                             </div>
-                            <div style="display:flex; flex-direction:column; gap:6px;">
+                            <div class="doctor-stats-plugins">
                                 ${pluginsData.plugins.slice(0, 10).map(p => html`
-                                    <div style="display:flex; align-items:center; gap:8px; padding:6px 8px; border:1px solid #333; border-radius:6px; background:#161616;">
+                                    <div class="doctor-stats-plugin">
                                         ${renderBadge(p.trust)}
-                                        <div style="flex:1; min-width:0;">
-                                            <div style="font-size:12px; color:#ddd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.plugin_id || p.file || 'unknown'}</div>
-                                            <div style="font-size:11px; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.file || ''}${p.reason ? ` • ${p.reason}` : ''}</div>
+                                        <div class="doctor-stats-plugin__text">
+                                            <div class="doctor-stats-plugin__name">${p.plugin_id || p.file || 'unknown'}</div>
+                                            <div class="doctor-stats-plugin__file">${p.file || ''}${p.reason ? ` \u00b7 ${p.reason}` : ''}</div>
                                         </div>
                                     </div>
                                 `)}
                             </div>
-                            <div style="margin-top:8px; font-size:11px; color:#888;">
+                            <div class="doctor-stats-hint">
                                 Trust counts: ${Object.entries(pluginsData.trust_counts || {}).map(([k, v]) => `${k}=${v}`).join(', ') || 'none'}
                             </div>
                         `
@@ -1039,6 +867,11 @@ function TelemetrySection({ uiText }) {
     };
 
     useEffect(() => { updateStatus(); }, []);
+
+    const flash = (type, text) => {
+        setMessage({ type, text });
+        setTimeout(() => setMessage(null), 1500);
+    };
 
     const handleToggle = async () => {
         try {
@@ -1077,13 +910,11 @@ function TelemetrySection({ uiText }) {
             const res = await doctorFetch('/doctor/telemetry/clear', { method: 'POST' });
             const data = await res.json();
             if (data.success) {
-                setMessage({ type: 'success', text: '✅' });
-                setTimeout(() => setMessage(null), 1500);
+                flash('ok', uiText?.telemetry_cleared || 'Telemetry buffer cleared');
                 updateStatus();
             }
         } catch (e) {
-            setMessage({ type: 'error', text: '❌' });
-            setTimeout(() => setMessage(null), 1500);
+            flash('error', uiText?.status_update_failed || 'Failed to update status');
         }
     };
 
@@ -1099,47 +930,40 @@ function TelemetrySection({ uiText }) {
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            setMessage({ type: 'success', text: '✅' });
-            setTimeout(() => setMessage(null), 1500);
         } catch (e) {
-            setMessage({ type: 'error', text: '❌' });
-            setTimeout(() => setMessage(null), 1500);
+            flash('error', uiText?.status_update_failed || 'Failed to update status');
         }
     };
 
-    const toggleStyle = enabled
-        ? 'background: #4caf50;'
-        : 'background: #444;';
-    const knobTransform = enabled ? 'transform: translateX(18px);' : '';
+    const label = uiText?.telemetry_label || 'Anonymous Telemetry';
 
     return html`
-        <div id="doctor-telemetry-panel" style="border-top: 1px solid #444; padding-top: 15px; margin-top: 15px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                <div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #aaa;">
-                    📊 <span>${uiText?.telemetry_label || 'Anonymous Telemetry'}</span>
-                </div>
-                <label style="position: relative; display: inline-block; width: 40px; height: 22px; cursor: pointer;" onClick=${handleToggle}>
-                    <span style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; ${toggleStyle} transition: .3s; border-radius: 22px;">
-                        <span style="position:absolute;left:4px;top:3px;width:16px;height:16px;background:#fff;border-radius:50%;transition:.3s;${knobTransform}"></span>
-                    </span>
-                </label>
+        <div id="doctor-telemetry-panel" class="doctor-card">
+            <div class="doctor-stats-switch-row">
+                <span class="doctor-stats-switch-row__text">
+                    <span class="doctor-stats-label">${label}</span>
+                    <span class="doctor-stats-hint">${uiText?.telemetry_description || 'Send anonymous usage data to help improve Doctor'}</span>
+                </span>
+                <button type="button" role="switch" class="doctor-switch" aria-checked=${enabled ? 'true' : 'false'} aria-label=${label} onClick=${handleToggle}>
+                    <span class="doctor-switch__knob"></span>
+                </button>
             </div>
-            <div style="font-size: 12px; color: #888; margin-top: 5px;">${uiText?.telemetry_description || 'Send anonymous usage data to help improve Doctor'}</div>
-            <div id="doctor-telemetry-stats" style="font-size: 11px; color: #666; margin-top: 5px;">
+            <div id="doctor-telemetry-stats" class="doctor-stats-hint">
                 ${uiText?.telemetry_buffer_count?.replace('{n}', bufferCount) || `Currently buffered: ${bufferCount} events`}
             </div>
-            <div style="display: flex; gap: 8px; margin-top: 10px;">
-                <button id="doctor-telemetry-view-btn" onClick=${handleView} style="flex: 1; padding: 6px 10px; background: #333; border: 1px solid #444; border-radius: 4px; color: #eee; cursor: pointer; font-size: 11px;">${uiText?.telemetry_view_buffer || 'View Buffer'}</button>
-                <button id="doctor-telemetry-clear-btn" onClick=${handleClear} style="flex: 1; padding: 6px 10px; background: #333; border: 1px solid #444; border-radius: 4px; color: #eee; cursor: pointer; font-size: 11px;">${message?.text === '✅' && message?.type === 'success' ? '✅' : (uiText?.telemetry_clear_all || 'Clear All')}</button>
-                <button id="doctor-telemetry-export-btn" onClick=${handleExport} style="flex: 1; padding: 6px 10px; background: #333; border: 1px solid #444; border-radius: 4px; color: #eee; cursor: pointer; font-size: 11px;">${uiText?.telemetry_export || 'Export'}</button>
+            <div class="doctor-stats-actions">
+                <button id="doctor-telemetry-view-btn" type="button" class="doctor-btn" onClick=${handleView}>${uiText?.telemetry_view_buffer || 'View Buffer'}</button>
+                <button id="doctor-telemetry-export-btn" type="button" class="doctor-btn" onClick=${handleExport}>${uiText?.telemetry_export || 'Export'}</button>
+                <button id="doctor-telemetry-clear-btn" type="button" class="doctor-btn doctor-btn--danger" onClick=${handleClear}>${uiText?.telemetry_clear_all || 'Clear All'}</button>
             </div>
-            <div style="font-size: 11px; color: #666; margin-top: 5px;">${uiText?.telemetry_upload_none || 'Upload destination: None (local only)'}</div>
+            ${message ? html`<p class=${message.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${message.text}</p>` : null}
+            <div class="doctor-stats-hint">${uiText?.telemetry_upload_none || 'Upload destination: None (local only)'}</div>
         </div>
     `;
 }
 
 function StatisticsIsland({ uiText }) {
-    const { html, useState, useEffect } = preactModules;
+    const { html, useState, useEffect, useRef } = preactModules;
 
     // ⚠️ R5: E2E test injection point (production-safe double-guard)
     const isTestHarness = window.location.pathname.includes('test-harness.html') ||
@@ -1157,19 +981,26 @@ function StatisticsIsland({ uiText }) {
         }
     }
 
+    const [text, setText] = useState(uiText || {});
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [updatedAt, setUpdatedAt] = useState(null);
     // R16: Reset state - declared before early-returns to ensure stable hooks order
     const [resetting, setResetting] = useState(false);
     const [resetMessage, setResetMessage] = useState(null);
+    // The loading screen is only for the FIRST load: a refetch must not replace the tree, or the open disclosure,
+    // the typed values and the keyboard focus would be lost.
+    const hasStats = useRef(false);
 
     const fetchStats = async () => {
-        setLoading(true);
+        if (!hasStats.current) setLoading(true);
         const result = await DoctorAPI.getStatistics(30);
         if (result.success) {
+            hasStats.current = true;
             setStats(result.statistics);
             setError(null);
+            setUpdatedAt(new Date());
         } else {
             setError(result.error || 'Failed to load');
         }
@@ -1178,19 +1009,19 @@ function StatisticsIsland({ uiText }) {
 
     // R16: Reset handler
     const handleReset = async () => {
-        if (!confirm(uiText?.stats_reset_confirm || 'Reset statistics? This will clear all error history.')) return;
+        if (!confirm(text?.stats_reset_confirm || 'Reset statistics? This will clear all error history.')) return;
         setResetting(true);
         setResetMessage(null);
         try {
             const result = await DoctorAPI.resetStatistics();
             if (result.success) {
-                setResetMessage({ type: 'success', text: uiText?.stats_reset_success || 'Statistics reset successfully' });
+                setResetMessage({ type: 'ok', text: text?.stats_reset_success || 'Statistics reset successfully' });
                 fetchStats(); // Refresh to show empty state
             } else {
-                setResetMessage({ type: 'error', text: result.message || uiText?.stats_reset_failed || 'Failed to reset statistics' });
+                setResetMessage({ type: 'error', text: result.message || text?.stats_reset_failed || 'Failed to reset statistics' });
             }
         } catch (e) {
-            setResetMessage({ type: 'error', text: uiText?.stats_reset_failed || 'Failed to reset statistics' });
+            setResetMessage({ type: 'error', text: text?.stats_reset_failed || 'Failed to reset statistics' });
         } finally {
             setResetting(false);
             setTimeout(() => setResetMessage(null), 3000);
@@ -1201,112 +1032,77 @@ function StatisticsIsland({ uiText }) {
         fetchStats();
         // Listen for error events/manual refresh
         const handleRefresh = () => fetchStats();
+        // A language change loads a new table into `app.Doctor.uiText` and announces it through
+        // `doctorUI.updateStatisticsPanel`; the island takes the new table so every label follows.
+        const handleText = () => setText(window.app?.Doctor?.uiText || {});
         window.addEventListener('doctor-refresh-stats', handleRefresh);
-        return () => window.removeEventListener('doctor-refresh-stats', handleRefresh);
+        window.addEventListener('doctor-ui-text-changed', handleText);
+        return () => {
+            window.removeEventListener('doctor-refresh-stats', handleRefresh);
+            window.removeEventListener('doctor-ui-text-changed', handleText);
+        };
     }, []);
 
-    if (loading) {
-        // Return dummy containers to satisfy E2E "toBeHidden" checks if they query early
-        // OR render a loading state inside the main container if it exists
+    const blocks = buildStatsBlocks(stats, text, updatedAt);
+    const headerActions = { refresh: fetchStats };
+    const resetActions = { reset: handleReset };
+
+    // IMPORTANT (compatibility hooks): `#doctor-statistics-panel` is the page title (the `<h1>` inside the header block) and
+    // `#doctor-stats-content` is the rows wrapper of the top-patterns card. Both exist in every state (loading, error,
+    // loaded) because the unchanged specs (statistics, sidebar, preact-loader, error-boundaries and the shared helpers in
+    // tests/e2e/utils/helpers.js) wait on them to know the tab is up. Removing or moving either breaks those specs.
+    if (!stats) {
         return html`
-            <div id="doctor-statistics-panel" class="statistics-island" style="padding: 10px; height: 100%; color: #eee;">
-                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h4 style="margin: 0; opacity: 0.7;">📊 ${uiText?.statistics_title || 'Error Statistics'}</h4>
-                </div>
-                <div id="doctor-stats-content" style="display: flex; justify-content: center; align-items: center; height: 80%; color: #888; font-style: italic;">
-                    ${uiText?.stats_loading || 'Loading stats...'}
+            <div id="doctor-stats-column" class="doctor-stats-column">
+                <${RawBlock} markup=${blocks.header} actions=${headerActions} />
+                <div id="doctor-top-patterns" class="doctor-card doctor-stats-patterns">
+                    <h3 class="doctor-stats-card-title">${text?.stats_top_patterns || 'Top Error Patterns'}</h3>
+                    ${loading || !error ? html`
+                        <div id="doctor-stats-content" class="doctor-stats-list doctor-stats-state" role="status">${text?.stats_loading || 'Loading stats...'}</div>
+                    ` : html`
+                        <div id="doctor-stats-content" class="doctor-stats-list doctor-stats-state doctor-stats-state--error" role="alert">
+                            <span>${text?.stats_error || 'Error loading statistics'}</span>
+                            <span class="doctor-stats-hint">${error}</span>
+                            <button type="button" class="doctor-btn" onClick=${fetchStats}>
+                                <${Icon} name="refresh" />
+                                <span>${text?.refresh_btn || 'Refresh'}</span>
+                            </button>
+                        </div>
+                    `}
                 </div>
             </div>
         `;
     }
-
-    if (error) {
-        return html`
-            <div id="doctor-statistics-panel" class="statistics-island" style="padding: 10px; height: 100%; color: #eee;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h4 style="margin: 0; opacity: 0.7;">📊 ${uiText?.statistics_title || 'Error Statistics'}</h4>
-                </div>
-                <div id="doctor-stats-content" style="text-align: center; padding: 20px; color: #ff6b6b;">
-                    <div style="font-size: 24px; margin-bottom: 10px;">⚠️</div>
-                    <div>${uiText?.stats_error || 'Error loading statistics'}</div>
-                    <div style="font-size: 11px; margin-top: 5px; color: #888;">${error}</div>
-                    <button onClick=${fetchStats} style="margin-top:15px; background:transparent; border:1px solid #555; color:#ccc; padding:5px 10px; border-radius:4px; cursor:pointer;">Retry</button>
-                </div>
-            </div>
-        `;
-    }
-
-    if (!stats) return null;
 
     return html`
-        <div id="doctor-statistics-panel" class="statistics-island" style="
-            padding: 10px; 
-            height: 100%; 
-            overflow-y: auto;
-            color: #eee;
-        ">
-            <!-- Header -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                <h4 style="margin: 0; display: flex; align-items: center; gap: 6px; opacity: 0.7; font-size: 14px;">
-                    📊 ${uiText?.statistics_title || 'Error Statistics'}
-                </h4>
-                <div style="display: flex; gap: 6px;">
-                    <button id="doctor-stats-reset-btn" onClick=${handleReset} disabled=${resetting} title="${uiText?.stats_reset_btn || 'Reset'}" style="background: none; border: none; color: ${resetting ? '#666' : '#888'}; cursor: ${resetting ? 'not-allowed' : 'pointer'}; font-size: 14px;">🗑️</button>
-                    <button onClick=${fetchStats} title="Refresh" style="background: none; border: none; color: #888; cursor: pointer; font-size: 14px;">🔄</button>
-                </div>
-            </div>
-            ${resetMessage ? html`
-                <div style="margin-bottom: 10px; padding: 8px; border-radius: 4px; font-size: 12px; background: ${resetMessage.type === 'success' ? 'rgba(76, 175, 80, 0.2)' : 'rgba(244, 67, 54, 0.2)'}; color: ${resetMessage.type === 'success' ? '#4caf50' : '#f44336'};">
-                    ${resetMessage.text}
-                </div>
-            ` : null}
+        <div id="doctor-stats-column" class="doctor-stats-column">
+            <${RawBlock} markup=${blocks.header} actions=${headerActions} />
 
-            <div id="doctor-stats-content">
-                <!-- Grid -->
-                <div class="stats-grid" style="
-                    display: grid; 
-                    grid-template-columns: 1fr 1fr; 
-                    gap: 10px; 
-                    margin-bottom: 20px;
-                ">
-                    <${StatCard} 
-                        id="stats-total"
-                        label=${uiText?.stats_total_errors || 'Total (30d)'} 
-                        value=${stats.total_errors}
-                        color="#4caf50"
-                    />
-                    <${StatCard} 
-                        id="stats-24h"
-                        label=${uiText?.stats_last_24h || 'Last 24h'} 
-                        value=${stats.trend?.last_24h}
-                        color="#ff9800"
-                    />
-                </div>
-
-                <!-- Resolution Chart -->
-                <${ResolutionChart} rates=${stats.resolution_rate} uiText=${uiText} />
-
+            <div id="doctor-stats-metrics" class="doctor-card">
+                ${error ? html`<p class="doctor-stats-note doctor-stats-note--error" role="alert">${text?.stats_error || 'Error loading statistics'}: ${error}</p>` : null}
+                <${RawBlock} markup=${blocks.tiles} />
+                <${RawBlock} markup=${blocks.resolution} />
                 <!-- F15: Resolution Actions -->
-                <${ResolutionActions} uiText=${uiText} onStatusUpdate=${fetchStats} />
-
-                <!-- F16: Quick Community Feedback -->
-                <${CommunityFeedbackSection} uiText=${uiText} stats=${stats} />
-
-                <!-- Top Patterns -->
-                <${PatternList} patterns=${stats.top_patterns} uiText=${uiText} />
-
-                <!-- Category Breakdown -->
-                <${CategoryBreakdown} breakdown=${stats.category_breakdown} total=${stats.total_errors} uiText=${uiText} />
-
-                <!-- F14: Diagnostics Section -->
-                <${DiagnosticsSection} uiText=${uiText} onDiagnosticsRun=${fetchStats} />
-
-                <!-- Trust & Health Section (Moved from Settings) -->
-                <${TrustHealthSection} uiText=${uiText} />
-
-                <!-- Anonymous Telemetry Section (Moved from Settings) -->
-                <${TelemetrySection} uiText=${uiText} />
+                <${ResolutionActions} uiText=${text} onStatusUpdate=${fetchStats} />
             </div>
+
+            <${RawBlock} markup=${blocks.patterns} />
+            ${blocks.hasCategories ? html`<${RawBlock} markup=${blocks.categories} />` : null}
+
+            <!-- F14: Diagnostics Section -->
+            <${DiagnosticsSection} uiText=${text} onDiagnosticsRun=${fetchStats} />
+
+            <!-- Trust & Health Section (Moved from Settings) -->
+            <${TrustHealthSection} uiText=${text} />
+
+            <!-- Anonymous Telemetry Section (Moved from Settings) -->
+            <${TelemetrySection} uiText=${text} />
+
+            <!-- F16: Quick Community Feedback -->
+            <${CommunityFeedbackSection} uiText=${text} stats=${stats} />
+
+            <${RawBlock} markup=${blocks.reset} actions=${resetActions} busy=${resetting ? ['reset'] : []} />
+            ${resetMessage ? html`<p id="doctor-stats-reset-message" class=${resetMessage.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${resetMessage.text}</p>` : null}
         </div>
     `;
 }

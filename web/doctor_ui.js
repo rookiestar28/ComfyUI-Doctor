@@ -22,7 +22,8 @@ import {
 } from "./doctor_right_panel.js";
 import { doctorContext } from "./doctor_state.js";
 import { describeLlmError } from "./utils/llm_error_text.js";
-import { toSafeCount } from "./utils/stats_logic.js";
+import { buildStatsBlocks } from "./utils/doctor_stats_blocks.js";
+import { replaceBlock } from "./utils/doctor_stats_dom.js";
 import { buildChatErrorContext } from "./chat_workflow_context.js";
 import {
     OWNERSHIP_FIELD,
@@ -2110,49 +2111,46 @@ export class DoctorUI {
 
     /**
      * F4: Update statistics panel UI text (i18n)
-     * Updates static text labels in the statistics panel
+     * F23: relabels the statistics tab after a language change. The island takes the new table through an event; the
+     * fallback re-draws its data-only rows from the last response (no new request), which re-creates a row whose text
+     * changed, and the shared wire step keeps the keyboard focus on the same action.
      */
     updateStatisticsPanel() {
-        // Update panel summary title
-        const statsSummary = document.querySelector('#doctor-statistics-panel > summary');
-        if (statsSummary) {
-            statsSummary.textContent = `📊 ${this.getUIText('statistics_title')}`;
+        if (this.statsIslandActive) {
+            window.dispatchEvent(new CustomEvent('doctor-ui-text-changed'));
+            return;
         }
-
-        // Update stat card labels
-        const statsGrid = document.querySelector('#doctor-stats-content .stats-grid');
-        if (statsGrid) {
-            const totalLabel = statsGrid.querySelector('.stat-card:nth-child(1) .stat-label');
-            if (totalLabel) {
-                totalLabel.textContent = this.getUIText('stats_total_errors');
-            }
-
-            const last24hLabel = statsGrid.querySelector('.stat-card:nth-child(2) .stat-label');
-            if (last24hLabel) {
-                last24hLabel.textContent = this.getUIText('stats_last_24h');
-            }
-        }
-
-        // Update resolution rate section title
-        const resolutionTitle = document.querySelector('#doctor-stats-content .resolution-section > h4');
-        if (resolutionTitle) {
-            resolutionTitle.textContent = this.getUIText('stats_resolution_rate');
-        }
-
-        // Update top patterns section title
-        const patternsTitle = document.querySelector('#doctor-stats-content .patterns-section > h4');
-        if (patternsTitle) {
-            patternsTitle.textContent = `🔥 ${this.getUIText('stats_top_patterns')}`;
-        }
-
-        // Update categories section title
-        const categoriesTitle = document.querySelector('#doctor-stats-content .categories-section > h4');
-        if (categoriesTitle) {
-            categoriesTitle.textContent = `📊 ${this.getUIText('stats_categories')}`;
-        }
-
+        this.renderStatisticsBlocks(this.lastStatistics || null);
         // Note: Don't call renderStatistics() here to avoid unnecessary API calls
         // renderStatistics() will be called separately when needed
+    }
+
+    /**
+     * F23: Draw the data-only rows of the fallback statistics tab (header, totals, patterns, categories, reset row) from
+     * the builder strings of web/utils/doctor_stats_blocks.js. `stats` is a response's `statistics`, or null before the first
+     * load. A row whose string did not change is left alone, so a refetch with the same data re-creates nothing.
+     */
+    renderStatisticsBlocks(stats) {
+        const column = document.getElementById('doctor-stats-column');
+        if (!column) return;
+        const blocks = buildStatsBlocks(stats, this.uiText, stats ? this.statsUpdatedAt : null);
+        const targets = {
+            header: '#doctor-stats-header',
+            tiles: '#doctor-stats-metrics > .doctor-stats-tiles',
+            patterns: '#doctor-top-patterns',
+            categories: '#doctor-category-breakdown',
+            reset: '#doctor-stats-reset-row',
+        };
+        if (!this.statsBlockMarkup) this.statsBlockMarkup = {};
+        for (const [name, selector] of Object.entries(targets)) {
+            if (this.statsBlockMarkup[name] === blocks[name]) continue;
+            const target = column.querySelector(selector);
+            if (!target) continue;
+            replaceBlock(target, blocks[name]);
+            this.statsBlockMarkup[name] = blocks[name];
+        }
+        const categories = column.querySelector('#doctor-category-breakdown');
+        if (categories) categories.hidden = !blocks.hasCategories;
     }
 
     /**
@@ -2176,118 +2174,26 @@ export class DoctorUI {
 
             if (!result.success) {
                 console.warn('[ComfyUI-Doctor] Failed to load statistics:', result.error);
-                const container = document.getElementById('doctor-stats-content');
-                if (container) {
-                    container.innerHTML = `
-                        <div class="stats-empty" style="text-align:center;padding:20px;color:#ff6b6b;">
-                            ⚠️ ${this.getUIText('stats_error')}
-                        </div>
-                     `;
+                // `#doctor-stats-content` is the rows wrapper of the patterns card (compatibility hook of the unchanged
+                // statistics specs): the error text replaces the rows and the next successful load restores them.
+                const content = document.getElementById('doctor-stats-content');
+                if (content) {
+                    const note = document.createElement('div');
+                    note.className = 'doctor-stats-state doctor-stats-state--error';
+                    note.textContent = this.getUIText('stats_error');
+                    content.replaceChildren(note);
+                    if (this.statsBlockMarkup) delete this.statsBlockMarkup.patterns;
                 }
                 return;
             }
 
-            const stats = result.statistics;
+            // IMPORTANT (S34): the counts and names of the response only reach the page through the builders, which coerce
+            // every count to a whole number and escape every string.
+            this.lastStatistics = result.statistics;
+            this.statsUpdatedAt = new Date();
+            this.renderStatisticsBlocks(result.statistics);
 
-            // Update stat cards
-            const totalEl = document.getElementById('stats-total');
-            const last24hEl = document.getElementById('stats-24h');
-
-            if (totalEl) totalEl.textContent = stats.total_errors || 0;
-            if (last24hEl) last24hEl.textContent = stats.trend?.last_24h || 0;
-
-            // Update resolution rate (inject if missing)
-            let resolvedEl = document.getElementById('stats-resolved-count');
-
-            if (!resolvedEl) {
-                const topPatternsEl = document.getElementById('doctor-top-patterns');
-                if (topPatternsEl) {
-                    const resolutionDiv = document.createElement('div');
-                    resolutionDiv.style.cssText = "margin-bottom:15px;padding:8px;background:#222;border-radius:4px;";
-                    resolutionDiv.innerHTML = `
-                        <h5 style="margin:0 0 8px 0;font-size:11px;color:#aaa;">${this.getUIText('stats_resolution_rate')}</h5>
-                        <div style="display:flex;justify-content:space-between;font-size:11px;">
-                            <span style="color:#4caf50;">✔ ${this.getUIText('stats_resolved')}: <strong id="stats-resolved-count">0</strong></span>
-                            <span style="color:#ff9800;">⚠ ${this.getUIText('stats_unresolved')}: <strong id="stats-unresolved-count">0</strong></span>
-                            <span style="color:#888;">⚪ ${this.getUIText('stats_ignored')}: <strong id="stats-ignored-count">0</strong></span>
-                        </div>
-                    `;
-                    topPatternsEl.parentNode.insertBefore(resolutionDiv, topPatternsEl);
-
-                    // Re-fetch element
-                    resolvedEl = document.getElementById('stats-resolved-count');
-                }
-            }
-
-            const unresolvedEl = document.getElementById('stats-unresolved-count');
-            const ignoredEl = document.getElementById('stats-ignored-count');
-
-            if (resolvedEl) resolvedEl.textContent = stats.resolution_rate?.resolved || 0;
-            if (unresolvedEl) unresolvedEl.textContent = stats.resolution_rate?.unresolved || 0;
-            if (ignoredEl) ignoredEl.textContent = stats.resolution_rate?.ignored || 0;
-
-            // Render top patterns
-            const topPatternsEl = document.getElementById('doctor-top-patterns');
-            if (topPatternsEl) {
-                if (stats.top_patterns && stats.top_patterns.length > 0) {
-                    let html = `<h5>🔥 ${this.getUIText('stats_top_patterns') || 'Top Error Patterns'}</h5>`;
-                    stats.top_patterns.forEach(p => {
-                        const displayName = this.formatPatternName(p.pattern_id);
-                        html += `
-                            <div class="pattern-item">
-                                <span class="pattern-name">${this.escapeHtml(displayName)}</span>
-                                <span class="pattern-count">${toSafeCount(p.count)}</span>
-                            </div>
-                        `;
-                    });
-                    topPatternsEl.innerHTML = html;
-                } else {
-                    topPatternsEl.innerHTML = `
-                        <h5>🔥 ${this.getUIText('stats_top_patterns') || 'Top Error Patterns'}</h5>
-                        <div class="stats-empty">${this.getUIText('stats_no_data') || 'No data yet'}</div>
-                    `;
-                }
-            }
-
-            // Render category breakdown
-            const categoriesEl = document.getElementById('doctor-category-breakdown');
-            if (categoriesEl && stats.category_breakdown) {
-                // IMPORTANT (S34): counts go into innerHTML below, so every one is coerced to a whole number first.
-                const total = toSafeCount(stats.total_errors) || 1;
-                const colors = {
-                    'memory': '#f44',
-                    'model_loading': '#ff9800',
-                    'workflow': '#2196f3',
-                    'framework': '#9c27b0',
-                    'generic': '#607d8b'
-                };
-
-                let html = `<h5>📁 ${this.getUIText('stats_categories') || 'Categories'}</h5>`;
-
-                Object.entries(stats.category_breakdown).forEach(([category, rawCount]) => {
-                    const count = toSafeCount(rawCount);
-                    const percent = Math.round((count / total) * 100);
-                    const color = colors[category] || '#888';
-                    const labelKey = `category_${category}`;
-                    const label = this.getUIText(labelKey) || category.replace('_', ' ');
-
-                    html += `
-                        <div class="category-bar">
-                            <div class="bar-label">
-                                <span>${this.escapeHtml(label)}</span>
-                                <span>${count} (${percent}%)</span>
-                            </div>
-                            <div class="bar-track">
-                                <div class="bar-fill" style="width: ${percent}%; background: ${color};"></div>
-                            </div>
-                        </div>
-                    `;
-                });
-
-                categoriesEl.innerHTML = html;
-            }
-
-            console.log('[ComfyUI-Doctor] Statistics rendered:', stats);
+            console.log('[ComfyUI-Doctor] Statistics rendered:', result.statistics);
         } catch (error) {
             console.error('[ComfyUI-Doctor] Failed to render statistics:', error);
         }

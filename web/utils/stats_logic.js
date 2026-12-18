@@ -39,18 +39,6 @@ export function calculateCategoryBreakdown(breakdown, total) {
     }));
 }
 
-export const CATEGORY_COLORS = {
-    'memory': '#f44',
-    'model_loading': '#ff9800',
-    'workflow': '#2196f3',
-    'framework': '#9c27b0',
-    'generic': '#607d8b'
-};
-
-export function getCategoryColor(cat) {
-    return CATEGORY_COLORS[cat] || '#888';
-}
-
 export function getScoreColor(score) {
     if (score >= 80) return '#4caf50';
     if (score >= 50) return '#ff9800';

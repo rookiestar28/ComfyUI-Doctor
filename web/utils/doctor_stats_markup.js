@@ -158,6 +158,3 @@ export function splitStatsBlock(markup) {
     const className = /\sclass="([^"]*)"/.exec(match[2]);
     return { tag: match[1], id: id ? id[1] : '', className: className ? className[1] : '', inner: match[3] };
 }
-
-/** A count from a response as a whole number (re-exported so both renderers coerce the same way). */
-export const safeCount = toSafeCount;

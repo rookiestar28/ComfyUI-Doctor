@@ -360,110 +360,6 @@ app.registerExtension({
                                 margin: 0 0 8px 0;
                                 color: #60a5fa;
                             }
-                            /* F4: Statistics Dashboard Styles */
-                            .doctor-sidebar-content .stats-panel {
-                                background: rgba(0,0,0,0.2);
-                                border-radius: 8px;
-                                padding: 12px;
-                                margin: 10px 0;
-                                max-height: 200px;
-                                overflow-y: auto;
-                                flex-shrink: 0;
-                            }
-                            .doctor-sidebar-content .stats-panel summary {
-                                cursor: pointer;
-                                font-weight: bold;
-                                font-size: 13px;
-                                color: #ddd;
-                                display: flex;
-                                align-items: center;
-                                gap: 6px;
-                            }
-                            .doctor-sidebar-content .stats-grid {
-                                display: grid;
-                                grid-template-columns: 1fr 1fr;
-                                gap: 8px;
-                                margin-top: 10px;
-                            }
-                            .doctor-sidebar-content .stat-card {
-                                background: rgba(255,255,255,0.05);
-                                border: 1px solid #444;
-                                border-radius: 6px;
-                                padding: 10px;
-                                text-align: center;
-                                transition: transform 0.2s, box-shadow 0.2s;
-                            }
-                            .doctor-sidebar-content .stat-card:hover {
-                                transform: translateY(-2px);
-                                box-shadow: 0 4px 8px rgba(0,0,0,0.3);
-                            }
-                            .doctor-sidebar-content .stat-card .stat-value {
-                                font-size: 24px;
-                                font-weight: bold;
-                                color: #f44;
-                            }
-                            .doctor-sidebar-content .stat-card .stat-label {
-                                font-size: 11px;
-                                color: #888;
-                                margin-top: 4px;
-                            }
-                            .doctor-sidebar-content .top-patterns {
-                                margin-top: 10px;
-                            }
-                            .doctor-sidebar-content .top-patterns h5 {
-                                margin: 0 0 8px 0;
-                                font-size: 12px;
-                                color: #aaa;
-                            }
-                            .doctor-sidebar-content .pattern-item {
-                                display: flex;
-                                justify-content: space-between;
-                                align-items: center;
-                                padding: 6px 8px;
-                                background: rgba(255,68,68,0.1);
-                                border-radius: 4px;
-                                margin-bottom: 4px;
-                                font-size: 12px;
-                            }
-                            .doctor-sidebar-content .pattern-item .pattern-name {
-                                color: #ff6b6b;
-                                flex: 1;
-                            }
-                            .doctor-sidebar-content .pattern-item .pattern-count {
-                                background: #f44;
-                                color: white;
-                                padding: 2px 6px;
-                                border-radius: 10px;
-                                font-size: 10px;
-                                font-weight: bold;
-                            }
-                            .doctor-sidebar-content .category-bar {
-                                margin-bottom: 6px;
-                            }
-                            .doctor-sidebar-content .category-bar .bar-label {
-                                font-size: 11px;
-                                color: #aaa;
-                                display: flex;
-                                justify-content: space-between;
-                                margin-bottom: 2px;
-                            }
-                            .doctor-sidebar-content .category-bar .bar-track {
-                                height: 6px;
-                                background: #333;
-                                border-radius: 3px;
-                                overflow: hidden;
-                            }
-                            .doctor-sidebar-content .category-bar .bar-fill {
-                                height: 100%;
-                                border-radius: 3px;
-                                transition: width 0.3s ease;
-                            }
-                            .doctor-sidebar-content .stats-empty {
-                                text-align: center;
-                                padding: 20px;
-                                color: #666;
-                                font-size: 12px;
-                            }
                         `;
                         document.head.appendChild(style);
 
@@ -480,6 +376,12 @@ app.registerExtension({
                             .doctor-tab-pane[style*="display: block"] {
                                 display: flex !important;
                                 flex-direction: column;
+                            }
+                            /* GUARD: the statistics pane is taller than the sidebar (about 1900 px) and the shared pane rule above
+                               clips (overflow: hidden); the pane itself scrolls, so the column inside stays as tall as its content.
+                               Scoped by id on purpose: the chat pane relies on the shared rule (its column does its own scrolling). */
+                            #doctor-tab-stats {
+                                overflow-y: auto;
                             }
                         `;
                         document.head.appendChild(tabStyle);
