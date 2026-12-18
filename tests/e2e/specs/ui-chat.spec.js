@@ -195,6 +195,8 @@ for (const [theme, palette] of THEMES) {
         await openChat(page, { palette, renderer });
         await raise(page);
         await showPrivacyChips(page, renderer);
+        // The island disables Send while the box is empty (F-F22-19), and a disabled button cannot take focus.
+        await page.fill('#doctor-input', 'text');
         const controls = ['#doctor-provider-quick-switch', '#doctor-chat-locate-btn', '#doctor-analyze-btn', '#doctor-error-context summary', '#doctor-input', '#doctor-clear-btn', '#doctor-send-btn'];
         for (const selector of controls) {
           const control = page.locator(selector).first();
