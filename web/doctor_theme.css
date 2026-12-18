@@ -818,6 +818,13 @@
   padding-right: 30px;
   text-overflow: ellipsis;
 }
+/* GUARD: the provider select is flush with the right edge of the column, and the column clips horizontally
+   (`overflow-x: hidden`). The primitive draws its focus ring outside the box (width + offset = 3 px), which is cut at that
+   edge; drawing it inside keeps the whole ring visible. `overflow-x: clip` would not help: with `overflow-y: auto`
+   it computes to `hidden`. */
+.doctor-surface .doctor-chat-select .doctor-select:focus-visible {
+  outline-offset: calc(var(--doctor-focus-width) * -1);
+}
 .doctor-surface .doctor-chat-select__chevron {
   position: absolute;
   top: 50%;
