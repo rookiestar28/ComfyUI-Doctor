@@ -97,6 +97,8 @@
   --doctor-status-info-tint: rgba(88,176,240,.14);
   --doctor-status-warn-tint: rgba(232,177,58,.14);
   --doctor-status-error-tint: rgba(255,105,97,.14);
+  --doctor-dot-ok: #64d39a;
+  --doctor-dot-error: #ff8585;
   --doctor-status-neutral-tint: rgba(255,255,255,.07);
   --doctor-category-memory: #b49aff;
   --doctor-category-model: #62d8f7;
@@ -178,6 +180,8 @@
   --doctor-status-info-tint: rgba(22,104,168,.12);
   --doctor-status-warn-tint: rgba(138,97,0,.12);
   --doctor-status-error-tint: rgba(198,40,40,.1);
+  --doctor-dot-ok: #177a4e;
+  --doctor-dot-error: #c62828;
   --doctor-status-neutral-tint: rgba(0,0,0,.06);
   --doctor-category-memory: #5b21b6;
   --doctor-category-model: #17629a;
