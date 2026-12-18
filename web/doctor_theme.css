@@ -1243,7 +1243,10 @@
 .doctor-surface .doctor-stats-spacer {
   flex: 1 1 0;
 }
+/* GUARD: the legacy `.doctor-sidebar-content h3` rule (web/doctor.js) makes every h3 a flex row with an 8 px gap; it wins on the
+   properties this rule does not declare. A card title is one text node, so the neutral value is a block. */
 .doctor-surface .doctor-stats-card-title {
+  display: block;
   margin: 0;
   font: var(--doctor-font-title) var(--doctor-font-stack);
 }
