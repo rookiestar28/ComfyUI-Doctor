@@ -79,6 +79,18 @@ def test_the_english_fallbacks_in_the_ui_class_carry_no_glyph_for_the_cleaned_ke
             assert not GLYPH.search(value), (key, value)
 
 
+def test_the_inline_english_fallbacks_equal_the_cleaned_english_strings():
+    """A missing key must show the same glyph-free text as en.json, or the icon next to it would double a glyph."""
+    ui = read("web", "doctor_ui.js")
+    for key in CLEANED_IN_PLACE:
+        for value in re.findall(rf'"{key}":\s*"([^"]*)"', ui):
+            assert value == ui_text("en")[key], (key, value)
+    handler = read("web", "doctor_fix_handler.js")
+    assert "|| 'Applied'" in handler and "'\u2713 Applied'" not in handler and "\u2713 Applied" not in handler
+    assert "\u26a1 Apply" not in handler and "\u26a1" not in handler
+    assert f"|| '{ui_text('en')['fix_apply_button']}'" in handler
+
+
 def test_a_string_still_shared_with_the_floating_panel_keeps_its_own_key():
     """`suggestion_label` is read by the floating panel (restyled in a later slice); the chat uses its own key."""
     panel = read("web", "doctor_right_panel.js")
