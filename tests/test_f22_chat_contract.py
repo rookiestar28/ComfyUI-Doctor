@@ -159,8 +159,12 @@ def test_the_island_and_the_vanilla_card_share_the_whole_suggestion_helper():
     helper = ROOT / "web" / "utils" / "doctor_suggestion.js"
     assert helper.exists()
     assert "export function suggestionText" in helper.read_text(encoding="utf-8")
-    assert "doctor_suggestion.js" in read("web", "chat-island.js")
-    assert "doctor_suggestion.js" in read("web", "doctor_ui.js")
+    # Both renderers draw the card from one shared builder, and that builder is what calls the helper, so the two
+    # cannot disagree about the suggestion text.
+    builder = read("web", "utils", "doctor_chat_markup.js")
+    assert "doctor_suggestion.js" in builder and "suggestionText(" in builder
+    assert "doctor_chat_markup.js" in read("web", "chat-island.js")
+    assert "doctor_chat_markup.js" in read("web", "doctor_ui.js")
     ui = read("web", "doctor_ui.js")
     card = ui[ui.index("    updateSidebarTab(data) {"):ui.index("    async startAIChat(")]
     assert "sentences[sentences.length - 1]" not in card, "the last-fragment extraction is replaced by the helper"
