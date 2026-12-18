@@ -341,6 +341,41 @@ for (const [theme, palette] of THEMES) {
         expect(await heights()).toEqual([38, 56]);
       });
 
+      test('a user message of two paragraphs shows them on separate lines and never runs them together', async ({ page }) => {
+        // Guard for the paragraph reset of the bubble (inline paragraphs): the island's markdown makes `<p>` per
+        // paragraph, the fallback keeps one text node. Both must start paragraph two on a new line.
+        const replies = [];
+        await openChat(page, { palette, renderer, bodies: replies });
+        await page.fill('#doctor-input', 'alpha paragraph\n\nbeta paragraph');
+        await page.click('#doctor-send-btn');
+        await expect.poll(() => replies.length).toBe(1);
+        const bubble = page.locator('#doctor-messages .doctor-chat-message.user');
+        await expect(bubble).toHaveCount(1);
+        const lines = await bubble.evaluate((root) => {
+          const rectOf = (needle) => {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const at = node.data.indexOf(needle);
+              if (at < 0) continue;
+              const range = document.createRange();
+              range.setStart(node, at);
+              range.setEnd(node, at + needle.length);
+              const rect = range.getBoundingClientRect();
+              return { top: rect.top, bottom: rect.bottom, left: rect.left, height: rect.height };
+            }
+            return null;
+          };
+          return { one: rectOf('alpha paragraph'), two: rectOf('beta paragraph'), bubble: root.getBoundingClientRect().height };
+        });
+        expect(lines.one).not.toBeNull();
+        expect(lines.two).not.toBeNull();
+        // Paragraph two starts below paragraph one (a new line box), at the same left edge.
+        expect(lines.two.top).toBeGreaterThanOrEqual(lines.one.bottom - 1);
+        near(lines.two.left, lines.one.left);
+        // At least two line boxes plus the bubble padding.
+        expect(lines.bubble).toBeGreaterThanOrEqual(56);
+      });
+
       test('CH-06 CH-07 the user bubble, the streaming card with its info chip, and CH-03 the AI card header', async ({ page }) => {
         const hold = deferred();
         await openChat(page, { palette, renderer, holds: [hold.promise] });
