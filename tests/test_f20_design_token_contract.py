@@ -300,10 +300,10 @@ def test_every_selector_is_scoped_to_doctor():
         assert not prelude.startswith("@font-face") and not prelude.startswith("@import"), prelude
         if prelude.startswith("@"):
             continue
-        for selector in selectors_of(block):
+        for selector in raw_selectors_of(block):  # the full selector, prefix included
             seen += 1
             assert re.match(r"^\.doctor-[a-z0-9_-]+", selector), f"selector escapes Doctor's scope: `{selector}`"
-            assert not re.search(r"(^|[\s>+~,(])(html|body|:root|\*)($|[\s>+~,.:\[#])", selector.replace(".doctor-ui *", ".doctor-ui")), selector
+            assert not re.search(r"(^|[\s>+~,(])(html|body|:root|\*)($|[\s>+~,.:\[#])", selector.replace(".doctor-surface *", ".doctor-surface")), selector
     assert seen > 20, "stylesheet has too few rules to be the primitive set"
 
 

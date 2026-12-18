@@ -5,6 +5,9 @@
  *   - every selector starts with `.doctor-`, so nothing here can match a host element;
  *   - custom properties are declared only in the two token blocks below;
  *   - no colour literal and no network resource appears outside the token blocks.
+ *   - the root token blocks hold custom properties only, and every other rule applies below a `.doctor-surface`
+ *     element (or on it): the legacy sidebar already uses names such as `.doctor-card`, so nothing here may
+ *     reach an element until a slice adds `.doctor-surface` to the root it restyles.
  * The token values equal tests/fixtures/doctor_design_tokens.json exactly: a change of a value changes both.
  * Theme: `.doctor-ui` carries the dark set (it is also the fallback when the host theme is unknown); the
  * attribute `data-doctor-theme="light"` swaps in the light overrides. web/utils/doctor_theme.js sets both.
@@ -16,8 +19,6 @@
  */
 
 .doctor-ui {
-  font: var(--doctor-font-body) var(--doctor-font-stack);
-  color: var(--doctor-text-primary);
   --doctor-radius-control: 7px;
   --doctor-radius-tile: 9px;
   --doctor-radius-card: 12px;
@@ -234,8 +235,14 @@
   --doctor-switch-knob-off-shadow: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.3);
 }
 
+/* ── surface ───────────────────────────────────────────────────────────────────────────────────────── */
+.doctor-surface {
+  font: var(--doctor-font-body) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+
 /* ── icons ─────────────────────────────────────────────────────────────────────────────────────────── */
-.doctor-icon {
+.doctor-surface .doctor-icon {
   width: var(--doctor-icon-size);
   height: var(--doctor-icon-size);
   fill: none;
@@ -248,7 +255,7 @@
 }
 
 /* ── buttons ───────────────────────────────────────────────────────────────────────────────────────── */
-.doctor-btn {
+.doctor-surface .doctor-btn {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -273,69 +280,69 @@
     box-shadow var(--doctor-motion-duration) var(--doctor-motion-ease),
     transform var(--doctor-motion-duration) var(--doctor-motion-ease);
 }
-.doctor-btn--primary {
+.doctor-surface .doctor-btn--primary {
   color: var(--doctor-btn-primary-text);
   background: var(--doctor-btn-primary-face);
   box-shadow: var(--doctor-btn-primary-shadow);
 }
-.doctor-btn--tinted {
+.doctor-surface .doctor-btn--tinted {
   color: var(--doctor-btn-tinted-text);
 }
-.doctor-btn--danger {
+.doctor-surface .doctor-btn--danger {
   color: var(--doctor-btn-danger-text);
   background: var(--doctor-btn-danger-face);
   box-shadow: var(--doctor-btn-danger-shadow);
 }
 @media (hover: hover) {
-  .doctor-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  .doctor-surface .doctor-btn:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--doctor-btn-secondary-hover-face);
   }
-  .doctor-btn--primary:hover:not(:disabled):not([aria-disabled="true"]) {
+  .doctor-surface .doctor-btn--primary:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--doctor-btn-primary-hover-face);
   }
-  .doctor-btn--danger:hover:not(:disabled):not([aria-disabled="true"]) {
+  .doctor-surface .doctor-btn--danger:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--doctor-btn-danger-hover-face);
   }
 }
-.doctor-btn:active:not(:disabled):not([aria-disabled="true"]) {
+.doctor-surface .doctor-btn:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--doctor-btn-secondary-pressed-face);
   box-shadow: var(--doctor-btn-secondary-pressed-shadow);
   transform: translateY(1px);
 }
-.doctor-btn--primary:active:not(:disabled):not([aria-disabled="true"]) {
+.doctor-surface .doctor-btn--primary:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--doctor-btn-primary-pressed-face);
   box-shadow: var(--doctor-btn-primary-pressed-shadow);
 }
-.doctor-btn--danger:active:not(:disabled):not([aria-disabled="true"]) {
+.doctor-surface .doctor-btn--danger:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--doctor-btn-danger-pressed-face);
   box-shadow: var(--doctor-btn-danger-pressed-shadow);
 }
-.doctor-btn:disabled,
-.doctor-btn[aria-disabled="true"] {
+.doctor-surface .doctor-btn:disabled,
+.doctor-surface .doctor-btn[aria-disabled="true"] {
   color: var(--doctor-btn-disabled-text);
   background: var(--doctor-btn-disabled-face);
   box-shadow: var(--doctor-btn-disabled-shadow);
   cursor: default;
 }
-.doctor-btn:focus-visible {
+.doctor-surface .doctor-btn:focus-visible {
   outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
   outline-offset: var(--doctor-focus-offset);
 }
 
 /* Button rows: a lone button sits at the right; two or more share the row at equal width. */
-.doctor-btn-row {
+.doctor-surface .doctor-btn-row {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: var(--doctor-space-2);
 }
-.doctor-btn-row--end {
+.doctor-surface .doctor-btn-row--end {
   display: flex;
   justify-content: flex-end;
 }
 
 /* ── icon tile ─────────────────────────────────────────────────────────────────────────────────────── */
-.doctor-tile {
+.doctor-surface .doctor-tile {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -356,22 +363,22 @@
     transform var(--doctor-motion-duration) var(--doctor-motion-ease);
 }
 @media (hover: hover) {
-  .doctor-tile:hover:not(:disabled) {
+  .doctor-surface .doctor-tile:hover:not(:disabled) {
     background: var(--doctor-btn-secondary-hover-face);
   }
 }
-.doctor-tile:active:not(:disabled) {
+.doctor-surface .doctor-tile:active:not(:disabled) {
   background: var(--doctor-btn-secondary-pressed-face);
   box-shadow: var(--doctor-btn-secondary-pressed-shadow);
   transform: translateY(1px);
 }
-.doctor-tile:focus-visible {
+.doctor-surface .doctor-tile:focus-visible {
   outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
   outline-offset: var(--doctor-focus-offset);
 }
 
 /* ── chips ─────────────────────────────────────────────────────────────────────────────────────────── */
-.doctor-chip {
+.doctor-surface .doctor-chip {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -384,7 +391,7 @@
   color: var(--doctor-status-neutral);
   background: var(--doctor-status-neutral-tint);
 }
-.doctor-chip::before {
+.doctor-surface .doctor-chip::before {
   content: "";
   flex: none;
   width: var(--doctor-chip-dot);
@@ -392,29 +399,29 @@
   border-radius: calc(var(--doctor-chip-dot) / 2);
   background: currentColor;
 }
-.doctor-chip--ok {
+.doctor-surface .doctor-chip--ok {
   color: var(--doctor-status-ok);
   background: var(--doctor-status-ok-tint);
 }
-.doctor-chip--info {
+.doctor-surface .doctor-chip--info {
   color: var(--doctor-status-info);
   background: var(--doctor-status-info-tint);
 }
-.doctor-chip--warn {
+.doctor-surface .doctor-chip--warn {
   color: var(--doctor-status-warn);
   background: var(--doctor-status-warn-tint);
 }
-.doctor-chip--error {
+.doctor-surface .doctor-chip--error {
   color: var(--doctor-status-error-text);
   background: var(--doctor-status-error-tint);
 }
-.doctor-chip--neutral {
+.doctor-surface .doctor-chip--neutral {
   color: var(--doctor-status-neutral);
   background: var(--doctor-status-neutral-tint);
 }
 
 /* ── segmented control ─────────────────────────────────────────────────────────────────────────────── */
-.doctor-seg {
+.doctor-surface .doctor-seg {
   display: inline-flex;
   gap: var(--doctor-seg-pad);
   padding: var(--doctor-seg-pad);
@@ -422,7 +429,7 @@
   background: var(--doctor-seg-track);
   box-shadow: var(--doctor-seg-track-shadow);
 }
-.doctor-seg__key {
+.doctor-surface .doctor-seg__key {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -443,28 +450,28 @@
   transition: background var(--doctor-motion-duration) var(--doctor-motion-ease),
     box-shadow var(--doctor-motion-duration) var(--doctor-motion-ease);
 }
-.doctor-seg__key[aria-selected="true"],
-.doctor-seg__key[aria-pressed="true"] {
+.doctor-surface .doctor-seg__key[aria-selected="true"],
+.doctor-surface .doctor-seg__key[aria-pressed="true"] {
   font: var(--doctor-seg-key-font-selected) var(--doctor-font-stack);
   color: var(--doctor-seg-key-selected-text);
   background: var(--doctor-seg-key-selected-face);
   box-shadow: var(--doctor-seg-key-selected-shadow);
 }
 @media (hover: hover) {
-  .doctor-seg__key:hover:not([aria-selected="true"]):not([aria-pressed="true"]) {
+  .doctor-surface .doctor-seg__key:hover:not([aria-selected="true"]):not([aria-pressed="true"]) {
     background: var(--doctor-seg-key-hover-face, var(--doctor-seg-key-face));
   }
 }
-.doctor-seg__key:active:not([aria-selected="true"]):not([aria-pressed="true"]) {
+.doctor-surface .doctor-seg__key:active:not([aria-selected="true"]):not([aria-pressed="true"]) {
   background: var(--doctor-seg-key-pressed-face, var(--doctor-seg-key-face));
 }
-.doctor-seg__key:focus-visible {
+.doctor-surface .doctor-seg__key:focus-visible {
   outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
   outline-offset: var(--doctor-focus-offset);
 }
 
 /* ── field and select ──────────────────────────────────────────────────────────────────────────────── */
-.doctor-field {
+.doctor-surface .doctor-field {
   box-sizing: border-box;
   width: 100%;
   height: var(--doctor-control-height);
@@ -477,14 +484,14 @@
   background: var(--doctor-field-face);
   box-shadow: var(--doctor-field-ring);
 }
-.doctor-field:focus-visible {
+.doctor-surface .doctor-field:focus-visible {
   outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
   outline-offset: var(--doctor-focus-offset);
 }
-.doctor-field:disabled {
+.doctor-surface .doctor-field:disabled {
   color: var(--doctor-text-disabled);
 }
-.doctor-select {
+.doctor-surface .doctor-select {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -504,28 +511,28 @@
   -webkit-appearance: none;
   appearance: none;
 }
-.doctor-select__chevron {
+.doctor-surface .doctor-select__chevron {
   width: var(--doctor-select-chevron);
   height: var(--doctor-select-chevron);
   flex: none;
   color: var(--doctor-select-chevron-color);
 }
 @media (hover: hover) {
-  .doctor-select:hover:not(:disabled) {
+  .doctor-surface .doctor-select:hover:not(:disabled) {
     background: var(--doctor-select-hover-face, var(--doctor-select-face));
   }
 }
-.doctor-select:active:not(:disabled) {
+.doctor-surface .doctor-select:active:not(:disabled) {
   background: var(--doctor-select-pressed-face, var(--doctor-select-face));
   box-shadow: var(--doctor-select-pressed-shadow, var(--doctor-select-shadow));
 }
-.doctor-select:focus-visible {
+.doctor-surface .doctor-select:focus-visible {
   outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
   outline-offset: var(--doctor-focus-offset);
 }
 
 /* ── switch ────────────────────────────────────────────────────────────────────────────────────────── */
-.doctor-switch {
+.doctor-surface .doctor-switch {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -542,7 +549,7 @@
   -webkit-appearance: none;
   appearance: none;
 }
-.doctor-switch__knob {
+.doctor-surface .doctor-switch__knob {
   flex: none;
   width: var(--doctor-switch-knob);
   height: var(--doctor-switch-knob);
@@ -551,26 +558,26 @@
   box-shadow: var(--doctor-switch-knob-off-shadow);
   transition: transform var(--doctor-motion-duration) var(--doctor-motion-ease);
 }
-.doctor-switch[aria-checked="true"] {
+.doctor-surface .doctor-switch[aria-checked="true"] {
   background: var(--doctor-switch-on-face);
   box-shadow: var(--doctor-switch-on-shadow);
 }
-.doctor-switch[aria-checked="true"] .doctor-switch__knob {
+.doctor-surface .doctor-switch[aria-checked="true"] .doctor-switch__knob {
   background: var(--doctor-switch-knob-on-face);
   box-shadow: var(--doctor-switch-knob-on-shadow);
   transform: translateX(calc(var(--doctor-switch-width) - var(--doctor-switch-knob) - 2 * var(--doctor-switch-pad)));
 }
-.doctor-switch:focus-visible {
+.doctor-surface .doctor-switch:focus-visible {
   outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
   outline-offset: var(--doctor-focus-offset);
 }
-.doctor-switch:disabled {
+.doctor-surface .doctor-switch:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
 /* ── surfaces ──────────────────────────────────────────────────────────────────────────────────────── */
-.doctor-card {
+.doctor-surface .doctor-card {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -580,23 +587,23 @@
   background: var(--doctor-surface-card);
   box-shadow: var(--doctor-card-shadow);
 }
-.doctor-nested {
+.doctor-surface .doctor-nested {
   box-sizing: border-box;
   padding: var(--doctor-nested-pad);
   border-radius: var(--doctor-radius-nested);
   background: var(--doctor-surface-nested);
 }
-.doctor-row {
+.doctor-surface .doctor-row {
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--doctor-space-3);
   min-height: var(--doctor-row-min-height);
 }
-.doctor-row + .doctor-row {
+.doctor-surface .doctor-row + .doctor-row {
   border-top: var(--doctor-row-divider);
 }
-.doctor-disclosure {
+.doctor-surface .doctor-disclosure {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -605,73 +612,73 @@
   list-style: none;
   cursor: pointer;
 }
-.doctor-disclosure::-webkit-details-marker {
+.doctor-surface .doctor-disclosure::-webkit-details-marker {
   display: none;
 }
-.doctor-disclosure__chevron {
+.doctor-surface .doctor-disclosure__chevron {
   flex: none;
   width: var(--doctor-select-chevron);
   height: var(--doctor-select-chevron);
   color: var(--doctor-text-tertiary);
   transition: transform var(--doctor-motion-duration) var(--doctor-motion-ease);
 }
-.doctor-disclosure[aria-expanded="true"] .doctor-disclosure__chevron {
+.doctor-surface .doctor-disclosure[aria-expanded="true"] .doctor-disclosure__chevron {
   transform: rotate(180deg);
 }
-.doctor-glass {
+.doctor-surface .doctor-glass {
   border-radius: var(--doctor-radius-glass);
   background: var(--doctor-glass-face);
   -webkit-backdrop-filter: var(--doctor-glass-blur);
   backdrop-filter: var(--doctor-glass-blur);
   box-shadow: var(--doctor-glass-shadow);
 }
-.doctor-scroll {
+.doctor-surface .doctor-scroll {
   overflow: auto;
   overscroll-behavior: contain;
 }
 
 /* ── fallbacks ─────────────────────────────────────────────────────────────────────────────────────── */
 @media (prefers-reduced-transparency: reduce) {
-  .doctor-glass {
+  .doctor-surface .doctor-glass {
     background: var(--doctor-glass-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 @media (forced-colors: active) {
-  .doctor-btn,
-  .doctor-tile,
-  .doctor-seg__key,
-  .doctor-field,
-  .doctor-select,
-  .doctor-switch {
+  .doctor-surface .doctor-btn,
+  .doctor-surface .doctor-tile,
+  .doctor-surface .doctor-seg__key,
+  .doctor-surface .doctor-field,
+  .doctor-surface .doctor-select,
+  .doctor-surface .doctor-switch {
     border-color: ButtonText;
   }
-  .doctor-btn:disabled,
-  .doctor-btn[aria-disabled="true"] {
+  .doctor-surface .doctor-btn:disabled,
+  .doctor-surface .doctor-btn[aria-disabled="true"] {
     border-color: GrayText;
   }
-  .doctor-seg__key[aria-selected="true"],
-  .doctor-seg__key[aria-pressed="true"] {
+  .doctor-surface .doctor-seg__key[aria-selected="true"],
+  .doctor-surface .doctor-seg__key[aria-pressed="true"] {
     border-color: Highlight;
   }
-  .doctor-glass {
+  .doctor-surface .doctor-glass {
     background: Canvas;
     border: var(--doctor-edge) solid CanvasText;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .doctor-btn:focus-visible,
-  .doctor-tile:focus-visible,
-  .doctor-seg__key:focus-visible,
-  .doctor-field:focus-visible,
-  .doctor-select:focus-visible,
-  .doctor-switch:focus-visible {
+  .doctor-surface .doctor-btn:focus-visible,
+  .doctor-surface .doctor-tile:focus-visible,
+  .doctor-surface .doctor-seg__key:focus-visible,
+  .doctor-surface .doctor-field:focus-visible,
+  .doctor-surface .doctor-select:focus-visible,
+  .doctor-surface .doctor-switch:focus-visible {
     outline-color: Highlight;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .doctor-ui * {
+  .doctor-surface * {
     transition: none !important;
   }
 }
