@@ -55,6 +55,7 @@
     // ═══════════════════════════════════════════════════════════════════════════
 
     import { createMockComfyUIApp, createMockComfyUIAPI } from './mocks/comfyui-app.js';
+    import { applyPalette } from './mocks/palette-driver.js';
 
     // Create mock ComfyUI environment BEFORE importing Doctor modules
     const harnessParams = new URLSearchParams(window.location.search);
@@ -67,6 +68,11 @@
       apiBase: harnessParams.get('apiBase'),
       headersTimeoutMs: Number(harnessParams.get('headersTimeoutMs')) || null,
     });
+
+    // ?palette=<name> sets one host palette signal before Doctor loads (see mocks/palette-driver.js);
+    // specs change it later with window.__setHostPalette(name).
+    window.__setHostPalette = (name) => applyPalette(document, name);
+    if (harnessParams.get('palette')) window.__setHostPalette(harnessParams.get('palette'));
 
     // Signal that mocks are ready
     window.__doctorTestReady = false;

@@ -336,3 +336,32 @@ def test_reduced_motion_removes_transitions():
     rules = media_rules("prefers-reduced-motion:reduce")
     assert rules, "no reduced-motion rules"
     assert any(re.sub(r"\s*!important", "", normalize(r["declarations"].get("transition", ""))) == "none" for r in rules)
+
+
+# The gallery spec has a test-only switch that pretends the stylesheet is missing (the archived RED run). It
+# must stay a spec-side switch: shipped code never reads it and no gate script sets it.
+BLOCK_CSS_SWITCH = "DOCTOR_GALLERY_BLOCK_CSS"
+
+
+def _files_mentioning(token, directories, suffixes):
+    hits = []
+    for directory in directories:
+        base = ROOT / directory
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if path.is_file() and path.suffix in suffixes and "node_modules" not in path.parts:
+                try:
+                    if token in path.read_text(encoding="utf-8", errors="ignore"):
+                        hits.append(path.relative_to(ROOT).as_posix())
+                except OSError:
+                    continue
+    return hits
+
+
+def test_gallery_block_switch_is_read_only_by_the_spec():
+    # Positive control: the scan does find the switch where it is meant to be read.
+    assert _files_mentioning(BLOCK_CSS_SWITCH, ["tests/e2e/specs"], {".js"}) == ["tests/e2e/specs/ui-redesign-primitives.spec.js"]
+    assert _files_mentioning(BLOCK_CSS_SWITCH, ["web"], {".js", ".css", ".html", ".mjs"}) == []
+    gate_scripts = _files_mentioning(BLOCK_CSS_SWITCH, ["scripts", ".github"], {".ps1", ".sh", ".py", ".mjs", ".js", ".yml", ".yaml", ".cmd", ".bat"})
+    assert gate_scripts == [], f"a gate script sets or reads {BLOCK_CSS_SWITCH}: {gate_scripts}"

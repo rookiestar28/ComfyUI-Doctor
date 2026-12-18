@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doctor design primitives gallery</title>
+  <!-- Test fixture for the redesign primitives (served by scripts/e2e-server.mjs, never part of the extension).
+       ?theme=light|dark picks the token set; the stylesheet is the real web/doctor_theme.css. The page uses no
+       style of its own except the 560 px column the specs measure at, so every computed value comes from the
+       stylesheet under test. -->
+  <link id="doctor-theme-styles" rel="stylesheet" href="../../../web/doctor_theme.css">
+  <style>
+    html, body { margin: 0; padding: 0; }
+    #gallery { width: 560px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
+  </style>
+</head>
+<body>
+  <main id="gallery" class="doctor-ui" style="background: var(--doctor-surface-base); color: var(--doctor-text-primary);">
+    <section id="g-buttons" class="doctor-btn-row">
+      <button type="button" id="g-btn-secondary" class="doctor-btn"><span data-icon="refresh"></span>Secondary</button>
+      <button type="button" id="g-btn-primary" class="doctor-btn doctor-btn--primary">Primary</button>
+      <button type="button" id="g-btn-danger" class="doctor-btn doctor-btn--danger">Danger</button>
+      <button type="button" id="g-btn-tinted" class="doctor-btn doctor-btn--tinted">Tinted</button>
+      <button type="button" id="g-btn-disabled" class="doctor-btn" disabled>Disabled</button>
+    </section>
+    <section style="display:flex; gap: 8px; align-items: center;">
+      <button type="button" id="g-tile" class="doctor-tile" style="width:44px" aria-label="Locate"><span data-icon="locate"></span></button>
+      <div id="g-seg" class="doctor-seg" role="tablist">
+        <button type="button" id="g-seg-a" class="doctor-seg__key" role="tab" aria-selected="true">Chat</button>
+        <button type="button" id="g-seg-b" class="doctor-seg__key" role="tab" aria-selected="false">Stats</button>
+        <button type="button" id="g-seg-c" class="doctor-seg__key" role="tab" aria-selected="false">Settings</button>
+      </div>
+    </section>
+    <section style="display:flex; gap: 8px; flex-wrap: wrap;">
+      <span id="g-chip-ok" class="doctor-chip doctor-chip--ok">OK</span>
+      <span id="g-chip-info" class="doctor-chip doctor-chip--info">Info</span>
+      <span id="g-chip-warn" class="doctor-chip doctor-chip--warn">Warn</span>
+      <span id="g-chip-error" class="doctor-chip doctor-chip--error">Error</span>
+      <span id="g-chip-neutral" class="doctor-chip doctor-chip--neutral">Neutral</span>
+    </section>
+    <section style="display:flex; flex-direction: column; gap: 8px;">
+      <input id="g-field" class="doctor-field" type="text" value="Field" aria-label="Field">
+      <button type="button" id="g-select" class="doctor-select"><span>Select</span><span data-icon="chevronDown" data-icon-class="doctor-select__chevron"></span></button>
+      <div style="display:flex; gap: 12px;">
+        <button type="button" id="g-switch-off" class="doctor-switch" role="switch" aria-checked="false" aria-label="Off"><span class="doctor-switch__knob"></span></button>
+        <button type="button" id="g-switch-on" class="doctor-switch" role="switch" aria-checked="true" aria-label="On"><span class="doctor-switch__knob"></span></button>
+      </div>
+    </section>
+    <section id="g-card" class="doctor-card">
+      <div id="g-nested" class="doctor-nested">Nested</div>
+      <div id="g-row-a" class="doctor-row">Row A</div>
+      <div id="g-row-b" class="doctor-row">Row B</div>
+      <details><summary id="g-disclosure" class="doctor-disclosure"><span>Disclosure</span><span data-icon="chevronRight" data-icon-class="doctor-disclosure__chevron"></span></summary>Body</details>
+    </section>
+    <section id="g-glass" class="doctor-glass" style="height: 48px; padding: 0 14px; display:flex; align-items:center;">Glass</section>
+    <section id="g-scroll" class="doctor-scroll" style="height: 40px;"><div style="height: 120px;">Scroll</div></section>
+  </main>
+  <script type="module">
+    import { iconSvg } from '../../../web/utils/doctor_icons.js';
+    const params = new URLSearchParams(location.search);
+    const theme = params.get('theme') === 'light' ? 'light' : 'dark';
+    document.getElementById('gallery').setAttribute('data-doctor-theme', theme);
+    // A slot is replaced by the svg itself, so no wrapper box takes part in the layout being measured.
+    for (const slot of document.querySelectorAll('[data-icon]')) {
+      slot.outerHTML = iconSvg(slot.dataset.icon, { className: slot.dataset.iconClass || '' });
+    }
+    document.documentElement.dataset.galleryReady = '1';
+  </script>
+</body>
+</html>
