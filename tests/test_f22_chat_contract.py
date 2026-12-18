@@ -43,9 +43,17 @@ def test_every_new_chat_string_exists_as_plain_text_in_every_language(lang, key)
     assert not GLYPH.search(value), (lang, key)
 
 
+# Italian keeps the word "Privacy" (the existing `sanitization_label` of that language is "Privacy"), so the chip
+# format "Privacy: {0}" is the same text as the English one on purpose.
+SAME_AS_ENGLISH_ON_PURPOSE = {("it", "chat_privacy_chip")}
+
+
 @pytest.mark.parametrize("lang", [lang for lang in LANGUAGES if lang != "en"])
 @pytest.mark.parametrize("key", NEW_KEYS)
 def test_no_new_chat_string_is_an_untranslated_copy_of_the_english_one(lang, key):
+    if (lang, key) in SAME_AS_ENGLISH_ON_PURPOSE:
+        assert ui_text(lang)[key].startswith(ui_text(lang)["sanitization_label"]), (lang, key)
+        return
     assert ui_text(lang)[key] != ui_text("en")[key], (lang, key)
 
 
