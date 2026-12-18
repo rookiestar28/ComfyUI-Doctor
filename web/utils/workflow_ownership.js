@@ -1,0 +1,128 @@
+/**
+ * Which workflow an error belongs to, and whether Locate and Fix may act on the open one.
+ *
+ * Pure module: no host import and no DOM, so the unit suite can load it.
+ *
+ * IMPORTANT (R88): an error's node id is meaningful only inside the workflow that raised it. Resolving it
+ * against whichever workflow is open when the user clicks selects another workflow's node that happens
+ * to share the id, and Fix then changes that workflow's widget (measured: `applyFix` set the open
+ * workflow's `steps` from 30 to 10 while the failed workflow kept 20). So the ownership check runs BEFORE
+ * any id walk, never against the tab that was active when the error arrived, and an error from the open
+ * workflow is never refused. When ownership is unknown (Desktop 1.43, older cores, errors synthesized
+ * from validation or the log) only the node-class check applies.
+ *
+ * The ownership record is kept out of everything that leaves the machine: it lives in the top-level
+ * `workflow_ownership` field of the stored record, never in `node_context` (which is sanitized into the
+ * LLM prompt), and `stripOwnership` removes it from every request copy.
+ */
+
+export const OWNERSHIP_FIELD = 'workflow_ownership';
+export const PROMPT_WORKFLOW_MAP_LIMIT = 32;
+const MAX_ID_LENGTH = 256;
+
+function knownId(value) {
+    return typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH ? value : null;
+}
+
+/** Bounded map from prompt id to workflow id; the oldest prompt is dropped first. */
+export function createPromptWorkflowMap(limit = PROMPT_WORKFLOW_MAP_LIMIT) {
+    const entries = new Map();
+    return {
+        remember(promptId, workflowId) {
+            const prompt = knownId(promptId);
+            const workflow = knownId(workflowId);
+            if (!prompt || !workflow) return;
+            entries.delete(prompt);
+            entries.set(prompt, workflow);
+            while (entries.size > limit) {
+                entries.delete(entries.keys().next().value);
+            }
+        },
+        lookup(promptId) {
+            const prompt = knownId(promptId);
+            return prompt ? (entries.get(prompt) ?? null) : null;
+        },
+        get size() {
+            return entries.size;
+        },
+    };
+}
+
+/**
+ * Learn from a prompt-scoped WebSocket event and return the ownership it implies.
+ * The event's own `workflow_id` wins; otherwise the map answers by `prompt_id`.
+ * @returns {{workflow_id: string, prompt_id: string|null}|null}
+ */
+export function ownershipFromDetail(detail, map) {
+    if (!detail || typeof detail !== 'object') return null;
+    const promptId = knownId(detail.prompt_id);
+    const ownWorkflowId = knownId(detail.workflow_id);
+    if (promptId && ownWorkflowId) map?.remember(promptId, ownWorkflowId);
+    const workflowId = ownWorkflowId || (promptId ? map?.lookup(promptId) : null);
+    return workflowId ? { workflow_id: workflowId, prompt_id: promptId } : null;
+}
+
+/** 'other_workflow' only when both ids are known and differ; unknown never refuses. */
+export function evaluateOwnership(ownership, activeGraphId) {
+    const owner = knownId(ownership?.workflow_id);
+    const active = knownId(activeGraphId);
+    return owner && active && owner !== active ? 'other_workflow' : 'ok';
+}
+
+/** 'class_mismatch' only when both classes are non-empty strings that differ. */
+export function evaluateNodeClass(expectedClass, nodeType) {
+    const expected = knownId(expectedClass);
+    const actual = knownId(nodeType);
+    return expected && actual && expected !== actual ? 'class_mismatch' : 'ok';
+}
+
+/**
+ * Resolve an error's node for Locate or Fix through an injected resolver.
+ *
+ * Order matters: the workflow check comes first so a refused target never enters the id walk, and the
+ * class check applies to Fix always and to Locate except when the resolver fell back to a group node
+ * (a group's type legitimately differs from the failing class).
+ *
+ * @returns {{status: 'ok'|'other_workflow'|'class_mismatch'|'not_found', target: object|null}}
+ */
+export function resolveOwnedTarget({
+    nodeId, ownership, activeGraphId, nodeClass, forFix = false, allowGroupFallback = false, resolve,
+}) {
+    if (evaluateOwnership(ownership, activeGraphId) === 'other_workflow') {
+        return { status: 'other_workflow', target: null };
+    }
+    const target = resolve(nodeId, { forFix, allowGroupFallback });
+    if (!target?.node) return { status: 'not_found', target: null };
+    if ((forFix || !target.viaGroupFallback) && evaluateNodeClass(nodeClass, target.node.type) === 'class_mismatch') {
+        return { status: 'class_mismatch', target: null };
+    }
+    return { status: 'ok', target };
+}
+
+/** A copy of the record without the ownership field; the stored record is never changed. */
+export function stripOwnership(record) {
+    if (!record || typeof record !== 'object') return {};
+    if (!(OWNERSHIP_FIELD in record)) return record;
+    const { [OWNERSHIP_FIELD]: _removed, ...rest } = record;
+    return rest;
+}
+
+/**
+ * Prepend one line to the error text the backend reads (`error` when it is a non-empty string, else
+ * `last_error`), on a copy. The backend keeps only the first 4000 characters, so the note goes first.
+ */
+export function withOtherWorkflowNote(context, note) {
+    const base = context && typeof context === 'object' ? context : {};
+    const key = typeof base.error === 'string' && base.error.length > 0 ? 'error' : 'last_error';
+    const current = typeof base[key] === 'string' && base[key].length > 0 ? `\n${base[key]}` : '';
+    return { ...base, [key]: `${note}${current}` };
+}
+
+/**
+ * Keep a previous record's ownership on a refreshed record of the same error. A value the new record
+ * already has is never overwritten, and a different error never inherits one.
+ */
+export function carryOwnership(next, previous, matches) {
+    if (!next || next[OWNERSHIP_FIELD] || !previous?.[OWNERSHIP_FIELD]) return next;
+    return matches(next, previous) ? { ...next, [OWNERSHIP_FIELD]: previous[OWNERSHIP_FIELD] } : next;
+}

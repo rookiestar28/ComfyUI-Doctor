@@ -350,7 +350,9 @@ function resolveGraphNodeTarget(rootGraph, nodeId, { forFix = false, allowGroupF
                 const tail = rest.slice(end + 1);
                 if (tail) visit(node.subgraph, tail, nextPath);
             } else if (allowGroupFallback && !forFix && isExecutableGroup(node)) {
-                targets.push({ node, graph, path: nextPath, eligible: true });
+                // `viaGroupFallback` lets Locate skip the node-class check (R88): a group's type
+                // legitimately differs from the failing node's class.
+                targets.push({ node, graph, path: nextPath, eligible: true, viaGroupFallback: true });
             }
             if (rejected) return;
         }
