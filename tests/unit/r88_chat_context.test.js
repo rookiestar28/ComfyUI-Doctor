@@ -113,18 +113,29 @@ describe("buildChatErrorContext and the ownership record", () => {
 });
 
 describe("fixContextFromRecord", () => {
-    test("captures a copy of the ownership, the class and every id the failing node is known by", () => {
+    test("captures a copy of the ownership, the class and the failing node's own id", () => {
         const record = stored({
-            node_context: { node_id: "5", display_node: "7", real_node_id: "5", preferred_node_id: "7", node_class: "KSampler" },
+            node_context: { node_id: "5", real_node_id: "5", preferred_node_id: "5", node_class: "KSampler" },
         });
         const context = fixContextFromRecord(record);
         expect(context).toEqual({
             ownership: { workflow_id: WF_A, prompt_id: "p1" },
             nodeClass: "KSampler",
-            nodeIds: ["5", "7"],
+            nodeIds: ["5"],
         });
         record.workflow_ownership.workflow_id = "changed";
         expect(context.ownership.workflow_id).toBe(WF_A);
+    });
+
+    test("C-88-5: a substituted record lists no checkable id, so no Fix can be class-refused", () => {
+        const context = fixContextFromRecord(stored({
+            node_context: {
+                node_id: "1:2:3", display_node: "1", real_node_id: "1:2:3", preferred_node_id: "1",
+                subgraph_lineage: ["1", "1:2:3"], node_class: "LeafNode",
+            },
+        }));
+        expect(context.nodeIds).toEqual([]);
+        expect(context.nodeClass).toBe("LeafNode");
     });
 
     test("nothing to check gives null; a class alone is kept", () => {

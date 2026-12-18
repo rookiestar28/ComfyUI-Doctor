@@ -11,9 +11,11 @@ import {
     OWNERSHIP_FIELD,
     PROMPT_WORKFLOW_MAP_LIMIT,
     carryOwnership,
+    checkableNodeClass,
     createPromptWorkflowMap,
     evaluateNodeClass,
     evaluateOwnership,
+    hasNodeSubstitution,
     ownershipFromDetail,
     resolveOwnedTarget,
     stripOwnership,
@@ -226,6 +228,55 @@ describe("R88-T2 against the real resolver: two workflows share a node id", () =
         expect(target?.node).toBe(group);
         expect(target.viaGroupFallback).toBe(true);
         expect(compat.resolveComfyNodeTarget("7", app, {})?.viaGroupFallback).toBeUndefined();
+    });
+});
+
+describe("R88 C-88-5: the class is compared only for the failing node itself", () => {
+    const plain = { node_id: "5", node_class: "KSampler" };
+    const substituted = {
+        node_id: "1:2:3", node_class: "LeafNode", display_node: "1", real_node_id: "1:2:3",
+        preferred_node_id: "1", subgraph_lineage: ["1", "1:2:3"],
+    };
+
+    test("a plain record compares its class for its own id only", () => {
+        expect(hasNodeSubstitution(plain)).toBe(false);
+        expect(checkableNodeClass(plain, "5")).toBe("KSampler");
+        expect(checkableNodeClass(plain, 5)).toBe("KSampler");
+        expect(checkableNodeClass(plain, "9")).toBeNull();
+    });
+
+    test("a substituted record never compares a class, for the host or the leaf", () => {
+        expect(hasNodeSubstitution(substituted)).toBe(true);
+        expect(checkableNodeClass(substituted, "1")).toBeNull();
+        expect(checkableNodeClass(substituted, "1:2:3")).toBeNull();
+    });
+
+    test("each substitution signal alone is enough, and an equal preferred id is not one", () => {
+        expect(hasNodeSubstitution({ ...plain, display_node: "7" })).toBe(true);
+        expect(hasNodeSubstitution({ ...plain, preferred_node_id: "7" })).toBe(true);
+        expect(hasNodeSubstitution({ ...plain, subgraph_lineage: ["1", "5"] })).toBe(true);
+        expect(hasNodeSubstitution({ ...plain, preferred_node_id: "5", subgraph_lineage: ["5"] })).toBe(false);
+        expect(hasNodeSubstitution({ ...plain, display_node: null, preferred_node_id: "", subgraph_lineage: [] })).toBe(false);
+    });
+
+    test("nothing to compare gives null", () => {
+        expect(checkableNodeClass(null, "5")).toBeNull();
+        expect(checkableNodeClass({ node_id: "5" }, "5")).toBeNull();
+        expect(checkableNodeClass({ node_class: "KSampler" }, "5")).toBeNull();
+    });
+
+    test("end to end through the resolver: the visible host is located, a plain mismatch is still refused", () => {
+        const host = { node: { type: "Subgraph" } };
+        const located = resolveOwnedTarget({
+            nodeId: "1", ownership: null, activeGraphId: WF_A,
+            nodeClass: checkableNodeClass(substituted, "1"), forFix: false, resolve: () => host,
+        });
+        expect(located.status).toBe("ok");
+        const refused = resolveOwnedTarget({
+            nodeId: "5", ownership: null, activeGraphId: WF_A,
+            nodeClass: checkableNodeClass(plain, "5"), forFix: false, resolve: () => ({ node: { type: "CLIPTextEncode" } }),
+        });
+        expect(refused.status).toBe("class_mismatch");
     });
 });
 
