@@ -122,8 +122,16 @@ def walk(blocks, media=()):
             yield media, block
 
 
-def selectors_of(block):
+SURFACE = ".doctor-surface"
+
+
+def raw_selectors_of(block):
     return [normalize(part) for part in split_top(block["prelude"], ",") if part.strip()]
+
+
+def selectors_of(block):
+    """The block's selectors with the `.doctor-surface ` scope prefix removed, so older checks match bare class names."""
+    return [selector[len(SURFACE) + 1:] if selector.startswith(SURFACE + " ") else selector for selector in raw_selectors_of(block)]
 
 
 def load_fixture(path=FIXTURE_PATH):
@@ -153,6 +161,37 @@ def find_token_blocks(blocks):
     return dark, light
 
 
+def surface_problems(css_text):
+    """F20 changes nothing visible by construction: the root token blocks hold custom properties only, and every
+    other rule applies only below a `.doctor-surface` element, which no existing root carries until a slice adds it."""
+    problems = []
+    blocks = parse_blocks(strip_comments(css_text))
+    token_selectors = {DARK_SELECTOR, LIGHT_SELECTOR}
+    surface_block = None
+    for _media, block in walk(blocks):
+        if block.get("statement") or block["prelude"].startswith("@"):
+            continue
+        selectors = raw_selectors_of(block)
+        if set(selectors) <= token_selectors:
+            for name in block["declarations"]:
+                if not name.startswith("--doctor-"):
+                    problems.append(f"root token block `{block['prelude']}` declares `{name}`, which would restyle every descendant")
+            continue
+        if selectors == [SURFACE]:
+            surface_block = block
+            continue
+        for selector in selectors:
+            if not selector.startswith(SURFACE + " "):
+                problems.append(f"rule `{selector}` is not below `{SURFACE}`, so it could restyle an element today")
+    if surface_block is None:
+        problems.append(f"no `{SURFACE}` rule carries the base font and colour")
+    else:
+        for name in ("font", "color"):
+            if name not in surface_block["declarations"]:
+                problems.append(f"`{SURFACE}` does not declare `{name}`")
+    return problems
+
+
 def check_css(css_text, fixture):
     """Return the list of contract problems for a stylesheet (empty list: the stylesheet is fine)."""
     problems = []
@@ -177,6 +216,7 @@ def check_css(css_text, fixture):
     dark_expected = {**fixture["base"], **fixture["dark"]}
     compare("dark", custom_properties(dark_blocks[0]["declarations"]), dark_expected)
     compare("light", custom_properties(light_blocks[0]["declarations"]), fixture["light"])
+    problems.extend(surface_problems(css_text))
     # A var() reference without a fallback must resolve in the dark set, which is also the unknown-theme set.
     stripped = strip_comments(css_text)
     for match in re.finditer(r"var\(\s*(--doctor-[a-z0-9-]+)\s*([,)])", stripped):
@@ -365,3 +405,42 @@ def test_gallery_block_switch_is_read_only_by_the_spec():
     assert _files_mentioning(BLOCK_CSS_SWITCH, ["web"], {".js", ".css", ".html", ".mjs"}) == []
     gate_scripts = _files_mentioning(BLOCK_CSS_SWITCH, ["scripts", ".github"], {".ps1", ".sh", ".py", ".mjs", ".js", ".yml", ".yaml", ".cmd", ".bat"})
     assert gate_scripts == [], f"a gate script sets or reads {BLOCK_CSS_SWITCH}: {gate_scripts}"
+
+
+# ── F20 changes nothing visible by construction (planner finding AF20-1 and the class-name collision) ────
+
+
+def test_root_token_blocks_declare_only_custom_properties():
+    problems = [p for p in surface_problems(css_text()) if p.startswith("root token block")]
+    assert problems == []
+
+
+def test_every_rule_applies_only_below_the_surface_class():
+    problems = [p for p in surface_problems(css_text()) if "is not below" in p]
+    assert problems == []
+
+
+def test_the_surface_class_carries_the_base_font_and_colour():
+    problems = [p for p in surface_problems(css_text()) if "doctor-surface" in p and "not below" not in p]
+    assert problems == []
+
+
+def test_the_surface_rules_catch_a_leak_and_a_missing_prefix():
+    """Mutation control on a scratch copy: a colour on the root block, an unprefixed rule, a dropped surface rule."""
+    text = css_text()
+    assert surface_problems(text) == []
+    leaked = text.replace(".doctor-ui {\n", ".doctor-ui {\n  color: red;\n", 1)
+    assert any("declares `color`" in p for p in surface_problems(leaked))
+    unprefixed = text.replace(".doctor-surface .doctor-btn {", ".doctor-btn {", 1)
+    assert any("not below" in p for p in surface_problems(unprefixed))
+    no_surface = text.replace(".doctor-surface {", ".doctor-surfaces {", 1)
+    assert surface_problems(no_surface) != []
+
+
+def test_f20_adds_the_surface_class_to_no_existing_root():
+    """F20 alone changes nothing visible: legacy rules such as `.doctor-card` and `.doctor-select` share the
+    primitives' bare names, and only a root carrying `.doctor-surface` is touched by them. A later slice that
+    adds the class to the root it restyles replaces this test with its own."""
+    for path in (ROOT / "web").rglob("*.js"):
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        assert "doctor-surface" not in text or path.name in ("doctor_theme.js",), f"{path.name} already uses doctor-surface"
