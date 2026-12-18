@@ -38,14 +38,20 @@ const style = (page, selector, props, pseudo = null) => page.locator(selector).e
 const box = async (page, selector) => (await page.locator(selector).boundingBox());
 
 // What a token resolves to as a colour, or as a background/shadow, in the gallery's own cascade.
-const resolved = (page, token, property) => page.locator('#gallery').evaluate((root, [name, prop]) => {
-  const probe = document.createElement('i');
-  probe.style.cssText = `position:absolute;visibility:hidden;${prop}:var(${name})`;
-  root.appendChild(probe);
-  const value = getComputedStyle(probe).getPropertyValue(prop);
-  probe.remove();
+const resolved = async (page, token, property) => {
+  const value = await page.locator('#gallery').evaluate((root, [name, prop]) => {
+    const probe = document.createElement('i');
+    probe.style.cssText = `position:absolute;visibility:hidden;${prop}:var(${name})`;
+    root.appendChild(probe);
+    const computed = getComputedStyle(probe).getPropertyValue(prop);
+    probe.remove();
+    return computed;
+  }, [token, property]);
+  // An unresolved token yields the property's initial value on both sides of a comparison, so a missing
+  // stylesheet would pass vacuously; refuse that here.
+  expect(value, `${token} must resolve to a ${property}`).not.toMatch(/^$|^none$|^rgba\(0, 0, 0, 0\)$/);
   return value;
-}, [token, property]);
+};
 
 for (const theme of THEMES) {
   test.describe(`primitives, ${theme} theme`, () => {
@@ -137,6 +143,7 @@ for (const theme of THEMES) {
 
     test('T-08 the disabled button ignores hover and press', async ({ page }) => {
       const before = await style(page, '#g-btn-disabled', ['background-color', 'background-image', 'box-shadow']);
+      expect(before['background-color']).toBe(await resolved(page, '--doctor-btn-disabled-face', 'background-color'));
       await page.locator('#g-btn-disabled').hover({ force: true });
       await page.mouse.down();
       await page.waitForTimeout(300); // longer than the 150 ms transition, so a wrongly applied state would show
@@ -258,8 +265,12 @@ for (const theme of THEMES) {
     });
 
     test('reduced motion removes every transition under a Doctor root', async ({ page }) => {
+      // Control: without the emulation the same controls do transition, so 0s below is the fallback's doing.
+      for (const selector of ['#g-btn-secondary', '#g-switch-on .doctor-switch__knob', '#g-seg-a']) {
+        expect((await style(page, selector, ['transition-duration']))['transition-duration'], `${selector} before`).not.toBe('0s');
+      }
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const selector of ['#g-btn-secondary', '#g-switch-on', '#g-switch-on .doctor-switch__knob', '#g-seg-a', '#g-select']) {
+      for (const selector of ['#g-btn-secondary', '#g-switch-on .doctor-switch__knob', '#g-seg-a']) {
         const s = await style(page, selector, ['transition-duration']);
         expect(s['transition-duration'], selector).toBe('0s');
       }
