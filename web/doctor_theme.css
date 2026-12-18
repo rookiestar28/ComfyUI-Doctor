@@ -70,6 +70,8 @@
   --doctor-font-meta: 400 11px/14px;
   --doctor-font-chip: 500 11px/20px;
   --doctor-font-mono-size: 500 12px/16px;
+  --doctor-font-metric: 600 28px/34px;
+  --doctor-font-ring-score: 600 15px/20px;
   --doctor-seg-key-font: 500 12px;
   --doctor-seg-key-font-selected: 600 12px;
   --doctor-motion-duration: 150ms;

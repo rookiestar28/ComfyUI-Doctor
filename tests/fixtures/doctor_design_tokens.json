@@ -52,6 +52,8 @@
  {"token": "--doctor-font-meta", "theme": "base", "value": "400 11px/14px"},
  {"token": "--doctor-font-chip", "theme": "base", "value": "500 11px/20px"},
  {"token": "--doctor-font-mono-size", "theme": "base", "value": "500 12px/16px"},
+ {"token": "--doctor-font-metric", "theme": "base", "value": "600 28px/34px"},
+ {"token": "--doctor-font-ring-score", "theme": "base", "value": "600 15px/20px"},
  {"token": "--doctor-seg-key-font", "theme": "base", "value": "500 12px"},
  {"token": "--doctor-seg-key-font-selected", "theme": "base", "value": "600 12px"},
  {"token": "--doctor-motion-duration", "theme": "base", "value": "150ms"},
