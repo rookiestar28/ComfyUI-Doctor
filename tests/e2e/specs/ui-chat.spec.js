@@ -188,6 +188,46 @@ for (const [theme, palette] of THEMES) {
         near((await rect(page, '.doctor-chat-privacy')).top, pane.top, 0.5);
       });
 
+      test('the unscoped legacy `.doctor-card` rule does not reach the chat cards: no margin, no border, 16 px between every block', async ({ page }) => {
+        // The floating panel's stylesheet (doctor_ui.js) declares `.doctor-card { margin-bottom: 12px; border: 1px solid #444 }`
+        // without a scope. The primitive declares neither, so both win in the chat: 28 px gaps instead of the board's 16, and a
+        // grey border drawn next to the primitive's own shadow edge.
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await ask(page, 'first question');
+        await expect(page.locator('#doctor-messages .doctor-chat-ai')).toHaveCount(1);
+        await expect.poll(async () => (await page.locator('#doctor-messages .doctor-chat-ai .doctor-chat-message').last().innerText()).trim().length).toBeGreaterThan(0);
+        await ask(page, 'second question');
+        await expect(page.locator('#doctor-messages .doctor-chat-ai')).toHaveCount(2);
+        const cards = page.locator('#doctor-tab-chat .doctor-card');
+        expect(await cards.count()).toBeGreaterThanOrEqual(4);
+        const computed = await cards.evaluateAll((els) => els.map((el) => {
+          const style = getComputedStyle(el);
+          return {
+            card: `${el.tagName.toLowerCase()}.${[...el.classList].filter((name) => name.startsWith('doctor-')).join('.')}`,
+            margins: [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft],
+            borderWidths: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
+            borderStyles: [style.borderTopStyle, style.borderRightStyle, style.borderBottomStyle, style.borderLeftStyle],
+            borderImage: style.borderImageSource,
+          };
+        }));
+        for (const item of computed) {
+          expect(item, `${item.card}: margin`).toMatchObject({ margins: ['0px', '0px', '0px', '0px'] });
+          expect(item, `${item.card}: border width`).toMatchObject({ borderWidths: ['0px', '0px', '0px', '0px'] });
+          expect(item, `${item.card}: border style`).toMatchObject({ borderStyles: ['none', 'none', 'none', 'none'], borderImage: 'none' });
+        }
+        // The error card has no accent bar either: its left edge is the primitive's, not a legacy `border-left`.
+        expect(await page.locator('#doctor-error-context .doctor-chat-error').evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px');
+        // 16 px between consecutive blocks: error card to the message list, answer card to answer card, list to composer.
+        const errorCard = await rect(page, '#doctor-error-context .doctor-chat-error');
+        const messages = await rect(page, '#doctor-messages');
+        near(messages.top - errorCard.bottom, 16, 0.5);
+        const first = await rect(page, '#doctor-messages .doctor-chat-ai >> nth=0');
+        const second = await rect(page, '#doctor-messages .doctor-chat-ai >> nth=1');
+        near(second.top - first.bottom, 16, 0.5);
+        near((await rect(page, '.doctor-chat-composer')).top - messages.bottom, 16, 0.5);
+      });
+
       test('with the side padding gone, the focus ring of every chat control is drawn inside the clipped column', async ({ page }) => {
         // `.doctor-chat` clips horizontally (overflow-x: hidden): a ring that is drawn outside the box of an edge-flush
         // control, such as the provider select at the right edge, would be cut. The ring extent is read from the
