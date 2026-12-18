@@ -244,6 +244,33 @@ test.describe('Workflow ownership of Locate and Fix', () => {
     expect(await page.evaluate(() => window.__wf.steps())).toEqual({ a: 20, b: 30 });
   });
 
+  test('R88-T5b: a record that points at a visible subgraph host locates it, although the host class differs from the failing leaf', async ({ page }) => {
+    await openHarness(page);
+    await installWorkflows(page);
+    await page.evaluate((WF_A) => {
+      // The failing node is a leaf inside a subgraph; the visible host in the open workflow has the type 'Subgraph'.
+      const host = { id: 1, type: 'Subgraph', title: 'Outer Visible Host', pos: [240, 120], size: [180, 90],
+        boundingRect: [240, 120, 180, 90], widgets: [] };
+      const graph = window.__wf.a.graph;
+      host.graph = graph;
+      graph._nodes.push(host);
+      window.app.Doctor.handleNewError({
+        last_error: 'ValidationError: leaf input missing',
+        timestamp: new Date().toISOString(),
+        workflow_ownership: { workflow_id: WF_A, prompt_id: 'p-sub' },
+        node_context: {
+          node_id: '1:2:3', node_name: 'LeafNode', node_class: 'LeafNode', display_node: '1',
+          real_node_id: '1:2:3', preferred_node_id: '1', subgraph_lineage: ['1', '1:2:3'],
+        },
+      });
+    }, WF_A);
+    const locate = page.locator('#doctor-latest-log #doctor-locate-btn');
+    await expect(locate).toHaveAttribute('data-node', '1');
+    await locate.click();
+    await expect.poll(() => page.evaluate(() => Object.keys(window.app.canvas.selected_nodes))).toEqual(['1']);
+    await expect(page.locator('#doctor-latest-log #doctor-locate-notice')).toBeHidden();
+  });
+
   test('R88-T5: without a reported workflow, a class mismatch refuses Fix and Locate; a match applies as before', async ({ page }) => {
     await openHarness(page);
     await installWorkflows(page, { typeB: 'SaveImage' });
