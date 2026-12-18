@@ -945,7 +945,7 @@
 }
 .doctor-surface .doctor-chat-suggestion__label {
   font-weight: inherit;
-  color: var(--doctor-text-primary);
+  color: inherit;
 }
 .doctor-surface .doctor-chat-notice {
   font: var(--doctor-font-meta) var(--doctor-font-stack);
