@@ -180,6 +180,7 @@ export function updateRightErrorPanel({
             <button class="doctor-action-btn" id="doctor-locate-btn">
                 \uD83D\uDD0D ${getUIText("locate_node_btn")}
             </button>
+            <div id="doctor-locate-notice" role="status" style="display:none;margin-top:6px;font-size:11px;color:#e0a040;"></div>
         `;
     }
 
@@ -199,9 +200,28 @@ export function updateRightErrorPanel({
         // CRITICAL: text escaping leaves quotes intact; interpolate no node ID into HTML attributes.
         // DOM assignment preserves opaque identity without creating attacker-controlled handlers.
         btn.dataset.node = String(preferredNodeId);
+        // R88: Locate acts on the workflow the error came from. A refusal is shown as text (never as
+        // markup) because the open workflow is not the one whose node ids this error carries.
+        const notice = container.querySelector("#doctor-locate-notice");
+        const ownership = currentData.workflow_ownership || null;
+        const nodeClass = currentData.node_context?.node_class || currentData.node_context?.node_name || null;
         btn.onclick = () => {
             const nodeId = btn.getAttribute("data-node");
-            locateNodeOnCanvas(nodeId);
+            if (notice) {
+                notice.textContent = "";
+                notice.style.display = "none";
+            }
+            locateNodeOnCanvas(nodeId, {
+                ownership,
+                nodeClass,
+                onRefused: (status) => {
+                    if (!notice) return;
+                    notice.textContent = getUIText(status === "other_workflow"
+                        ? "locate_error_other_workflow"
+                        : "locate_error_class_mismatch");
+                    notice.style.display = "block";
+                },
+            });
         };
     }
 }

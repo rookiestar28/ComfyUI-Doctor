@@ -5,11 +5,10 @@
  *
  * IMPORTANT (R88): an error's node id is meaningful only inside the workflow that raised it. Resolving it
  * against whichever workflow is open when the user clicks selects another workflow's node that happens
- * to share the id, and Fix then changes that workflow's widget (measured: `applyFix` set the open
- * workflow's `steps` from 30 to 10 while the failed workflow kept 20). So the ownership check runs BEFORE
- * any id walk, never against the tab that was active when the error arrived, and an error from the open
- * workflow is never refused. When ownership is unknown (Desktop 1.43, older cores, errors synthesized
- * from validation or the log) only the node-class check applies.
+ * to share the id, and Fix then writes that workflow's widget while the failed workflow keeps its
+ * value. So the ownership check runs BEFORE any id walk and compares against the workflow open at click
+ * time, and an error from the open workflow is never refused. When ownership is unknown (Desktop 1.43,
+ * older cores, errors synthesized from validation or the log) only the node-class check applies.
  *
  * The ownership record is kept out of everything that leaves the machine: it lives in the top-level
  * `workflow_ownership` field of the stored record, never in `node_context` (which is sanitized into the
@@ -116,6 +115,24 @@ export function withOtherWorkflowNote(context, note) {
     const key = typeof base.error === 'string' && base.error.length > 0 ? 'error' : 'last_error';
     const current = typeof base[key] === 'string' && base[key].length > 0 ? `\n${base[key]}` : '';
     return { ...base, [key]: `${note}${current}` };
+}
+
+/**
+ * What a chat reply is written for, captured when the question is sent: the error's workflow, the
+ * failing node's class and the ids it is known by. A fix naming one of those ids gets the class check;
+ * a fix naming any other node cannot (the model may legitimately fix an upstream node).
+ * Returns null when the record carries nothing to check.
+ */
+export function fixContextFromRecord(record) {
+    if (!record || typeof record !== 'object') return null;
+    const ownership = record[OWNERSHIP_FIELD] ? { ...record[OWNERSHIP_FIELD] } : null;
+    const context = record.node_context && typeof record.node_context === 'object' ? record.node_context : {};
+    const nodeClass = knownId(context.node_class) || knownId(context.node_name);
+    const nodeIds = [context.node_id, context.display_node, context.real_node_id, context.preferred_node_id]
+        .filter((value) => value !== null && value !== undefined && value !== '')
+        .map((value) => String(value))
+        .filter((value, index, all) => all.indexOf(value) === index);
+    return ownership || nodeClass ? { ownership, nodeClass, nodeIds } : null;
 }
 
 /**

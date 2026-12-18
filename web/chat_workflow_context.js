@@ -9,6 +9,12 @@
 
 import { app } from "../../scripts/app.js";
 import { getComfyRootGraph, getDoctorRuntimeSettings } from "./comfyui_frontend_compat.js";
+import { evaluateOwnership, stripOwnership, withOtherWorkflowNote } from "./utils/workflow_ownership.js";
+
+// Sent to the model in place of the open workflow's graph when the stored error came from another
+// workflow. English on purpose: it is prompt text, not UI text.
+export const OTHER_WORKFLOW_NOTE =
+    "[Doctor: this error was raised by a workflow other than the one open now; the open workflow's graph is not included.]";
 
 // Longest serialized graph that is sent. The backend keeps only a couple of thousand characters of it,
 // so a larger graph is not worth uploading; it is left out whole rather than cut (partial JSON is
@@ -42,16 +48,22 @@ export function captureWorkflowForChat(appInstance = app, maxChars = MAX_CHAT_WO
  * Setting off (the default) or no usable graph: the stored error context, unchanged (an empty object
  * when there is none). Setting on: a copy of it that also carries the serialized graph as `workflow`.
  * The stored context is never mutated, so switching the setting off again stops sending the graph.
+ *
+ * The request never carries `workflow_ownership` (a workflow id is not for the provider), on either
+ * branch. When the stored error belongs to another workflow than the open one, the open graph is not
+ * attached and the note goes FIRST in the text the backend reads: it keeps only the head of long errors.
  */
 export function buildChatErrorContext(storedContext, appInstance = app) {
-    const base = storedContext || {};
+    let base = stripOwnership(storedContext || {});
+    const otherWorkflow = evaluateOwnership(storedContext?.workflow_ownership, getComfyRootGraph(appInstance)?.id) === "other_workflow";
+    if (otherWorkflow) base = withOtherWorkflowNote(base, OTHER_WORKFLOW_NOTE);
     let includeWorkflow = false;
     try {
         includeWorkflow = getDoctorRuntimeSettings(appInstance).includeWorkflowContext === true;
     } catch (error) {
         console.warn("[ComfyUI-Doctor] Could not read the workflow-context setting; not sending the workflow:", error);
     }
-    if (!includeWorkflow) return base;
+    if (!includeWorkflow || otherWorkflow) return base;
     const workflow = captureWorkflowForChat(appInstance);
     return workflow === null ? base : { ...base, workflow };
 }

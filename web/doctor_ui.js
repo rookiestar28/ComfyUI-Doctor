@@ -23,6 +23,13 @@ import { doctorContext } from "./doctor_state.js";
 import { describeLlmError } from "./utils/llm_error_text.js";
 import { toSafeCount } from "./utils/stats_logic.js";
 import { buildChatErrorContext } from "./chat_workflow_context.js";
+import {
+    OWNERSHIP_FIELD,
+    carryOwnership,
+    createPromptWorkflowMap,
+    ownershipFromDetail,
+    resolveOwnedTarget,
+} from "./utils/workflow_ownership.js";
 
 /**
  * CRITICAL INITIALIZATION WARNING (Added 2026-01-03)
@@ -91,6 +98,10 @@ export class DoctorUI {
         this.nodeContextBySignature = new Map();
         this.executionLineageByKey = new Map();
         this.EXECUTION_LINEAGE_TTL_MS = 5 * 60 * 1000;
+        // R88: which workflow each prompt came from. Deliberately NOT cleared with the execution lineage
+        // or on reconnect: a running prompt outlives a reconnect and its error can still arrive after
+        // it; the map's own 32-entry bound keeps it small.
+        this.promptWorkflows = createPromptWorkflowMap();
         this.MAX_EXECUTION_LINEAGE_ENTRIES = 200;
         this.lastIgnoredAccountPrecondition = null;
 
@@ -181,6 +192,8 @@ export class DoctorUI {
                 "settings_path": "ComfyUI Settings → Doctor",
                 "sidebar_hint": "Open the Doctor sidebar (left panel) to analyze with AI",
                 "locate_node_btn": "Locate Node on Canvas",
+                "locate_error_other_workflow": "This error came from a different workflow than the one open now",
+                "locate_error_class_mismatch": "The node with this ID is not the node that failed",
                 "no_errors": "No active errors detected.",
                 "analyze_with_ai": "✨ Analyze with AI",
                 "ai_analysis_title": "AI Analysis:",
@@ -280,25 +293,34 @@ export class DoctorUI {
         }
 
         this.api.addEventListener("executing", (event) => {
-            this.rememberExecutionLineage(this.extractEventDetail(event));
+            const detail = this.extractEventDetail(event);
+            ownershipFromDetail(detail, this.promptWorkflows);
+            this.rememberExecutionLineage(detail);
         });
         this.api.addEventListener("executed", (event) => {
-            this.rememberExecutionLineage(this.extractEventDetail(event));
+            const detail = this.extractEventDetail(event);
+            ownershipFromDetail(detail, this.promptWorkflows);
+            this.rememberExecutionLineage(detail);
         });
         this.api.addEventListener("progress_state", (event) => {
-            this.rememberProgressStateLineage(this.extractEventDetail(event));
+            const detail = this.extractEventDetail(event);
+            ownershipFromDetail(detail, this.promptWorkflows);
+            this.rememberProgressStateLineage(detail);
         });
         this.api.addEventListener("execution_start", (event) => {
             const detail = this.extractEventDetail(event);
+            ownershipFromDetail(detail, this.promptWorkflows);
             this.clearExecutionLineage(detail?.prompt_id);
             this.scheduleFrontendValidationErrorSync();
         });
         this.api.addEventListener("execution_success", (event) => {
             const detail = this.extractEventDetail(event);
+            ownershipFromDetail(detail, this.promptWorkflows);
             this.clearExecutionLineage(detail?.prompt_id);
         });
         this.api.addEventListener("execution_interrupted", (event) => {
             const detail = this.extractEventDetail(event);
+            ownershipFromDetail(detail, this.promptWorkflows);
             this.clearExecutionLineage(detail?.prompt_id);
         });
         this.api.addEventListener("reconnected", () => {
@@ -309,6 +331,7 @@ export class DoctorUI {
             console.log("[ComfyUI-Doctor] 🔴 Execution error received via WebSocket");
 
             const detail = this.extractEventDetail(event);
+            const ownership = ownershipFromDetail(detail, this.promptWorkflows);
             const {
                 node_id,
                 node_type,
@@ -373,6 +396,9 @@ export class DoctorUI {
                     subgraph_lineage: subgraphLineage,
                 },
             };
+            // R88: a TOP-LEVEL field on purpose. node_context is sanitized into the LLM prompt, and a
+            // workflow id must never travel with a chat request (buildChatErrorContext strips this field).
+            if (ownership) data[OWNERSHIP_FIELD] = ownership;
 
             // Update UI
             this.handleNewError(data);
@@ -1548,7 +1574,9 @@ export class DoctorUI {
             }
         }
 
-        return normalized;
+        // R88: a polled or merged refresh of the SAME error keeps the workflow its event reported; a
+        // record that already has its own value keeps it, and a different error never inherits one.
+        return carryOwnership(normalized, previous, (next, prior) => this.errorsMatch(next, prior));
     }
 
     /**
@@ -1963,13 +1991,29 @@ export class DoctorUI {
      * Locate and highlight a node on the canvas.
      * Uses ComfyUI's centralized approach similar to NodesMap.
      * @param {string|number} nodeId - The node ID to locate
+     * @param {{ownership?: object|null, nodeClass?: string|null, onRefused?: Function}} [context] - The
+     *   error the id came from (R88). Without it the call behaves as before (diagnostics-finding Locate).
      * @returns {Promise<boolean>} Whether this request focused the current live target.
      */
-    async locateNodeOnCanvas(nodeId) {
+    async locateNodeOnCanvas(nodeId, context = null) {
         this.cancelPendingNodeFocus();
         try {
             if (!app?.canvas) return false;
-            const target = this.getFocusTargetByExecutionId(nodeId);
+            // IMPORTANT (R88): ownership is checked before the id walk; see workflow_ownership.js.
+            const resolved = resolveOwnedTarget({
+                nodeId,
+                ownership: context?.ownership,
+                activeGraphId: getComfyRootGraph(app)?.id,
+                nodeClass: context?.nodeClass,
+                forFix: false,
+                allowGroupFallback: true,
+                resolve: (id, options) => resolveComfyNodeTarget(id, app, options),
+            });
+            if (resolved.status === 'other_workflow' || resolved.status === 'class_mismatch') {
+                context?.onRefused?.(resolved.status);
+                return false;
+            }
+            const target = resolved.target;
             if (!target?.node) return false;
             const executionId = this.normalizeNodeId(nodeId);
             const focused = await this.focusCanvasOnNode(target.node, target.graph, executionId);

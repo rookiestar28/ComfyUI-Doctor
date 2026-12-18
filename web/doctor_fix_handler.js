@@ -5,7 +5,8 @@
  * Provides one-click fix application with visual feedback and undo support.
  */
 
-import { markComfyGraphDirty, resolveComfyFixTargetNode } from "./comfyui_frontend_compat.js";
+import { getComfyRootGraph, markComfyGraphDirty, resolveComfyFixTargetNode } from "./comfyui_frontend_compat.js";
+import { evaluateOwnership, resolveOwnedTarget } from "./utils/workflow_ownership.js";
 
 export const FIX_TEXT_MAX_LENGTH = 4096;
 const SAFE_WIDGET_TYPES = ['number', 'slider', 'combo', 'text', 'toggle', 'converted-widget'];
@@ -85,6 +86,8 @@ export function parseFixValue(widget, raw) {
 
 const FALLBACK_ERRORS = {
     fix_error_node_not_found: 'Node not found',
+    fix_error_other_workflow: 'This fix was written for a different workflow than the one open now',
+    fix_error_class_mismatch: 'The node with this ID is not the node this fix was written for',
     fix_error_widget_not_found: 'Widget not found',
     fix_error_unsafe_type: 'Unsafe widget type',
     fix_error_invalid_number: 'Invalid number value',
@@ -151,8 +154,10 @@ export class FixHandler {
      * @param {HTMLElement} messageDiv - The chat message div
      * @param {Object} fixData - Fix data with {fixes: [...]}
      * @param {Object} i18n - Internationalization object
+     * @param {Object|null} fixContext - What the reply was written for: `{ ownership, nodeClass, nodeIds }`
+     *   captured when the question was sent (the chat island); null when unknown.
      */
-    renderFixButtons(messageDiv, fixData, i18n) {
+    renderFixButtons(messageDiv, fixData, i18n, fixContext = null) {
         const container = document.createElement('div');
         container.className = 'doctor-fix-container';
 
@@ -174,11 +179,21 @@ export class FixHandler {
                 : (i18n?.fix_apply_tooltip || 'Apply parameter fix');
             btn.dataset.fixIndex = index;
 
-            btn.onclick = () => this.applyFix(fix, btn, i18n);
+            // Render-time view only: the workflow can change after this paint, so applyFix re-checks.
+            if (this.isOtherWorkflow(fixContext)) {
+                btn.disabled = true;
+                btn.title = i18n?.fix_error_other_workflow || FALLBACK_ERRORS.fix_error_other_workflow;
+            }
+            btn.onclick = () => this.applyFix(fix, btn, i18n, fixContext);
             container.appendChild(btn);
         });
 
         messageDiv.appendChild(container);
+    }
+
+    /** True when the reply belongs to a known workflow other than the open one. */
+    isOtherWorkflow(fixContext) {
+        return evaluateOwnership(fixContext?.ownership, getComfyRootGraph(this.app)?.id) === 'other_workflow';
     }
 
     /**
@@ -187,14 +202,35 @@ export class FixHandler {
      * @param {Object} fix - Fix data {node_id, widget, to, from?, reason?}
      * @param {HTMLButtonElement} button - The button element
      * @param {Object} i18n - Internationalization object
+     * @param {Object|null} fixContext - See renderFixButtons
      */
-    async applyFix(fix, button, i18n) {
+    async applyFix(fix, button, i18n, fixContext = null) {
         try {
             button.disabled = true;
             button.textContent = i18n?.fix_applying || 'Applying...';
 
+            // IMPORTANT (R88): the node id in a fix refers to the workflow the question was asked about.
+            // Resolving it against whichever workflow is open now would write another workflow's widget
+            // when both use the same id. The ownership check therefore runs before any id lookup, at
+            // click time (the open workflow can differ from the one at render time), and the class
+            // check applies only to the failing node itself: a fix may legitimately name another node.
+            const failingNodeIds = Array.isArray(fixContext?.nodeIds) ? fixContext.nodeIds : [];
+            const checkClass = failingNodeIds.includes(String(fix.node_id));
             // Find the exact live node (no numeric coercion of LLM-provided ids)
-            const node = resolveComfyFixTargetNode(fix.node_id, this.app);
+            const resolved = resolveOwnedTarget({
+                nodeId: fix.node_id,
+                ownership: fixContext?.ownership,
+                activeGraphId: getComfyRootGraph(this.app)?.id,
+                nodeClass: checkClass ? fixContext?.nodeClass : null,
+                forFix: true,
+                resolve: (id) => {
+                    const found = resolveComfyFixTargetNode(id, this.app);
+                    return found ? { node: found } : null;
+                },
+            });
+            if (resolved.status === 'other_workflow') throw fixError(i18n, 'fix_error_other_workflow');
+            if (resolved.status === 'class_mismatch') throw fixError(i18n, 'fix_error_class_mismatch');
+            const node = resolved.target?.node;
             if (!node) {
                 throw fixError(i18n, 'fix_error_node_not_found');
             }

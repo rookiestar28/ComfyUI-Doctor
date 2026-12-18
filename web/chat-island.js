@@ -30,6 +30,7 @@ import {
 // R5: Error Boundaries
 import { createErrorBoundaryAsync } from './ErrorBoundary.js';
 import { isDoctorErrorBoundariesEnabled } from './comfyui_frontend_compat.js';
+import { fixContextFromRecord } from './utils/workflow_ownership.js';
 import { describeLlmError } from './utils/llm_error_text.js';
 import { t } from './utils/i18n_fallback.js';
 
@@ -323,7 +324,8 @@ function MessageItem({ msg, uiText }) {
         if (fixHandler && msg.role === 'assistant') {
             const fixData = fixHandler.detectFixes(msg.content || '');
             if (fixData) {
-                fixHandler.renderFixButtons(contentRef.current, fixData, uiText);
+                // The reply's own workflow (captured at send time), not whichever error is stored now.
+                fixHandler.renderFixButtons(contentRef.current, fixData, uiText, msg.fixContext || null);
             }
         }
 
@@ -451,15 +453,18 @@ function ChatIsland({ uiText }) {
         addMessage('user', text);
         setProcessing(true);
 
-        // 2. Add the pending assistant reply (settled by id once the request finishes)
-        const pending = addMessage('assistant', PENDING_REPLY);
+        // 2. Add the pending assistant reply (settled by id once the request finishes). IMPORTANT (R88):
+        // it carries which workflow and node the question was about, so its Fix buttons are judged
+        // against that, not against a later error. buildChatHistory sends only role and content.
+        const wfCtx = getWorkflowContext();
+        const fixContext = fixContextFromRecord(wfCtx);
+        const pending = addMessage('assistant', PENDING_REPLY, fixContext ? { fixContext } : {});
 
         // 3. Prepare Payload via selectors
         const controller = new AbortController();
         abortControllerRef.current = controller;
         stopRequestedRef.current = false;
 
-        const wfCtx = getWorkflowContext();
         const settings = getSettings();
         const payload = {
             messages: buildChatHistory(getMessages(), pending.id),
