@@ -1957,8 +1957,9 @@ test.describe('Doctor Chat Interface', () => {
 
     const ownedStatus = page.locator('#doctor-tab-chat #doctor-sanitization-status');
     await expect(ownedStatus).toBeVisible();
-    await expect(ownedStatus).toContainText('✓');
-    await expect(ownedStatus).toHaveCSS('background-color', 'rgba(76, 175, 80, 0.15)');
+    await expect(ownedStatus).toContainText('Privacy: Strict');
+    await expect(ownedStatus.locator('#doctor-pii-chip')).toHaveClass(/doctor-chip--warn/);
+    await expect(ownedStatus.locator('#doctor-pii-chip')).not.toHaveClass(/doctor-chip--ok/);
     await expect(page.locator('body > #doctor-sanitization-status')).toHaveText('decoy status');
     await expect.poll(() => page.evaluate(() => (
       document.querySelector('#doctor-tab-chat #doctor-messages')?.scrollTop

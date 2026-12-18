@@ -1,5 +1,5 @@
 {
-  "note": "Chat assertions the F22 restyle must satisfy, not edit. Captured at the F22 base (b185938). A moved or changed line fails tests/test_f22_chat_contract.py.",
+  "note": "Chat assertions the F22 restyle must satisfy, not edit. Captured at the F22 base (b185938). A moved or changed line fails tests/test_f22_chat_contract.py. The 'replaced' section lists the two lines that CH-01 forces to be restated (plan F-F22-20).",
   "lines": [
     {
       "file": "tests/e2e/specs/vanilla-chat.spec.js",
@@ -48,7 +48,7 @@
     },
     {
       "file": "tests/e2e/specs/sidebar.spec.js",
-      "line": 2009,
+      "line": 2010,
       "text": "const analyzeBtn = errorContext.locator('button').first();"
     },
     {
@@ -70,6 +70,29 @@
       "file": "tests/e2e/specs/fix-suggestions.spec.js",
       "line": 159,
       "text": "await expect(button).toHaveClass(/applied/);"
+    }
+  ],
+  "replaced": [
+    {
+      "file": "tests/e2e/specs/sidebar.spec.js",
+      "old_lines": [
+        1960,
+        1961
+      ],
+      "new_lines": [
+        1960,
+        1962
+      ],
+      "old_text": [
+        "await expect(ownedStatus).toContainText('✓');",
+        "await expect(ownedStatus).toHaveCSS('background-color', 'rgba(76, 175, 80, 0.15)');"
+      ],
+      "new_text": [
+        "await expect(ownedStatus).toContainText('Privacy: Strict');",
+        "await expect(ownedStatus.locator('#doctor-pii-chip')).toHaveClass(/doctor-chip--warn/);",
+        "await expect(ownedStatus.locator('#doctor-pii-chip')).not.toHaveClass(/doctor-chip--ok/);"
+      ],
+      "reason": "CH-01: the privacy row is glyph-free with a neutral mode chip; the same state (strict, PII found) is asserted through the mode text and the PII chip class (plan F-F22-20). Lines after 1961 moved down by one."
     }
   ]
 }
