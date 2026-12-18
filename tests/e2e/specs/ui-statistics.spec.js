@@ -732,6 +732,55 @@ for (const [theme, palette] of THEMES) {
         await expect(page.locator('#doctor-trust-health-panel [data-row="plugins"]')).toHaveCount(1);
         await expect(page.locator('#doctor-trust-health-panel [data-row="plugins"] #doctor-plugins-output')).toContainText('找不到插件。');
       });
+
+      // Round 2 (V5, V6). The hint is the board's meta line under the card header, visible with the rows; the health detail and the
+      // hint take the meta type in the tertiary colour like the plugin detail lines. Tertiary text values are the F20 tokens.
+      const TERTIARY = theme === 'light' ? 'rgb(107, 111, 122)' : 'rgb(154, 158, 169)';
+      const HINT = '取得 /doctor/health 與插件信任報告（僅掃描）。';
+      const hintHolders = (page) => page.locator('#doctor-trust-health-panel').evaluate((panel, hint) => [...panel.querySelectorAll('*')]
+        .filter((el) => el.textContent.includes(hint) && ![...el.children].some((child) => child.textContent.includes(hint)))
+        .map((el) => ({ id: el.id, inRow: !!el.closest('[data-row]') })), HINT);
+      const metaOf = (locator) => locator.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { size: style.fontSize, line: style.lineHeight, weight: style.fontWeight, color: style.color };
+      });
+
+      test('V5 ST-08 the hint stays visible after the refresh as the one meta line between the header and the rows', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        const before = await hintHolders(page);
+        expect(before, 'before the refresh: one hint, inside the health output (F-P9)').toEqual([{ id: 'doctor-health-output', inRow: false }]);
+        await page.click('#doctor-trust-health-refresh-btn');
+        await expect(page.locator('#doctor-plugins-output')).toContainText('example.plugin');
+        const after = await hintHolders(page);
+        expect(after.length, 'one hint at any time').toBe(1);
+        expect(after[0].inRow, 'the hint is not part of a row').toBe(false);
+        expect(after[0].id, 'the health output in the row no longer carries the hint').not.toBe('doctor-health-output');
+        const title = await rectOf(page, '#doctor-trust-health-panel .doctor-stats-card-title');
+        const refresh = await rectOf(page, '#doctor-trust-health-refresh-btn');
+        const hint = await page.locator('#doctor-trust-health-panel').evaluate((panel, text) => {
+          const el = [...panel.querySelectorAll('*')].find((node) => node.textContent.includes(text) && ![...node.children].some((child) => child.textContent.includes(text)));
+          const box = el.getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom };
+        }, HINT);
+        const firstRow = await rectOf(page, '#doctor-trust-health-panel [data-row="health"]');
+        expect(hint.top, 'below the card header').toBeGreaterThanOrEqual(Math.max(title.bottom, refresh.bottom) - 1);
+        expect(hint.bottom, 'above the first row').toBeLessThanOrEqual(firstRow.top + 1);
+      });
+
+      test('V6 ST-08 the hint and the health detail are meta text in the tertiary colour, like the plugin detail lines', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        const expected = { size: '11px', line: '14px', weight: '400', color: TERTIARY };
+        expect(await metaOf(page.locator('#doctor-health-output')), 'the hint before the refresh').toEqual(expected);
+        await page.click('#doctor-trust-health-refresh-btn');
+        await expect(page.locator('#doctor-plugins-output')).toContainText('example.plugin');
+        expect(await metaOf(page.locator('#doctor-health-output')), 'the health detail line').toEqual(expected);
+        expect(await metaOf(page.locator('#doctor-plugins-output .doctor-stats-hint').first()), 'the plugin detail line (the reference)').toEqual(expected);
+        const hint = page.locator('#doctor-trust-health-panel').locator(`xpath=.//*[contains(text(), "${HINT}")]`);
+        expect(await metaOf(hint.first()), 'the hint after the refresh').toEqual(expected);
+        const label = await page.locator('#doctor-trust-health-panel [data-row="health"] .doctor-stats-label').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+        const detail = await page.locator('#doctor-health-output').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+        expect(detail, 'the detail never outweighs its row label').toBeLessThan(label);
+      });
     });
   }
 
