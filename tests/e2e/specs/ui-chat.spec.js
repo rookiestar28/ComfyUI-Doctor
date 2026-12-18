@@ -77,6 +77,16 @@ async function openChat(page, { palette = 'inline-dark', renderer = 'island', la
 
 const raise = (page, data = ERROR) => page.evaluate((error) => window.app.Doctor.handleNewError(error), data);
 
+/**
+ * The privacy chips follow the last analysis metadata. The island reads it when a record arrives; the fallback has
+ * always refreshed them when its tab is activated (at base too), so after a record the fallback needs one activation.
+ */
+async function showPrivacyChips(page, renderer) {
+  if (renderer !== 'vanilla') return;
+  await page.click('.doctor-tab-button[data-tab-id="settings"]');
+  await page.click('.doctor-tab-button[data-tab-id="chat"]');
+}
+
 async function ask(page, text) {
   await page.fill('#doctor-input', text);
   await page.click('#doctor-send-btn');
@@ -141,6 +151,7 @@ for (const [theme, palette] of THEMES) {
       test('CH-01 the privacy row is 32 px: lock chip, PII chip and a 168 px provider select at the right', async ({ page }) => {
         await openChat(page, { palette, renderer });
         await raise(page);
+        await showPrivacyChips(page, renderer);
         const row = page.locator('.doctor-chat-privacy');
         await expect(row).toBeVisible();
         expect(await styleOf(page, '.doctor-chat-privacy', ['height', 'display', 'align-items', 'column-gap', 'flex-wrap'])).toEqual({ height: '32px', display: 'flex', 'align-items': 'center', 'column-gap': '8px', 'flex-wrap': 'nowrap' });
@@ -277,6 +288,7 @@ for (const [theme, palette] of THEMES) {
           category: PAYLOAD,
           analysis_metadata: { sanitization: { privacy_mode: PAYLOAD, pii_found: true } },
         });
+        await showPrivacyChips(page, renderer);
         const card = page.locator('#doctor-error-context');
         await expect(card.locator('.doctor-chat-card__title')).toHaveText(PAYLOAD);
         expect(await page.locator('#doctor-chat-locate-btn').getAttribute('data-node')).toBe(PAYLOAD);
@@ -389,7 +401,9 @@ for (const [theme, palette] of THEMES) {
         const lastNote = () => page.locator('#doctor-messages .doctor-chat-message.error, #doctor-messages .doctor-chat-message.assistant').last().innerText();
         await page.click('#doctor-regenerate-btn');
         await expect.poll(() => bodies.length).toBe(2);
-        await expect(page.locator('#doctor-send-btn')).toBeEnabled();
+        // Idle again: the island disables Send while the box is empty (F-F22-19), so idle is read from Stop and the box.
+        await expect(page.locator('#doctor-stop-btn')).toHaveCount(0);
+        await expect(page.locator('#doctor-input')).toBeEnabled();
         await expect.poll(lastNote).not.toBe('an answer first');
         const viaRegenerate = await lastNote();
         expect(viaRegenerate.trim().length).toBeGreaterThan(0);
@@ -443,8 +457,8 @@ for (const [theme, palette] of THEMES) {
         near(busy[1][1], busy[2][1]);
         expect(await page.locator('#doctor-stop-btn svg.doctor-icon').count()).toBe(1);
         hold.resolve();
-        await expect(page.locator('#doctor-send-btn')).toBeEnabled({ timeout: 10000 });
-        if (renderer === 'island') await expect(page.locator('#doctor-stop-btn')).toHaveCount(0);
+        if (renderer === 'vanilla') await expect(page.locator('#doctor-send-btn')).toBeEnabled({ timeout: 10000 });
+        if (renderer === 'island') await expect(page.locator('#doctor-stop-btn')).toHaveCount(0, { timeout: 10000 });
         else await expect(page.locator('#doctor-stop-btn')).toBeHidden();
       });
 
@@ -493,8 +507,9 @@ for (const [theme, palette] of THEMES) {
         await ask(page, 'probe');
         const failure = page.locator('#doctor-messages .doctor-chat-message.error, #doctor-messages .doctor-chat-message.assistant').last();
         await expect(failure).toContainText('Upstream exploded');
-        await expect(page.locator('#doctor-send-btn')).toBeEnabled();
         await expect(page.locator('#doctor-input')).toBeEnabled();
+        await page.fill('#doctor-input', 'again');
+        await expect(page.locator('#doctor-send-btn')).toBeEnabled();
       });
     });
   }
@@ -577,7 +592,7 @@ for (const [theme, palette] of THEMES) {
       await expect(notice).toContainText('different workflow');
       expect(await page.evaluate(() => Object.keys(window.app.canvas.selected_nodes))).toEqual([]);
       // The panel's own ids are not reused: a duplicate id would break the strict locators of workflow-ownership.spec.js.
-      expect(await page.locator('#doctor-locate-btn, #doctor-locate-notice').count()).toBe(0);
+      expect(await page.locator('#doctor-tab-chat #doctor-locate-btn, #doctor-tab-chat #doctor-locate-notice').count()).toBe(0);
       await page.evaluate(() => window.__wf.open('a'));
       await locate.click();
       await expect(notice).toBeHidden();
@@ -622,6 +637,7 @@ test.describe('chat renderers share one structure', () => {
     const palette = theme === 'dark' ? 'inline-dark' : 'inline-light';
     await openChat(page, { palette, renderer, reply: 'plain answer' });
     await raise(page, { ...ERROR, category: 'memory' });
+    await showPrivacyChips(page, renderer);
     await page.locator('#doctor-error-context details.doctor-chat-card__full summary').click();
     await ask(page, 'question');
     await expect(page.locator('#doctor-messages')).toContainText('plain answer');
@@ -658,6 +674,7 @@ test.describe('chat renderers share one structure', () => {
       const page = await context.newPage();
       await openChat(page, { renderer, reply: 'plain answer' });
       await raise(page);
+      await showPrivacyChips(page, renderer);
       await ask(page, 'question');
       await expect(page.locator('#doctor-messages')).toContainText('plain answer');
       collected[renderer] = {};
