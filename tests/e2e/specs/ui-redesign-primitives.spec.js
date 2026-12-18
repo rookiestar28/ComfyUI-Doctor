@@ -360,40 +360,58 @@ for (const theme of THEMES) {
 // The floating panel injects an unscoped stylesheet (web/doctor_ui.js) whose `.doctor-card` rule declares a margin and a
 // border that the card primitive does not, so on any card under `.doctor-surface` the legacy values win (28 px gaps
 // instead of 16, a grey border drawn next to the shadow edge, a red bar on `.doctor-card.error`). The primitive owns its
-// whole box: margin 0 and no border. The legacy rules below are a literal test fixture (never imported); the select rule
-// is fully overridden by the primitive and must change nothing.
+// whole box: margin 0 and no border. The `.doctor-select` rule is fully overridden by the primitive (every property it
+// declares is declared there too) and must change nothing.
+// LEGACY_PANEL_SHEET is a literal test fixture copied from the stylesheet injected by web/doctor_ui.js (the `.doctor-card`,
+// `.doctor-card.error` and `.doctor-select` rules, lines 2365-2428 at the time of writing); it is never imported.
 const LEGACY_PANEL_SHEET = `
 .doctor-card { background: #2a2a2a; border: 1px solid #444; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
 .doctor-card.error { border-left: 4px solid #ff4444; }
 .doctor-select { background: #111; color: #eee; border: 1px solid #444; padding: 4px; border-radius: 3px; width: 120px; }
 `;
-const SELECT_BOX = ['width', 'height', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-top-width', 'border-left-width',
-  'border-top-left-radius', 'background-color', 'background-image', 'color', 'box-shadow'];
+const SIDES = ['top', 'right', 'bottom', 'left'];
+const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
+// Every property the legacy `.doctor-select` rule declares, as computed longhands.
+const SELECT_DECLARED = [
+  'background-color', 'color', 'width',
+  ...SIDES.flatMap((side) => [`border-${side}-width`, `border-${side}-style`, `border-${side}-color`, `padding-${side}`]),
+  ...CORNERS.map((corner) => `border-${corner}-radius`),
+];
 
 for (const theme of THEMES) {
   test.describe(`legacy panel stylesheet versus the primitives, ${theme} theme`, () => {
-    test('a card keeps margin 0 and no border, with or without the legacy rules, and the select is unchanged', async ({ page }) => {
+    test('a card under the surface keeps margin 0 and no border with the legacy rules loaded; the select is unchanged', async ({ page }) => {
       await openGallery(page, theme);
-      const selectBefore = await style(page, '#g-select', SELECT_BOX);
+      const selectBefore = await style(page, '#g-select', SELECT_DECLARED);
       await page.addStyleTag({ content: LEGACY_PANEL_SHEET });
       await page.evaluate(() => {
-        const card = document.createElement('section');
-        card.id = 'g-error-card';
-        card.className = 'doctor-card error';
-        card.textContent = 'Error card';
-        document.querySelector('#g-card').after(card);
+        // Inside the surface: the cards the sidebar draws. Outside it (appended to the body): the control that
+        // proves the fixture is live, since these must still compute the legacy values.
+        const make = (tag, id, className, parent, where = 'after') => {
+          const el = document.createElement(tag);
+          el.id = id; el.className = className; el.textContent = id;
+          if (where === 'after') parent.after(el); else parent.appendChild(el);
+        };
+        make('section', 'g-error-card', 'doctor-card error', document.querySelector('#g-card'));
+        make('section', 'g-legacy-card', 'doctor-card', document.body, 'append');
+        make('section', 'g-legacy-error', 'doctor-card error', document.body, 'append');
+        make('button', 'g-legacy-select', 'doctor-select', document.body, 'append');
       });
-      const sides = ['top', 'right', 'bottom', 'left'];
+
+      // Control (outside `.doctor-surface`): the legacy sheet is live.
+      expect((await style(page, '#g-legacy-card', ['margin-bottom', 'border-top-width'])), 'legacy fixture is live on a card').toEqual({ 'margin-bottom': '12px', 'border-top-width': '1px' });
+      expect((await style(page, '#g-legacy-error', ['border-left-width'])), 'legacy fixture is live on an error card').toEqual({ 'border-left-width': '4px' });
+      expect((await style(page, '#g-legacy-select', ['padding-top', 'width'])), 'legacy fixture is live on a select').toEqual({ 'padding-top': '4px', width: '120px' });
+
+      // Under `.doctor-surface`: the primitive owns its box.
       for (const id of ['g-card', 'g-error-card']) {
-        const computed = await style(page, `#${id}`, [
-          ...sides.map((side) => `margin-${side}`), ...sides.map((side) => `border-${side}-width`),
-        ]);
-        for (const side of sides) {
+        const computed = await style(page, `#${id}`, [...SIDES.map((side) => `margin-${side}`), ...SIDES.map((side) => `border-${side}-width`)]);
+        for (const side of SIDES) {
           expect(computed[`margin-${side}`], `#${id} margin-${side}`).toBe('0px');
           expect(computed[`border-${side}-width`], `#${id} border-${side}-width`).toBe('0px');
         }
       }
-      expect(await style(page, '#g-select', SELECT_BOX)).toEqual(selectBefore);
+      expect(await style(page, '#g-select', SELECT_DECLARED)).toEqual(selectBefore);
     });
   });
 }
