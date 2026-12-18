@@ -10,10 +10,10 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { waitForDoctorReady } from '../utils/helpers.js';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+// Specs run from the repository root (same convention as the other specs that read repository files).
+const REPO_ROOT = process.cwd();
 const THEMES = [['dark', 'inline-dark'], ['light', 'inline-light']];
 
 async function mockHost(page) {
