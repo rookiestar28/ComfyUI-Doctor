@@ -92,7 +92,8 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
   // and only a slice's own root carries `.doctor-surface`. Legacy rules such as `.doctor-card` and `.doctor-select`
   // share names with the primitives, so they are measured with the link present and again with the link removed.
   // F21 is the first slice to opt in: the sidebar shell wrapper `#doctor-shell` carries the class and the sidebar root
-  // sits on the base surface. Those are the two declared differences below; everything else stays equal.
+  // sits on the base surface. F22 adds the chat pane `#doctor-tab-chat`. Those are the declared differences below;
+  // everything else stays equal, and the legacy pane measured is the settings pane (F24 restyles it).
   const PROPS = [
     'font-size', 'line-height', 'font-family', 'font-weight', 'color', 'background-color', 'background-image',
     'padding-top', 'padding-left', 'border-top-width', 'border-top-left-radius', 'row-gap', 'display',
@@ -104,6 +105,9 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'none' });
     await page.goto('test-harness.html');
     await waitForDoctorReady(page, { timeout: 30000 });
+    // The chat pane (restyled by F22) is the default; the legacy pane to measure is created when its tab is opened.
+    await page.click('.doctor-tab-button[data-tab-id="settings"]');
+    await page.locator('#doctor-tab-settings').waitFor();
 
     const result = await page.evaluate(async (props) => {
       // Probes for legacy names that no element uses today, placed where the legacy styles would reach them.
@@ -132,7 +136,8 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
         probePanelCard: document.getElementById('probe-panel-card'),
         probePanelSelect: document.getElementById('probe-panel-select'),
         probePanelBtn: document.getElementById('probe-panel-btn'),
-        legacyPane: sidebar.querySelector('#doctor-tab-content > *'),
+        legacyPane: sidebar.querySelector('#doctor-tab-settings'),
+        chatPane: sidebar.querySelector('#doctor-tab-chat'),
         sidebarContent: sidebar.querySelector('#doctor-tab-content'),
       };
       const missing = Object.entries(targets).filter(([, el]) => !el).map(([name]) => name);
@@ -142,11 +147,13 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
       }));
       const shell = document.querySelector('#doctor-shell');
       const readShell = () => ({ fontSize: getComputedStyle(shell).fontSize, lineHeight: getComputedStyle(shell).lineHeight });
+      const chat = document.querySelector('#doctor-tab-chat');
+      const readChat = () => ({ fontSize: getComputedStyle(chat).fontSize, lineHeight: getComputedStyle(chat).lineHeight });
       const link = document.getElementById('doctor-theme-styles');
-      const withSheet = { loaded: Boolean(link?.sheet), values: read(), shell: readShell() };
+      const withSheet = { loaded: Boolean(link?.sheet), values: read(), shell: readShell(), chat: readChat() };
       link.remove();
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read(), shell: readShell() };
+      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read(), shell: readShell(), chat: readChat() };
       return { missing, withSheet, withoutSheet };
     }, PROPS);
 
@@ -158,6 +165,8 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     expect(Object.keys(result.withoutSheet.values)).toContain('legacyPane');
     expect(Object.keys(result.withoutSheet.values).sort()).toEqual(Object.keys(result.withSheet.values).sort());
     for (const [name, values] of Object.entries(result.withSheet.values)) {
+      // The chat pane opted in (F22): its difference is declared and asserted below, not compared here.
+      if (name === 'chatPane') continue;
       // F21 declares one difference: the sidebar root sits on the base surface once the stylesheet is there.
       const [withLink, withoutLink] = name === 'sidebarRoot'
         ? [{ ...values, 'background-color': undefined }, { ...result.withoutSheet.values[name], 'background-color': undefined }]
@@ -170,8 +179,11 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     expect(result.withSheet.shell).toEqual({ fontSize: '13px', lineHeight: '18px' });
     expect(result.withoutSheet.shell.fontSize).not.toBe('13px');
     expect(result.withoutSheet.shell.lineHeight).not.toBe('18px');
-    // Only the shell wrapper carries the surface class (the floating panel has none yet), and the roots keep the token class.
-    expect(await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).toEqual(['doctor-shell']);
+    expect(result.withSheet.chat).toEqual({ fontSize: '13px', lineHeight: '18px' });
+    expect(result.withoutSheet.chat.fontSize).not.toBe('13px');
+    expect(result.withoutSheet.chat.lineHeight).not.toBe('18px');
+    // Only the shell wrapper and the chat pane carry the surface class (the floating panel has none yet), and the roots keep the token class.
+    expect(await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).toEqual(['doctor-shell', 'doctor-tab-chat']);
     expect(await page.locator('#doctor-sidebar.doctor-surface, #doctor-sidebar .doctor-surface').count()).toBe(0);
     expect(await page.locator('.doctor-sidebar-content.doctor-ui, #doctor-sidebar.doctor-ui').count()).toBe(2);
   });

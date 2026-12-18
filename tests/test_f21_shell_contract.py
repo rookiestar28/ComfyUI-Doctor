@@ -88,8 +88,10 @@ def test_only_the_shell_construction_adds_the_surface_class():
     A root that carries the class makes its whole subtree take the base font and colour and the reduced-motion
     rule of the primitives, so adding it to a root whose children are still styled by legacy rules would
     restyle them half way. Each later slice adds the class to the root it restyles, in the same change.
+    F22 is the first such slice: `tabs/chat_tab.js` adds it to the chat pane (`#doctor-tab-chat`) only; the file that
+    creates every pane (`doctor_tabs.js`) never does, see the next test and `test_f22_chat_contract.py`.
     """
-    allowed = {"doctor_theme.js", "doctor.js"}
+    allowed = {"doctor_theme.js", "doctor.js", "chat_tab.js"}
     offenders = [
         path.relative_to(ROOT).as_posix()
         for path in js_files()

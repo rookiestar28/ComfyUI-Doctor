@@ -230,21 +230,22 @@ for (const [theme, palette] of THEMES) {
       expect(root['background-color']).toBe(await expectedValue(page, 'background-color', 'var(--doctor-surface-base)'));
     });
 
-    test('the surface class is on the shell wrapper only, and legacy tab content keeps its own font and colour', async ({ page }) => {
+    test('the surface class is on the shell wrapper and the restyled chat pane only, and legacy tab content keeps its own font and colour', async ({ page }) => {
+      // F22 restyles the chat pane; the statistics and settings panes (F23, F24) and the roots stay legacy until their slices.
       const owners = await page.evaluate(() => [...document.querySelectorAll('.doctor-surface')].map((el) => el.id || el.className));
-      expect(owners).toEqual(['doctor-shell']);
+      expect(owners).toEqual(['doctor-shell', 'doctor-tab-chat']);
       const state = await page.evaluate(() => {
         const root = document.querySelector('.doctor-sidebar-content');
         const content = document.querySelector('#doctor-tab-content');
         return {
           rootHasSurface: root.classList.contains('doctor-surface'),
           rootHasTokens: root.classList.contains('doctor-ui'),
-          paneHasSurface: [...document.querySelectorAll('.doctor-tab-pane')].some((pane) => pane.classList.contains('doctor-surface')),
+          panesWithSurface: [...document.querySelectorAll('.doctor-tab-pane')].filter((pane) => pane.classList.contains('doctor-surface')).map((pane) => pane.id),
           contentInside: Boolean(content.closest('.doctor-surface')),
           contentFont: getComputedStyle(content).fontSize,
         };
       });
-      expect(state).toMatchObject({ rootHasSurface: false, rootHasTokens: true, paneHasSurface: false, contentInside: false });
+      expect(state).toMatchObject({ rootHasSurface: false, rootHasTokens: true, panesWithSurface: ['doctor-tab-chat'], contentInside: false });
       expect(state.contentFont).not.toBe('13px');
     });
   });

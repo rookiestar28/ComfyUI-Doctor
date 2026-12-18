@@ -329,3 +329,19 @@ test.describe('the light and dark sets differ where the boards say so', () => {
     expect(lightBox.width).toBeCloseTo(darkBox.width, 0);
   });
 });
+
+// F22 (the first slice with a primitive that logic must hide, the Stop button): an author `display` rule on a primitive
+// (`.doctor-btn` is inline-flex, `.doctor-chip` inline-flex, `.doctor-card` flex) must never defeat the `hidden` attribute.
+for (const theme of THEMES) {
+  test.describe(`hidden primitives, ${theme} theme`, () => {
+    test('an element with the hidden attribute computes display none whatever the primitive sets', async ({ page }) => {
+      await openGallery(page, theme);
+      for (const id of ['g-hidden-btn', 'g-hidden-primary', 'g-hidden-chip', 'g-hidden-card']) {
+        expect((await style(page, `#${id}`, ['display'])).display, `#${id} must be display: none`).toBe('none');
+        await expect(page.locator(`#${id}`), `#${id} is not visible`).toBeHidden();
+      }
+      // The same classes without the attribute still use their own display (the rule must not hide everything).
+      expect((await style(page, '#g-btn-secondary', ['display'])).display).toBe('inline-flex');
+    });
+  });
+}
