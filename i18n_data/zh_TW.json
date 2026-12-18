@@ -62,12 +62,12 @@
     "value_not_in_list": "清單中找不到此項目：'{0}' 不在目前的下拉選單/清單中。這常見於匯入他人的工作流時，本機缺少或改名了模型/資源。建議：1) 下載並放置對應模型/資源（Checkpoint/LoRA/VAE/ControlNet 等），檔名需一致；或 2) 將該節點的選項改為本機存在的項目並重新儲存工作流。若你剛新增/改名模型，可嘗試重新整理模型列表或重啟 ComfyUI。"
   },
   "ui_text": {
-    "ai_analysis_header": "🤖 AI 分析",
+    "ai_analysis_header": "AI 分析",
     "ai_analysis_title": "AI 分析結果：",
     "ai_provider_label": "AI 供應商",
     "analysis_failed_header": "⚠️ 分析失敗",
     "analyze_prompt_label": "分析此錯誤並提供除錯建議：\n\n**錯誤：** {0}\n**節點：** {1}",
-    "analyze_with_ai": "✨ 使用 AI 分析",
+    "analyze_with_ai": "使用 AI 分析",
     "analyzing": "⏳ 正在分析...",
     "analyzing_error_label": "正在分析錯誤：{0}",
     "api_key_label": "API 金鑰",
@@ -153,8 +153,8 @@
     "feedback_submit_success": "GitHub PR 已建立",
     "feedback_submitting_btn": "⏳ 建立 PR 中...",
     "feedback_suggestion_placeholder": "驗證過的建議 / 修復說明",
-    "fix_applied": "✓ 已套用",
-    "fix_apply_button": "⚡ 套用",
+    "fix_applied": "已套用",
+    "fix_apply_button": "套用",
     "fix_apply_tooltip": "套用參數修正",
     "fix_applying": "套用中...",
     "fix_error_invalid_number": "無效的數值",
@@ -249,8 +249,8 @@
     "settings_path": "ComfyUI 設定 → Doctor",
     "settings_path_llm": "ComfyUI 設定 → Doctor → AI API 金鑰",
     "settings_title": "設定",
-    "show_error_details": "▶ 顯示錯誤詳情",
-    "show_full_error": "▶ 顯示完整錯誤詳情",
+    "show_error_details": "顯示錯誤詳情",
+    "show_full_error": "顯示完整錯誤詳情",
     "sidebar_config_hint": "在側邊欄（左側面板）配置 Doctor 設定",
     "sidebar_doctor_title": "Doctor",
     "sidebar_doctor_tooltip": "ComfyUI Doctor - 錯誤診斷",
@@ -303,6 +303,10 @@
     "wait_seconds_hint": "請稍候，這可能需要幾秒鐘...",
     "diagnostics_busy": "診斷正在執行中，請稍後再試。",
     "diagnostics_check_failed_notice": "部分檢查無法執行：{checks}。",
-    "diagnostics_partial_notice": "部分檢查提前停止，因此這份結果並不完整：{checks}。"
+    "diagnostics_partial_notice": "部分檢查提前停止，因此這份結果並不完整：{checks}。",
+    "chat_workflow_hint": "提問只附上錯誤內容；要一併傳送工作流程，請到「設定」開啟。",
+    "chat_builtin_suggestion": "內建建議：",
+    "fix_box_title": "建議修正",
+    "chat_privacy_chip": "隱私：{0}"
   }
 }

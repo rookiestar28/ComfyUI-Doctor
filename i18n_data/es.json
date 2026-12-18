@@ -62,12 +62,12 @@
     "value_not_in_list": "Valor no está en la lista: '{0}' no está disponible en el desplegable/lista actual. Suele ocurrir al importar el workflow de otra persona cuando faltan o se renombraron modelos/recursos. Solución: 1) instala el modelo/recurso referenciado (Checkpoint/LoRA/VAE/ControlNet, etc.) con el mismo nombre de archivo, o 2) cambia la selección del nodo a una opción que exista localmente y guarda el workflow. Si acabas de añadir/renombrar modelos, actualiza la lista o reinicia ComfyUI."
   },
   "ui_text": {
-    "ai_analysis_header": "🤖 AI Analysis",
+    "ai_analysis_header": "AI Analysis",
     "ai_analysis_title": "Análisis de IA:",
     "ai_provider_label": "Proveedor de IA",
     "analysis_failed_header": "⚠️ Analysis Failed",
     "analyze_prompt_label": "Analiza este error y proporciona sugerencias de depuración:\n\n**Error:** {0}\n**Nodo:** {1}",
-    "analyze_with_ai": "✨ Analizar con IA",
+    "analyze_with_ai": "Analizar con IA",
     "analyzing": "⏳ Analyzing...",
     "analyzing_error_label": "Analizando error: {0}",
     "api_key_label": "Clave API",
@@ -153,8 +153,8 @@
     "feedback_submit_success": "GitHub PR creado",
     "feedback_submitting_btn": "⏳ Creando PR...",
     "feedback_suggestion_placeholder": "Sugerencia verificada / Notas",
-    "fix_applied": "✓ Aplicado",
-    "fix_apply_button": "⚡ Aplicar",
+    "fix_applied": "Aplicado",
+    "fix_apply_button": "Aplicar",
     "fix_apply_tooltip": "Aplicar corrección de parámetro",
     "fix_applying": "Aplicando...",
     "fix_error_invalid_number": "Valor numérico inválido",
@@ -249,8 +249,8 @@
     "settings_path": "Configuración de ComfyUI → Doctor",
     "settings_path_llm": "ComfyUI Settings → Doctor → AI API Key",
     "settings_title": "Configuración",
-    "show_error_details": "▶ Show error details",
-    "show_full_error": "▶ Show full error details",
+    "show_error_details": "Show error details",
+    "show_full_error": "Show full error details",
     "sidebar_config_hint": "Configurar ajustes de Doctor en la barra lateral (panel izquierdo)",
     "sidebar_doctor_title": "Doctor",
     "sidebar_doctor_tooltip": "ComfyUI Doctor - Error Diagnostics",
@@ -302,6 +302,10 @@
     "wait_seconds_hint": "Please wait, this may take a few seconds...",
     "diagnostics_busy": "Ya hay un diagnóstico en curso. Inténtalo de nuevo en un momento.",
     "diagnostics_check_failed_notice": "Algunas comprobaciones no se pudieron ejecutar: {checks}.",
-    "diagnostics_partial_notice": "Algunas comprobaciones se detuvieron antes de tiempo, por lo que estos resultados están incompletos: {checks}."
+    "diagnostics_partial_notice": "Algunas comprobaciones se detuvieron antes de tiempo, por lo que estos resultados están incompletos: {checks}.",
+    "chat_workflow_hint": "Las preguntas solo envían el contenido del error. Para enviar también el flujo de trabajo, actívalo en Ajustes.",
+    "chat_builtin_suggestion": "Sugerencia integrada:",
+    "fix_box_title": "Corrección sugerida",
+    "chat_privacy_chip": "Privacidad: {0}"
   }
 }

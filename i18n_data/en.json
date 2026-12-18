@@ -62,12 +62,12 @@
     "value_not_in_list": "Value Not In List: '{0}' is not available in the current dropdown/list. This often happens when importing someone else's workflow. Fix: 1) Install the referenced model/resource (Checkpoint/LoRA/VAE/ControlNet, etc.) with the same filename, or 2) Change the node's selection to an existing local option and save the workflow. If you recently added/renamed models, refresh model lists or restart ComfyUI."
   },
   "ui_text": {
-    "ai_analysis_header": "🤖 AI Analysis",
+    "ai_analysis_header": "AI Analysis",
     "ai_analysis_title": "AI Analysis:",
     "ai_provider_label": "AI Provider",
     "analysis_failed_header": "⚠️ Analysis Failed",
     "analyze_prompt_label": "Analyze this error and provide debugging suggestions:\n\n**Error:** {0}\n**Node:** {1}",
-    "analyze_with_ai": "✨ Analyze with AI",
+    "analyze_with_ai": "Analyze with AI",
     "analyzing": "⏳ Analyzing...",
     "analyzing_error_label": "Analyzing error: {0}",
     "api_key_label": "API Key",
@@ -153,8 +153,8 @@
     "feedback_submit_success": "GitHub PR created",
     "feedback_submitting_btn": "⏳ Creating PR...",
     "feedback_suggestion_placeholder": "Verified suggestion / fix notes",
-    "fix_applied": "✓ Applied",
-    "fix_apply_button": "⚡ Apply",
+    "fix_applied": "Applied",
+    "fix_apply_button": "Apply",
     "fix_apply_tooltip": "Apply parameter fix",
     "fix_applying": "Applying...",
     "fix_error_invalid_number": "Invalid number value",
@@ -249,8 +249,8 @@
     "settings_path": "ComfyUI Settings → Doctor",
     "settings_path_llm": "ComfyUI Settings → Doctor → AI API Key",
     "settings_title": "Settings",
-    "show_error_details": "▶ Show error details",
-    "show_full_error": "▶ Show full error details",
+    "show_error_details": "Show error details",
+    "show_full_error": "Show full error details",
     "sidebar_config_hint": "Configure Doctor settings in the sidebar (left panel)",
     "sidebar_doctor_title": "Doctor",
     "sidebar_doctor_tooltip": "ComfyUI Doctor - Error Diagnostics",
@@ -302,6 +302,10 @@
     "wait_seconds_hint": "Please wait, this may take a few seconds...",
     "diagnostics_busy": "A diagnostics run is already in progress. Try again in a moment.",
     "diagnostics_check_failed_notice": "Some checks could not run: {checks}.",
-    "diagnostics_partial_notice": "Some checks stopped early, so these results are incomplete: {checks}."
+    "diagnostics_partial_notice": "Some checks stopped early, so these results are incomplete: {checks}.",
+    "chat_workflow_hint": "Questions send only the error content. To send the workflow too, turn it on in Settings.",
+    "chat_builtin_suggestion": "Built-in suggestion:",
+    "fix_box_title": "Suggested fix",
+    "chat_privacy_chip": "Privacy: {0}"
   }
 }

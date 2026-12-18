@@ -62,12 +62,12 @@
     "value_not_in_list": "목록에 없는 값: '{0}' 이(가) 현재 드롭다운/목록에 없습니다. 다른 사람의 워크플로를 가져올 때 로컬에 모델/리소스가 없거나 이름이 달라서 자주 발생합니다. 해결: 1) 참조된 모델/리소스(Checkpoint/LoRA/VAE/ControlNet 등)를 동일한 파일명으로 설치하거나, 2) 해당 노드의 선택을 로컬에 존재하는 항목으로 변경 후 워크플로를 저장하세요. 최근 모델을 추가/이름 변경했다면 모델 목록을 새로고침하거나 ComfyUI를 재시작해 보세요."
   },
   "ui_text": {
-    "ai_analysis_header": "🤖 AI Analysis",
+    "ai_analysis_header": "AI Analysis",
     "ai_analysis_title": "AI 분석:",
     "ai_provider_label": "AI 공급자",
     "analysis_failed_header": "⚠️ Analysis Failed",
     "analyze_prompt_label": "이 오류를 분석하고 디버깅 제안을 제공하세요:\n\n**오류:** {0}\n**노드:** {1}",
-    "analyze_with_ai": "✨ AI로 분석",
+    "analyze_with_ai": "AI로 분석",
     "analyzing": "⏳ Analyzing...",
     "analyzing_error_label": "오류 분석 중: {0}",
     "api_key_label": "API 키",
@@ -153,8 +153,8 @@
     "feedback_submit_success": "GitHub PR이 생성되었습니다",
     "feedback_submitting_btn": "⏳ PR 생성 중...",
     "feedback_suggestion_placeholder": "검증된 제안 / 수정 참고 사항",
-    "fix_applied": "✓ 적용됨",
-    "fix_apply_button": "⚡ 적용",
+    "fix_applied": "적용됨",
+    "fix_apply_button": "적용",
     "fix_apply_tooltip": "매개변수 수정 적용",
     "fix_applying": "적용 중...",
     "fix_error_invalid_number": "잘못된 숫자 값",
@@ -249,8 +249,8 @@
     "settings_path": "ComfyUI 설정 → Doctor",
     "settings_path_llm": "ComfyUI Settings → Doctor → AI API Key",
     "settings_title": "설정",
-    "show_error_details": "▶ Show error details",
-    "show_full_error": "▶ Show full error details",
+    "show_error_details": "Show error details",
+    "show_full_error": "Show full error details",
     "sidebar_config_hint": "사이드바(왼쪽 패널)에서 Doctor 설정을 구성하세요",
     "sidebar_doctor_title": "Doctor",
     "sidebar_doctor_tooltip": "ComfyUI Doctor - 오류 진단",
@@ -302,6 +302,10 @@
     "wait_seconds_hint": "Please wait, this may take a few seconds...",
     "diagnostics_busy": "진단이 이미 실행 중입니다. 잠시 후 다시 시도하세요.",
     "diagnostics_check_failed_notice": "일부 검사를 실행하지 못했습니다: {checks}.",
-    "diagnostics_partial_notice": "일부 검사가 중간에 중단되어 이 결과는 불완전합니다: {checks}."
+    "diagnostics_partial_notice": "일부 검사가 중간에 중단되어 이 결과는 불완전합니다: {checks}.",
+    "chat_workflow_hint": "질문에는 오류 내용만 첨부됩니다. 워크플로도 함께 보내려면 설정에서 켜세요.",
+    "chat_builtin_suggestion": "내장 제안:",
+    "fix_box_title": "수정 제안",
+    "chat_privacy_chip": "개인정보: {0}"
   }
 }

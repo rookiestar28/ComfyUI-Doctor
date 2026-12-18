@@ -62,12 +62,12 @@
     "value_not_in_list": "リストに存在しない値：'{0}' が現在のドロップダウン/リストにありません。他人のワークフローを読み込んだ際に、ローカルにモデル/リソースが無い、または名称が異なる場合によく起きます。対処：1) 参照されているモデル/リソース（Checkpoint/LoRA/VAE/ControlNet など）を同じファイル名で用意する、または 2) ノードの選択をローカルに存在する項目へ変更して保存してください。最近モデルを追加/改名した場合は、モデル一覧の更新または ComfyUI の再起動も有効です。"
   },
   "ui_text": {
-    "ai_analysis_header": "🤖 AI分析",
+    "ai_analysis_header": "AI分析",
     "ai_analysis_title": "AI分析結果:",
     "ai_provider_label": "AIプロバイダー",
     "analysis_failed_header": "⚠️ 分析失敗",
     "analyze_prompt_label": "このエラーを分析し、デバッグの提案を提供してください:\n\n**エラー:** {0}\n**ノード:** {1}",
-    "analyze_with_ai": "✨ AIで分析する",
+    "analyze_with_ai": "AIで分析する",
     "analyzing": "⏳ 分析中...",
     "analyzing_error_label": "エラーを分析中: {0}",
     "api_key_label": "APIキー",
@@ -153,8 +153,8 @@
     "feedback_submit_success": "GitHub PR が作成されました",
     "feedback_submitting_btn": "⏳ PR を作成中...",
     "feedback_suggestion_placeholder": "検証済みの提案 / 修正メモ",
-    "fix_applied": "✓ 適用済み",
-    "fix_apply_button": "⚡ 適用",
+    "fix_applied": "適用済み",
+    "fix_apply_button": "適用",
     "fix_apply_tooltip": "パラメータ修正を適用",
     "fix_applying": "適用中...",
     "fix_error_invalid_number": "無効な数値",
@@ -249,8 +249,8 @@
     "settings_path": "ComfyUI 設定 → Doctor",
     "settings_path_llm": "ComfyUI 設定 → Doctor → AI APIキー",
     "settings_title": "設定",
-    "show_error_details": "▶ エラー詳細を表示",
-    "show_full_error": "▶ 詳細なエラーを表示",
+    "show_error_details": "エラー詳細を表示",
+    "show_full_error": "詳細なエラーを表示",
     "sidebar_config_hint": "サイドバー（左パネル）で Doctor 設定を構成します",
     "sidebar_doctor_title": "Doctor",
     "sidebar_doctor_tooltip": "ComfyUI Doctor - エラー診断",
@@ -302,6 +302,10 @@
     "wait_seconds_hint": "しばらくお待ちください、数秒かかる場合があります...",
     "diagnostics_busy": "診断はすでに実行中です。しばらくしてからもう一度お試しください。",
     "diagnostics_check_failed_notice": "一部のチェックを実行できませんでした：{checks}。",
-    "diagnostics_partial_notice": "一部のチェックが途中で停止したため、この結果は不完全です：{checks}。"
+    "diagnostics_partial_notice": "一部のチェックが途中で停止したため、この結果は不完全です：{checks}。",
+    "chat_workflow_hint": "質問にはエラーの内容だけが付きます。ワークフローも送るには、「設定」でオンにしてください。",
+    "chat_builtin_suggestion": "組み込みの提案：",
+    "fix_box_title": "修正案",
+    "chat_privacy_chip": "プライバシー：{0}"
   }
 }

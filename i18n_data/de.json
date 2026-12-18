@@ -62,12 +62,12 @@
     "value_not_in_list": "Wert nicht in Liste: '{0}' ist in der aktuellen Dropdown-/Auswahlliste nicht verfügbar. Das passiert häufig beim Import fremder Workflows, wenn Modelle/Ressourcen fehlen oder umbenannt wurden. Lösung: 1) Installieren Sie das referenzierte Modell/Resource (Checkpoint/LoRA/VAE/ControlNet usw.) mit identischem Dateinamen, oder 2) ändern Sie die Auswahl im Node auf eine lokal vorhandene Option und speichern Sie den Workflow. Wenn Sie Modelle kürzlich hinzugefügt/umbenannt haben, aktualisieren Sie die Modellliste oder starten Sie ComfyUI neu."
   },
   "ui_text": {
-    "ai_analysis_header": "🤖 AI Analysis",
+    "ai_analysis_header": "AI Analysis",
     "ai_analysis_title": "KI-Analyse:",
     "ai_provider_label": "KI-Anbieter",
     "analysis_failed_header": "⚠️ Analysis Failed",
     "analyze_prompt_label": "Analysiere diesen Fehler und gib Debugging-Vorschläge:\n\n**Fehler:** {0}\n**Knoten:** {1}",
-    "analyze_with_ai": "✨ Mit KI analysieren",
+    "analyze_with_ai": "Mit KI analysieren",
     "analyzing": "⏳ Analyzing...",
     "analyzing_error_label": "Analysiere Fehler: {0}",
     "api_key_label": "API-Schlüssel",
@@ -153,8 +153,8 @@
     "feedback_submit_success": "GitHub PR erstellt",
     "feedback_submitting_btn": "⏳ PR wird erstellt...",
     "feedback_suggestion_placeholder": "Verifizierter Vorschlag / Notizen",
-    "fix_applied": "✓ Angewendet",
-    "fix_apply_button": "⚡ Anwenden",
+    "fix_applied": "Angewendet",
+    "fix_apply_button": "Anwenden",
     "fix_apply_tooltip": "Parameterkorrektur anwenden",
     "fix_applying": "Wird angewendet...",
     "fix_error_invalid_number": "Ungültiger Zahlenwert",
@@ -249,8 +249,8 @@
     "settings_path": "ComfyUI Einstellungen → Doctor",
     "settings_path_llm": "ComfyUI Settings → Doctor → AI API Key",
     "settings_title": "Einstellungen",
-    "show_error_details": "▶ Show error details",
-    "show_full_error": "▶ Show full error details",
+    "show_error_details": "Show error details",
+    "show_full_error": "Show full error details",
     "sidebar_config_hint": "Doctor-Einstellungen in der Seitenleiste (linkes Panel) konfigurieren",
     "sidebar_doctor_title": "Doctor",
     "sidebar_doctor_tooltip": "ComfyUI Doctor - Error Diagnostics",
@@ -302,6 +302,10 @@
     "wait_seconds_hint": "Please wait, this may take a few seconds...",
     "diagnostics_busy": "Eine Diagnose läuft bereits. Bitte versuchen Sie es gleich noch einmal.",
     "diagnostics_check_failed_notice": "Einige Prüfungen konnten nicht ausgeführt werden: {checks}.",
-    "diagnostics_partial_notice": "Einige Prüfungen wurden vorzeitig beendet, daher ist dieses Ergebnis unvollständig: {checks}."
+    "diagnostics_partial_notice": "Einige Prüfungen wurden vorzeitig beendet, daher ist dieses Ergebnis unvollständig: {checks}.",
+    "chat_workflow_hint": "Fragen enthalten nur den Fehlerinhalt. Um auch den Workflow zu senden, aktiviere dies in den Einstellungen.",
+    "chat_builtin_suggestion": "Integrierter Vorschlag:",
+    "fix_box_title": "Vorgeschlagene Korrektur",
+    "chat_privacy_chip": "Datenschutz: {0}"
   }
 }
