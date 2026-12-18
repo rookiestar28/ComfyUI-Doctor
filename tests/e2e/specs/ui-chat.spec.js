@@ -124,6 +124,16 @@ const rect = (page, selector) => page.locator(selector).first().evaluate((el) =>
 
 const near = (actual, expected, tolerance = 1) => expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance);
 
+/**
+ * The composer is idle: no request is running. D-8: the island has no Stop button then, the fallback keeps it hidden.
+ * Send is not read here: the island disables it while the box is empty (F-F22-19), the fallback keeps it enabled.
+ */
+async function expectIdle(page, renderer, options = {}) {
+  if (renderer === 'island') await expect(page.locator('#doctor-stop-btn')).toHaveCount(0, options);
+  else await expect(page.locator('#doctor-stop-btn')).toBeHidden(options);
+  await expect(page.locator('#doctor-input')).toBeEnabled(options);
+}
+
 /** The tag and primitive-class sequence of a subtree, the shape both renderers must share. */
 const shapeOf = (page, selector) => page.locator(selector).first().evaluate((root) => [root, ...root.querySelectorAll('*')]
   .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].filter((name) => name.startsWith('doctor-')).sort().join('.')}`));
@@ -179,6 +189,7 @@ for (const [theme, palette] of THEMES) {
         expect(await page.locator('#doctor-provider-quick-status').evaluate((el) => getComputedStyle(el).display)).not.toBe('none');
         // A found PII turns the second chip to the warning set.
         await raise(page, { ...ERROR, analysis_metadata: { sanitization: { privacy_mode: 'strict', pii_found: true } } });
+        await showPrivacyChips(page, renderer);
         await expect(page.locator('#doctor-pii-chip')).toHaveClass(/doctor-chip--warn/);
         await expect(page.locator('#doctor-privacy-chip')).toContainText('Privacy: Strict');
       });
@@ -401,15 +412,13 @@ for (const [theme, palette] of THEMES) {
         const lastNote = () => page.locator('#doctor-messages .doctor-chat-message.error, #doctor-messages .doctor-chat-message.assistant').last().innerText();
         await page.click('#doctor-regenerate-btn');
         await expect.poll(() => bodies.length).toBe(2);
-        // Idle again: the island disables Send while the box is empty (F-F22-19), so idle is read from Stop and the box.
-        await expect(page.locator('#doctor-stop-btn')).toHaveCount(0);
-        await expect(page.locator('#doctor-input')).toBeEnabled();
+        await expectIdle(page, renderer);
         await expect.poll(lastNote).not.toBe('an answer first');
         const viaRegenerate = await lastNote();
         expect(viaRegenerate.trim().length).toBeGreaterThan(0);
         await ask(page, 'the question');
         await expect.poll(() => bodies.length).toBe(3);
-        await expect(page.locator('#doctor-send-btn')).toBeEnabled();
+        await expectIdle(page, renderer);
         const viaSend = await lastNote();
         expect(viaRegenerate).toBe(viaSend);
         // Both requests carried the same question and the same other fields.
@@ -644,7 +653,8 @@ test.describe('chat renderers share one structure', () => {
     return {
       privacy: await shapeOf(page, '.doctor-chat-privacy'),
       error: await shapeOf(page, '#doctor-error-context'),
-      userBubble: await shapeOf(page, '#doctor-messages .doctor-chat-message.user'),
+      // The bubble element itself: the island renders its text through markdown (a child element), island-only per F-F22-18.
+      userBubble: (await shapeOf(page, '#doctor-messages .doctor-chat-message.user')).slice(0, 1),
       aiHeader: await shapeOf(page, '#doctor-messages .doctor-chat-ai .doctor-chat-card__head'),
       composer: await shapeOf(page, '.doctor-chat-composer'),
     };
@@ -677,6 +687,9 @@ test.describe('chat renderers share one structure', () => {
       await showPrivacyChips(page, renderer);
       await ask(page, 'question');
       await expect(page.locator('#doctor-messages')).toContainText('plain answer');
+      await expectIdle(page, renderer);
+      // Send differs by design while the box is empty (F-F22-19), so both composers hold text when it is sampled.
+      await page.fill('#doctor-input', 'next question');
       collected[renderer] = {};
       for (const selector of selectors) collected[renderer][selector] = await styleOf(page, selector, props);
       await context.close();
