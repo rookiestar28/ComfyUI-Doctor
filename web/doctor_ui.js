@@ -2120,6 +2120,7 @@ export class DoctorUI {
             window.dispatchEvent(new CustomEvent('doctor-ui-text-changed'));
             return;
         }
+        if (!this.sidebarStatsPanel) return;
         this.renderStatisticsBlocks(this.lastStatistics || null);
         // Note: Don't call renderStatistics() here to avoid unnecessary API calls
         // renderStatistics() will be called separately when needed
@@ -2131,8 +2132,12 @@ export class DoctorUI {
      * load. A row whose string did not change is left alone, so a refetch with the same data re-creates nothing.
      */
     renderStatisticsBlocks(stats) {
-        const column = document.getElementById('doctor-stats-column');
-        if (!column) return;
+        // GUARD: the column is the fallback's own element (`sidebarStatsPanel`), never looked up by id. The island draws a
+        // column with the same id, and `statsIslandActive` becomes true only after its mount resolves, so a language
+        // change or a new-error refresh in that gap would otherwise replace rows the island owns (its totals disappeared
+        // and its patterns were drawn twice).
+        const column = this.sidebarStatsPanel;
+        if (!column || !column.isConnected) return;
         const blocks = buildStatsBlocks(stats, this.uiText, stats ? this.statsUpdatedAt : null);
         const targets = {
             header: '#doctor-stats-header',
@@ -2167,6 +2172,8 @@ export class DoctorUI {
             console.log('[DoctorUI] StatisticsIsland active, skipping vanilla DOM update');
             return;
         }
+        // Nothing of the fallback is mounted (the island is still mounting, or the tab is closed): nothing to draw.
+        if (!this.sidebarStatsPanel) return;
 
         try {
             // Fetch statistics from API
@@ -2176,7 +2183,7 @@ export class DoctorUI {
                 console.warn('[ComfyUI-Doctor] Failed to load statistics:', result.error);
                 // `#doctor-stats-content` is the rows wrapper of the patterns card (compatibility hook of the unchanged
                 // statistics specs): the error text replaces the rows and the next successful load restores them.
-                const content = document.getElementById('doctor-stats-content');
+                const content = this.sidebarStatsPanel ? this.sidebarStatsPanel.querySelector('#doctor-stats-content') : null;
                 if (content) {
                     const note = document.createElement('div');
                     note.className = 'doctor-stats-state doctor-stats-state--error';
