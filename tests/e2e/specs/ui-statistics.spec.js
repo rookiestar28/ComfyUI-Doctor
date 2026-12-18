@@ -656,6 +656,140 @@ for (const [theme, palette] of THEMES) {
   });
 }
 
+// Round 1 of the acceptance review (V1-V4): the rows that must read and draw as the board does. Pinned in zh_TW (the board's
+// language) so the copy is the board's own; the layout is measured in the browser as in the pins above.
+const ZH = { updated: '上次更新 ', note: '重置會清除所有錯誤歷史記錄，無法復原。', reset: '重置統計' };
+const clockOf = (page, timestamp) => page.evaluate((value) => new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }), timestamp);
+
+for (const [theme, palette] of THEMES) {
+  for (const renderer of RENDERERS) {
+    test.describe(`stats tab review round 1, ${theme} theme, ${renderer}`, () => {
+      test('V1 ST-01 and ST-11 copy: 「上次更新 <time>」, the reset note, and 「重置統計」 without an icon', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        const updated = ((await page.locator('#doctor-stats-updated').textContent()) || '').trim();
+        expect(updated.startsWith(ZH.updated), updated).toBe(true);
+        expect(updated.slice(ZH.updated.length), 'the clock is client text: shape only').toMatch(/\d/);
+        expect(((await page.locator('#doctor-stats-reset-row p').textContent()) || '').trim()).toBe(ZH.note);
+        const button = page.locator('#doctor-stats-reset-btn');
+        expect(((await button.textContent()) || '').trim()).toBe(ZH.reset);
+        expect(await button.locator('svg').count()).toBe(0);
+        await expect(button).toHaveClass(/doctor-btn--danger/);
+      });
+
+      test('V4 ST-09 the buffer count and the upload destination are one meta line above the three buttons', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        const meta = page.locator('#doctor-telemetry-stats');
+        await expect(meta).toHaveText('目前緩衝：12 個事件 · 上傳目的地：無（僅本地）');
+        const holders = await page.locator('#doctor-telemetry-panel').evaluate((panel) => [...panel.querySelectorAll('*')]
+          .filter((el) => el.textContent.includes('上傳目的地') && ![...el.children].some((child) => child.textContent.includes('上傳目的地')))
+          .map((el) => el.id));
+        expect(holders, 'the destination text lives in the one meta line only').toEqual(['doctor-telemetry-stats']);
+        const line = await rectOf(page, '#doctor-telemetry-stats');
+        const buttons = await rectOf(page, '#doctor-telemetry-view-btn');
+        expect(line.bottom, 'the meta line is above the button row').toBeLessThanOrEqual(buttons.top);
+        expect(await page.locator('#doctor-telemetry-stats > *').count(), 'a text line, not a group of elements').toBe(0);
+      });
+
+      test('V3 ST-08 before a refresh only the hint shows; after it the card has the board\'s two rows with the detail text inside them', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        const panel = page.locator('#doctor-trust-health-panel');
+        await expect(panel).toContainText('取得 /doctor/health 與插件信任報告（僅掃描）。');
+        expect(await panel.locator('[data-row]').count(), 'no rows before the first refresh').toBe(0);
+        await page.click('#doctor-trust-health-refresh-btn');
+        await expect(page.locator('#doctor-plugins-output')).toContainText('example.plugin');
+        await expect(panel.locator('[data-row]')).toHaveCount(2);
+        const health = panel.locator('[data-row="health"]');
+        const plugins = panel.locator('[data-row="plugins"]');
+        for (const row of [health, plugins]) {
+          await expect(row).toHaveClass(/\bdoctor-row\b/);
+          expect((await row.evaluate((el) => el.getBoundingClientRect().height))).toBeGreaterThanOrEqual(43.5);
+        }
+        expect(await plugins.evaluate((el) => getComputedStyle(el).borderTopWidth), 'a divider between the rows').toBe('1px');
+        // Row 1: the label, a status chip (ok tone for pipeline_status=ok, the board's 正常), and the detail text.
+        await expect(health.locator('.doctor-stats-label')).toHaveText('健康檢查');
+        const chip = health.locator('#doctor-health-status');
+        await expect(chip).toHaveClass(/\bdoctor-chip\b/);
+        await expect(chip).toHaveClass(/doctor-chip--ok/);
+        await expect(chip).toHaveText('正常');
+        const rowBox = await rectOf(page, '[data-row="health"]');
+        const chipBox = await rectOf(page, '#doctor-health-status');
+        near(rowBox.right, chipBox.right, 1);
+        const output = health.locator('#doctor-health-output');
+        for (const text of ['pipeline_status=ok', 'ssrf_blocked=1', 'dropped_logs=2']) await expect(output).toContainText(text);
+        // Row 2: the label and the plugin report (the list with its chips) inside #doctor-plugins-output.
+        await expect(plugins.locator('.doctor-stats-label')).toHaveText('插件信任報告');
+        const report = plugins.locator('#doctor-plugins-output');
+        await expect(report).toContainText('example.plugin');
+        await expect(report.locator('.doctor-chip', { hasText: 'untrusted' })).toHaveCount(1);
+      });
+
+      test('V3 ST-08 with no plugin the second row says 「找不到插件。」', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        await page.route('**/doctor/plugins', (route) => route.fulfill(json({
+          success: true, plugins: { config: { enabled: false, allowlist_count: 0, signature_required: false }, trust_counts: {}, plugins: [] },
+        })));
+        await page.click('#doctor-trust-health-refresh-btn');
+        await expect(page.locator('#doctor-trust-health-panel [data-row="plugins"]')).toHaveCount(1);
+        await expect(page.locator('#doctor-trust-health-panel [data-row="plugins"] #doctor-plugins-output')).toContainText('找不到插件。');
+      });
+    });
+  }
+
+  test.describe(`stats tab review round 1, ${theme} theme, island only`, () => {
+    test('V1 ST-04 the latest-error meta reads 「最近的錯誤：<name> · 節點 #<id>」 inline after the label; without a node it keeps the time', async ({ page }) => {
+      await openStats(page, { palette, renderer: 'island', lang: 'zh_TW' });
+      const meta = page.locator('#resolution-actions [data-role="latest-error"]');
+      await page.evaluate(() => window.app.Doctor.handleNewError({ last_error: 'RuntimeError: seed', error_summary: 'RuntimeError: seed', timestamp: '2026-12-18T17:00:00' }));
+      await expect(meta).toHaveCount(1);
+      const clock = await clockOf(page, '2026-12-18T17:00:00');
+      await expect(meta).toHaveText(`最近的錯誤：${clock}`);
+      await page.evaluate(() => window.app.Doctor.handleNewError({
+        last_error: 'RuntimeError: mock', error_summary: 'RuntimeError: mock', timestamp: '2026-12-18T17:19:48', node_context: { node_id: '99', node_name: 'LTXAVTextEncoderLoader' },
+      }));
+      await expect(meta).toHaveText('最近的錯誤：LTXAVTextEncoderLoader · 節點 #99');
+      const label = await rectOf(page, '#resolution-actions .doctor-stats-mark__head .doctor-stats-label');
+      const text = await rectOf(page, '#resolution-actions [data-role="latest-error"]');
+      expect(text.left - label.right, 'inline right after the label, left-aligned').toBeGreaterThanOrEqual(0);
+      expect(text.left - label.right, 'inline right after the label, left-aligned').toBeLessThanOrEqual(16);
+    });
+
+    test('V2 ST-07 the score box: a nested box holds the ring, 「健康度 N / 100」 and the chips; 「上次執行 <time>」 sits beside the card title', async ({ page }) => {
+      await openStats(page, { palette, renderer: 'island', lang: 'zh_TW', report: reportOf(82) });
+      const box = page.locator('#doctor-diagnostics-panel .doctor-nested:has(> #doctor-health-ring)');
+      await expect(box, 'the ring is a direct child of one nested score box').toHaveCount(1);
+      await expect(box).toContainText('健康度 82 / 100');
+      for (const id of ['diagnostics-critical-count', 'diagnostics-warning-count', 'diagnostics-info-count']) {
+        await expect(box.locator(`#${id}`), id).toHaveCount(1);
+      }
+      expect(await box.evaluate((el) => getComputedStyle(el).paddingTop + ' ' + getComputedStyle(el).paddingLeft)).toBe('12px 12px');
+      expect(await styleOf(page, '#doctor-diagnostics-panel .doctor-nested:has(> #doctor-health-ring)', ['background-color']))
+        .toEqual(await styleOf(page, '.doctor-nested:has(> #stats-total)', ['background-color']));
+      // The meta is in the card head, between the title and the Run button, and reads the clock the way ST-01 does.
+      const clock = await clockOf(page, Date.UTC(2026, 11, 18, 9, 21));
+      const meta = page.locator('#doctor-diagnostics-panel .doctor-stats-card-head [data-role="last-run"]');
+      await expect(meta).toHaveText(`上次執行 ${clock}`);
+      const title = await rectOf(page, '#doctor-diagnostics-panel .doctor-stats-card-head .doctor-stats-card-title');
+      const run = await rectOf(page, '#doctor-run-diagnostics-btn');
+      const last = await rectOf(page, '#doctor-diagnostics-panel [data-role="last-run"]');
+      expect(last.left).toBeGreaterThanOrEqual(title.right);
+      expect(last.right).toBeLessThanOrEqual(run.left);
+      near((last.top + last.bottom) / 2, (title.top + title.bottom) / 2, 8);
+      // No issue-count line (問題 (N)), no duration.
+      const panelText = (await page.locator('#doctor-diagnostics-panel').innerText());
+      expect(panelText).not.toMatch(/問題\s*\(\d+\)/);
+      expect(panelText).not.toMatch(/\d+ms/);
+    });
+
+    test('V2 ST-07 the en wording: 「Last run <time>」 and 「Health N / 100」, and no Issues (N) line', async ({ page }) => {
+      await openStats(page, { palette, renderer: 'island', lang: 'en', report: reportOf(82) });
+      const clock = await clockOf(page, Date.UTC(2026, 11, 18, 9, 21));
+      await expect(page.locator('#doctor-diagnostics-panel [data-role="last-run"]')).toHaveText(`Last run ${clock}`);
+      await expect(page.locator('#doctor-diagnostics-panel .doctor-nested:has(> #doctor-health-ring)')).toContainText('Health 82 / 100');
+      expect(await page.locator('#doctor-diagnostics-panel').innerText()).not.toMatch(/Issues\s*\(\d+\)/);
+    });
+  });
+}
+
 // PF23-1: the vanilla fallback relabels the totals on a language change through `doctorUI.updateStatisticsPanel`. This is the
 // pin that must be GREEN at the base and stay GREEN after the markup moves: it finds the label as the sibling of the value.
 for (const [theme, palette] of THEMES) {
