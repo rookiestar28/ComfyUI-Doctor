@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ICON_NAMES, iconSvg } from '../../web/utils/doctor_icons.js';
 
 const EXPECTED = [
-    'bolt', 'check', 'chat', 'chevronDown', 'chevronRight', 'close', 'externalLink', 'eyeOff', 'info', 'lightbulb',
+    'bolt', 'check', 'chat', 'chevronDown', 'chevronRight', 'close', 'copy', 'externalLink', 'eyeOff', 'info', 'lightbulb',
     'locate', 'locateTarget', 'lock', 'minusCircle', 'refresh', 'regenerate', 'sparkle', 'sparkleSingle', 'stethoscope',
     'stop', 'trash', 'warning',
 ];
