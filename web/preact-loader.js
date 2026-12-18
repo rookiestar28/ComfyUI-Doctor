@@ -79,7 +79,7 @@ export function getLoadError() {
  * Load Preact and related libraries.
  * Uses single-instance pattern to avoid multiple Preact instances.
  *
- * @returns {Promise<{h, render, Fragment, Component, createContext, useState, useEffect, useRef, useCallback, useMemo, signal, computed, effect, html}>}
+ * @returns {Promise<{h, render, Fragment, Component, createContext, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, signal, computed, effect, html}>}
  */
 export async function loadPreact() {
     // Return cached result if already loaded
@@ -178,6 +178,7 @@ function buildExports() {
         // Hooks
         useState: cachedHooks.useState,
         useEffect: cachedHooks.useEffect,
+        useLayoutEffect: cachedHooks.useLayoutEffect,
         useRef: cachedHooks.useRef,
         useCallback: cachedHooks.useCallback,
         useMemo: cachedHooks.useMemo,
