@@ -470,18 +470,22 @@ for (const [theme, palette] of THEMES) {
           bodies.push(route.request().postDataJSON());
           return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'destination_not_allowed' }) });
         });
-        const lastNote = () => page.locator('#doctor-messages .doctor-chat-message.error, #doctor-messages .doctor-chat-message.assistant').last().innerText();
+        const notes = page.locator('#doctor-messages .doctor-chat-message.error, #doctor-messages .doctor-chat-message.assistant');
+        const lastNote = () => notes.last().innerText();
         await page.click('#doctor-regenerate-btn');
         await expect.poll(() => bodies.length).toBe(2);
         await expectIdle(page, renderer);
         await expect.poll(lastNote).not.toBe('an answer first');
         const viaRegenerate = await lastNote();
         expect(viaRegenerate.trim().length).toBeGreaterThan(0);
+        const before = await notes.count();
         await ask(page, 'the question');
         await expect.poll(() => bodies.length).toBe(3);
         await expectIdle(page, renderer);
-        const viaSend = await lastNote();
-        expect(viaRegenerate).toBe(viaSend);
+        // Send adds exactly one new note, and (the island fills a bubble's text in an effect) its text settles to the
+        // Regenerate note's text.
+        await expect(notes).toHaveCount(before + 1);
+        await expect.poll(lastNote).toBe(viaRegenerate);
         // Both requests carried the same question and the same other fields.
         expect(bodies[1].messages.at(-1)).toEqual(bodies[2].messages.at(-1));
         expect(bodies[1].privacy_mode).toBe(bodies[2].privacy_mode);
