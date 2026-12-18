@@ -179,14 +179,27 @@ export class FixHandler {
                 : (i18n?.fix_apply_tooltip || 'Apply parameter fix');
             btn.dataset.fixIndex = index;
 
-            // Render-time view only, and deliberately NOT the `disabled` property: the open workflow can
-            // change after this paint in either direction, and a disabled button cannot be clicked again
-            // without a re-render. applyFix re-checks at click time and is the only enforcement.
-            if (this.isOtherWorkflow(fixContext)) {
-                btn.setAttribute('aria-disabled', 'true');
-                btn.style.opacity = '0.5';
-                btn.title = i18n?.fix_error_other_workflow || FALLBACK_ERRORS.fix_error_other_workflow;
-            }
+            // The mark is a view only, and deliberately NOT the `disabled` property: Doctor does not
+            // observe workflow switches, so a paint-time mark goes stale in both directions and a
+            // disabled button cannot be clicked again without a re-render. It is therefore refreshed
+            // when the pointer or focus arrives, so the state shown is the state at interaction time.
+            // applyFix re-checks at click time and remains the only enforcement.
+            const defaultTitle = btn.title;
+            const refreshMark = () => {
+                if (btn.disabled || btn.classList.contains('applied')) return;
+                if (this.isOtherWorkflow(fixContext)) {
+                    btn.setAttribute('aria-disabled', 'true');
+                    btn.style.opacity = '0.5';
+                    btn.title = i18n?.fix_error_other_workflow || FALLBACK_ERRORS.fix_error_other_workflow;
+                } else {
+                    btn.removeAttribute('aria-disabled');
+                    btn.style.opacity = '';
+                    btn.title = defaultTitle;
+                }
+            };
+            refreshMark();
+            btn.addEventListener('pointerenter', refreshMark);
+            btn.addEventListener('focus', refreshMark);
             btn.onclick = () => this.applyFix(fix, btn, i18n, fixContext);
             container.appendChild(btn);
         });

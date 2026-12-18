@@ -197,10 +197,28 @@ test.describe('Workflow ownership of Locate and Fix', () => {
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     await expect(button).toHaveAttribute('title', /different workflow/);
 
+    // Doctor does not observe the switch: arriving at the button refreshes the mark (C-88-4).
     await page.evaluate(() => window.__wf.open('a'));
+    await button.hover();
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(button).not.toHaveAttribute('title', /different workflow/);
     await button.click();
     await expect(button).toHaveClass(/applied/);
     expect(await page.evaluate(() => window.__wf.steps())).toEqual({ a: 10, b: 30 });
+  });
+
+  test('R88-T4: an unmarked button is marked when the pointer arrives after the workflow changed', async ({ page }) => {
+    await openHarness(page);
+    await installWorkflows(page);
+    await raiseError(page, { promptId: 'p-a', workflowId: WF_A, message: 'fix probe stale' });
+    await ask(page, 'how do I fix this?');
+    const button = fixButtons(page).first();
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    await page.evaluate(() => window.__wf.open('b'));
+    await button.hover();
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(button).toHaveAttribute('title', /different workflow/);
+    expect(await page.evaluate(() => window.__wf.steps())).toEqual({ a: 20, b: 30 });
   });
 
   test('R88-T4: an older reply keeps its own workflow after a newer error from another workflow arrives', async ({ page }) => {
