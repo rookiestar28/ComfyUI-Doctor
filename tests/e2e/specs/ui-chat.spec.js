@@ -146,12 +146,14 @@ const shapeOf = (page, selector) => page.locator(selector).first().evaluate((roo
 for (const [theme, palette] of THEMES) {
   for (const renderer of RENDERERS) {
     test.describe(`chat tab, ${theme} theme, ${renderer}`, () => {
-      test('the pane is a surface with the board column: 16 px padding and 16 px between blocks, no inline style', async ({ page }) => {
+      test('the pane is a surface with the board column: 16 px between blocks, no stacked page padding, no inline style', async ({ page }) => {
         await openChat(page, { palette, renderer });
         await raise(page);
         await expect(page.locator('#doctor-tab-chat')).toHaveClass(/\bdoctor-surface\b/);
         const column = await styleOf(page, '#doctor-tab-chat > .doctor-chat', ['display', 'flex-direction', 'row-gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left']);
-        expect(column).toMatchObject({ display: 'flex', 'flex-direction': 'column', 'row-gap': '16px', 'padding-top': '16px', 'padding-right': '16px', 'padding-bottom': '16px', 'padding-left': '16px' });
+        // The page padding (16 px top, left and right, SH-06) is supplied once by `#doctor-tab-content`; the column adds
+        // only the 16 px under the composer. Padding here too would stack to 32 px (cards 496 px instead of the board's 528).
+        expect(column).toMatchObject({ display: 'flex', 'flex-direction': 'column', 'row-gap': '16px', 'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '16px', 'padding-left': '0px' });
         expect(await styleOf(page, '#doctor-tab-chat', ['font-size', 'line-height'])).toEqual({ 'font-size': '13px', 'line-height': '18px' });
         // G-5: no inline style on the chat markup. Rendered markdown (copy buttons of the shared renderer) is not chat markup.
         const inline = await page.evaluate(() => [...document.querySelectorAll('#doctor-tab-chat [style]')]
@@ -160,6 +162,72 @@ for (const [theme, palette] of THEMES) {
         // The ids and classes other specs and code depend on are kept.
         for (const selector of ['#doctor-messages', '#doctor-input', '#doctor-send-btn', '#doctor-clear-btn', '#doctor-error-context', '#doctor-sanitization-status', '#doctor-provider-quick-switch', '#doctor-provider-quick-status', '#doctor-analyze-btn']) {
           expect(await page.locator(selector).count(), selector).toBe(1);
+        }
+      });
+
+      test('SH-06 the column is the board width: 528 px cards in the 560 px sidebar, flush with the pane (no stacked padding)', async ({ page }) => {
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await showPrivacyChips(page, renderer);
+        const content = await rect(page, '#doctor-tab-content');
+        const pane = await rect(page, '#doctor-tab-chat');
+        near(content.width, 560, 0.5);
+        near(pane.width, 528, 0.5);
+        near(pane.left - content.left, 16, 0.5);
+        const card = await rect(page, '#doctor-error-context .doctor-chat-error');
+        near(card.width, 528, 0.5);
+        near(card.left, pane.left, 0.5);
+        const composer = await rect(page, '.doctor-chat-composer');
+        near(composer.width, 528, 0.5);
+        near(composer.left, pane.left, 0.5);
+        near((await rect(page, '.doctor-chat-privacy')).left, pane.left, 0.5);
+        near((await rect(page, '.doctor-chat-privacy')).right, pane.right, 0.5);
+        // 16 px under the composer (the board), and the first block starts at the top of the pane (the 16 px gap below
+        // the title bar is the content padding).
+        near(pane.bottom - composer.bottom, 16, 1);
+        near((await rect(page, '.doctor-chat-privacy')).top, pane.top, 0.5);
+      });
+
+      test('with the side padding gone, the focus ring of every chat control is drawn inside the clipped column', async ({ page }) => {
+        // `.doctor-chat` clips horizontally (overflow-x: hidden): a ring that is drawn outside the box of an edge-flush
+        // control, such as the provider select at the right edge, would be cut. The ring extent is read from the
+        // computed outline and box-shadow of the focused control.
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await showPrivacyChips(page, renderer);
+        const controls = ['#doctor-provider-quick-switch', '#doctor-chat-locate-btn', '#doctor-analyze-btn', '#doctor-error-context summary', '#doctor-input', '#doctor-clear-btn', '#doctor-send-btn'];
+        for (const selector of controls) {
+          const control = page.locator(selector).first();
+          await control.focus();
+          // Keyboard modality, so that :focus-visible matches (a script focus after a pointer press would not).
+          await page.keyboard.press('Shift+Tab');
+          await page.keyboard.press('Tab');
+          const result = await control.evaluate((el) => {
+            const column = el.closest('.doctor-chat').getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            let outset = { left: 0, right: 0, top: 0, bottom: 0 };
+            const grow = (next) => { outset = { left: Math.max(outset.left, next.left), right: Math.max(outset.right, next.right), top: Math.max(outset.top, next.top), bottom: Math.max(outset.bottom, next.bottom) }; };
+            if (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) {
+              const reach = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset || '0'));
+              grow({ left: reach, right: reach, top: reach, bottom: reach });
+            }
+            for (const shadow of style.boxShadow.split(/,(?![^(]*\))/)) {
+              if (!shadow.trim() || shadow.trim() === 'none' || /inset/.test(shadow)) continue;
+              const lengths = [...shadow.matchAll(/(-?[\d.]+)px/g)].map((m) => parseFloat(m[1]));
+              const [ox = 0, oy = 0, blur = 0, spread = 0] = lengths;
+              grow({ left: Math.max(0, spread + blur - ox), right: Math.max(0, spread + blur + ox), top: Math.max(0, spread + blur - oy), bottom: Math.max(0, spread + blur + oy) });
+            }
+            return {
+              focusVisible: el.matches(':focus-visible'),
+              outset,
+              inside: { left: box.left - outset.left - column.left, right: column.right - (box.right + outset.right), top: box.top - outset.top - column.top },
+            };
+          });
+          expect(result.focusVisible, `${selector} shows a keyboard focus ring`).toBe(true);
+          expect(Math.max(result.outset.left, result.outset.right), `${selector} has a ring`).toBeGreaterThan(0);
+          expect(result.inside.left, `${selector}: ring clear of the left clip edge`).toBeGreaterThanOrEqual(-0.5);
+          expect(result.inside.right, `${selector}: ring clear of the right clip edge`).toBeGreaterThanOrEqual(-0.5);
         }
       });
 
