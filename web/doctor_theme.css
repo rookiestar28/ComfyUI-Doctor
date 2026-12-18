@@ -690,6 +690,429 @@
   height: 14px;
 }
 
+/* ── hidden elements ───────────────────────────────────────────────────────────────────────────────── */
+/* GUARD: the `hidden` attribute must keep computing `display: none` inside a surface. Every primitive sets its own
+   `display` (`.doctor-btn` is inline-flex, `.doctor-card` flex), and an author `display` beats the browser's own
+   `[hidden]` rule, so without this rule a hidden Stop button, notice or chip stays on screen. State is carried by
+   the attribute, never by an inline style. Do not remove this rule or weaken it to `display: none` without
+   `!important`: the primitives' selectors are more specific than the user-agent rule and would win again. */
+.doctor-surface [hidden] {
+  display: none !important;
+}
+
+/* Visually hidden, still read by assistive technology and by text queries (not `display: none`, not `aria-hidden`). */
+.doctor-surface .doctor-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── chat tab (F22) ────────────────────────────────────────────────────────────────────────────────── */
+/* The pane is the surface owner (its height and overflow come from the tab-pane rules); the wrapper `.doctor-chat`
+   is its one child and the board's 16 px column. */
+.doctor-surface .doctor-chat {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--doctor-space-4);
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--doctor-space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.doctor-surface .doctor-chat-privacy,
+.doctor-surface .doctor-chat-slot,
+.doctor-surface .doctor-chat-composer {
+  flex: none;
+  min-width: 0;
+}
+.doctor-surface .doctor-chat .chat-messages {
+  flex: 1 1 0;
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--doctor-space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.doctor-surface .doctor-chat-empty,
+.doctor-surface .doctor-chat-message,
+.doctor-surface .doctor-chat-ai {
+  flex: none;
+}
+.doctor-surface .doctor-chat .doctor-btn {
+  min-width: 0;
+}
+.doctor-surface .doctor-chat .doctor-btn .doctor-icon {
+  width: 16px;
+  height: 16px;
+}
+.doctor-surface .doctor-chat-icon,
+.doctor-surface .doctor-chat-select__icon {
+  display: contents;
+}
+.doctor-surface .doctor-chat-btn__label,
+.doctor-surface .doctor-fix-btn__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Privacy row: two chips at the left (they truncate, never wrap) and the 168 px provider select at the right. */
+.doctor-surface .doctor-chat-privacy {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--doctor-space-2);
+  height: var(--doctor-control-height);
+}
+.doctor-surface .doctor-chat-privacy__chips {
+  display: flex;
+  align-items: center;
+  gap: var(--doctor-space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.doctor-surface .doctor-chat .doctor-chip {
+  min-width: 0;
+  max-width: 100%;
+}
+.doctor-surface .doctor-chat-chip--icon::before {
+  display: none;
+}
+.doctor-surface .doctor-chat-chip--icon .doctor-icon {
+  width: 12px;
+  height: 12px;
+}
+.doctor-surface .doctor-chat-chip__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doctor-surface .doctor-chat-select {
+  position: relative;
+  flex: none;
+  width: 168px;
+  height: var(--doctor-control-height);
+  margin-left: auto;
+}
+.doctor-surface .doctor-chat-select .doctor-select {
+  display: block;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+}
+.doctor-surface .doctor-chat-select__chevron {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  margin-top: calc(var(--doctor-select-chevron) / -2);
+  pointer-events: none;
+}
+
+/* Cards: header row, title, mono wells. */
+.doctor-surface .doctor-chat-card__head {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--doctor-space-2);
+  height: 20px;
+  min-width: 0;
+}
+.doctor-surface .doctor-chat-card__meta,
+.doctor-surface .doctor-chat-card__category {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-chat-card__category {
+  margin-left: auto;
+}
+.doctor-surface .doctor-chat-card__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--doctor-font-label) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-chat-ai .doctor-chat-card__head > .doctor-chat-card__meta,
+.doctor-surface .doctor-chat-ai .doctor-chat-card__head > .doctor-chip {
+  margin-left: auto;
+}
+.doctor-surface .doctor-chat-ai__icon {
+  width: 16px;
+  height: 16px;
+  color: var(--doctor-accent-ink);
+}
+.doctor-surface .doctor-chat-card__title {
+  font: var(--doctor-font-title) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+  overflow-wrap: anywhere;
+}
+.doctor-surface .doctor-chat-card__error,
+.doctor-surface .doctor-chat-card__full-text {
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: var(--doctor-radius-control);
+  font: var(--doctor-font-mono-size) var(--doctor-font-mono);
+  color: var(--doctor-text-secondary);
+  background: var(--doctor-surface-well);
+  box-shadow: var(--doctor-field-ring);
+  overflow-wrap: anywhere;
+}
+.doctor-surface .doctor-chat-card__full-text {
+  margin-top: var(--doctor-space-2);
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.doctor-surface .doctor-chat-card__full > .doctor-disclosure {
+  min-height: 20px;
+  width: fit-content;
+  gap: 6px;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-chat-card__full .doctor-disclosure__chevron {
+  width: 12px;
+  height: 12px;
+}
+.doctor-surface .doctor-chat-card__full[open] .doctor-disclosure__chevron {
+  transform: rotate(90deg);
+}
+.doctor-surface .doctor-chat-suggestion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-chat-suggestion__icon,
+.doctor-surface .doctor-fix-box__icon {
+  margin-top: 0;
+}
+/* The lightbulb and the locate icon use the workflow category ink (the board's amber); the bolt of the fix box
+   uses the warning status ink. Existing tokens, no new colour. */
+.doctor-surface .doctor-chat-suggestion__icon {
+  color: var(--doctor-category-workflow);
+}
+.doctor-surface .doctor-chat-suggestion__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doctor-surface .doctor-chat-suggestion__label {
+  font-weight: 600;
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-chat-notice {
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-status-warn);
+}
+
+/* Message list. */
+.doctor-surface .doctor-chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--doctor-space-2);
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-chat-empty .doctor-icon {
+  width: 32px;
+  height: 32px;
+}
+.doctor-surface .doctor-chat-empty__title {
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-chat-empty__hint {
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+}
+.doctor-surface .doctor-chat-message {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doctor-surface .doctor-chat-message.user {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: var(--doctor-radius-card);
+  color: var(--doctor-text-primary);
+  background: var(--doctor-surface-raised);
+  white-space: pre-wrap;
+}
+.doctor-surface .doctor-chat-message.system {
+  align-self: center;
+  max-width: 100%;
+  text-align: center;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-chat-message.error {
+  align-self: stretch;
+  padding: 10px 14px;
+  border-radius: var(--doctor-radius-card);
+  color: var(--doctor-status-error-text);
+  background: var(--doctor-status-error-tint);
+  white-space: pre-wrap;
+}
+.doctor-surface .doctor-chat-message.assistant {
+  font: var(--doctor-font-body) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-chat-message--plain {
+  white-space: pre-wrap;
+}
+.doctor-surface .doctor-chat-message.assistant > :not(:first-child) {
+  margin-top: var(--doctor-space-2);
+}
+.doctor-surface .doctor-chat-message.assistant p,
+.doctor-surface .doctor-chat-message.assistant h1,
+.doctor-surface .doctor-chat-message.assistant h2,
+.doctor-surface .doctor-chat-message.assistant h3,
+.doctor-surface .doctor-chat-message.assistant h4 {
+  margin: 0;
+}
+.doctor-surface .doctor-chat-message.assistant h1,
+.doctor-surface .doctor-chat-message.assistant h2,
+.doctor-surface .doctor-chat-message.assistant h3,
+.doctor-surface .doctor-chat-message.assistant h4,
+.doctor-surface .doctor-chat-message.assistant strong {
+  font-weight: 600;
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-chat-message.assistant h1,
+.doctor-surface .doctor-chat-message.assistant h2,
+.doctor-surface .doctor-chat-message.assistant h3,
+.doctor-surface .doctor-chat-message.assistant h4 {
+  font: var(--doctor-font-body) var(--doctor-font-stack);
+  font-weight: 600;
+}
+.doctor-surface .doctor-chat-message.assistant ol,
+.doctor-surface .doctor-chat-message.assistant ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+.doctor-surface .doctor-chat-message.assistant code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font: var(--doctor-font-mono-size) var(--doctor-font-mono);
+  background: var(--doctor-surface-well);
+}
+.doctor-surface .doctor-chat-message.assistant pre {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--doctor-radius-control);
+  background: var(--doctor-surface-well);
+  box-shadow: var(--doctor-field-ring);
+  overflow-x: auto;
+}
+.doctor-surface .doctor-chat-message.assistant pre code {
+  padding: 0;
+  background: none;
+}
+
+/* Suggested fix box (island only: the fallback has no fix detection). */
+.doctor-surface .doctor-fix-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--doctor-space-2);
+}
+.doctor-surface .doctor-fix-container + .doctor-fix-container {
+  margin-top: var(--doctor-space-2);
+}
+.doctor-surface .doctor-fix-box__head {
+  display: flex;
+  align-items: center;
+  gap: var(--doctor-space-2);
+  height: 20px;
+}
+.doctor-surface .doctor-fix-box__icon {
+  width: 16px;
+  height: 16px;
+  color: var(--doctor-status-warn);
+}
+.doctor-surface .doctor-fix-box__title {
+  font: var(--doctor-font-label) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-fix-desc {
+  font: var(--doctor-font-mono-size) var(--doctor-font-mono);
+  color: var(--doctor-text-secondary);
+  overflow-wrap: anywhere;
+}
+.doctor-surface .doctor-fix-btn {
+  max-width: 100%;
+}
+.doctor-surface .doctor-fix-btn.error {
+  color: var(--doctor-status-error-text);
+}
+.doctor-surface .doctor-fix-btn.applied {
+  color: var(--doctor-status-ok);
+}
+.doctor-surface .doctor-btn[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+/* Composer. */
+.doctor-surface .doctor-chat-input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 72px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--doctor-radius-control);
+  font: var(--doctor-font-body) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+  background: var(--doctor-surface-well);
+  box-shadow: var(--doctor-field-ring);
+  resize: none;
+  overflow-y: auto;
+}
+.doctor-surface .doctor-chat-input::placeholder {
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-chat-input:focus-visible {
+  outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
+  outline-offset: var(--doctor-focus-offset);
+}
+.doctor-surface .doctor-chat-input:disabled {
+  color: var(--doctor-text-disabled);
+}
+.doctor-surface .doctor-chat-hint {
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-chat-composer .doctor-btn .doctor-icon {
+  width: 14px;
+  height: 14px;
+}
+.doctor-surface .doctor-chat-ai .doctor-btn-row .doctor-icon {
+  width: 14px;
+  height: 14px;
+}
+
 /* ── fallbacks ─────────────────────────────────────────────────────────────────────────────────────── */
 @media (prefers-reduced-transparency: reduce) {
   .doctor-surface .doctor-glass {

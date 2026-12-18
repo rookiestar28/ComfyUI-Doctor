@@ -7,11 +7,20 @@
 
 import { getComfyRootGraph, markComfyGraphDirty, resolveComfyFixTargetNode } from "./comfyui_frontend_compat.js";
 import { evaluateOwnership, resolveOwnedTarget } from "./utils/workflow_ownership.js";
+import { iconSvg } from "./utils/doctor_icons.js";
 
 export const FIX_TEXT_MAX_LENGTH = 4096;
 const SAFE_WIDGET_TYPES = ['number', 'slider', 'combo', 'text', 'toggle', 'converted-widget'];
 // Plain decimal numbers only: no hex, no partial parses ("12abc"), no blanks.
 const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** Replace the content of a fix button by one label span (text only: fix and error strings are never markup). */
+function setFixButtonLabel(button, text) {
+    const label = document.createElement('span');
+    label.className = 'doctor-fix-btn__label';
+    label.textContent = text;
+    button.replaceChildren(label);
+}
 
 function invalid(errorKey) {
     return { ok: false, errorKey };
@@ -159,21 +168,43 @@ export class FixHandler {
      */
     renderFixButtons(messageDiv, fixData, i18n, fixContext = null) {
         const container = document.createElement('div');
-        container.className = 'doctor-fix-container';
+        container.className = 'doctor-fix-container doctor-nested';
+
+        // Box header: the bolt icon (a fixed, trusted markup string) and the title.
+        const head = document.createElement('div');
+        head.className = 'doctor-fix-box__head';
+        const icon = document.createElement('span');
+        icon.innerHTML = iconSvg('bolt', { className: 'doctor-fix-box__icon' });
+        const title = document.createElement('span');
+        title.className = 'doctor-fix-box__title';
+        title.textContent = i18n?.fix_box_title || 'Suggested fix';
+        head.append(...icon.childNodes, title);
+        container.appendChild(head);
 
         fixData.fixes.forEach((fix, index) => {
+            const item = document.createElement('div');
+            item.className = 'doctor-fix-item';
             const btn = document.createElement('button');
-            btn.className = 'doctor-fix-btn';
+            btn.type = 'button';
+            btn.className = 'doctor-fix-btn doctor-btn';
 
-            // Format button text with i18n support
-            const fromText = fix.from !== undefined ? ` ${String(fix.from)} →` : '';
-            const buttonText = i18n?.fix_apply_button
-                ? `${i18n.fix_apply_button}: ${fix.widget}${fromText} ${String(fix.to)}`
-                : `⚡ Apply: ${fix.widget}${fromText} ${String(fix.to)}`;
+            // The change is shown once as mono text, and once inside the button as visually hidden text so the
+            // button's accessible name (and its text content, which the fix specs read) names the change.
+            const fromText = fix.from !== undefined ? ` ${String(fix.from)} \u2192` : '';
+            const change = `${fix.widget}${fromText} ${String(fix.to)}`;
 
             // CRITICAL: fix fields are LLM-controlled and prompt-injectable; never parse them as HTML
-            // (innerHTML here executed injected handlers in the ComfyUI origin).
-            btn.textContent = buttonText;
+            // (innerHTML here executed injected handlers in the ComfyUI origin). Everything below is textContent.
+            const desc = document.createElement('div');
+            desc.className = 'doctor-fix-desc';
+            desc.textContent = change;
+            const label = document.createElement('span');
+            label.className = 'doctor-fix-btn__label';
+            label.textContent = i18n?.fix_apply_button || 'Apply';
+            const hiddenChange = document.createElement('span');
+            hiddenChange.className = 'doctor-sr-only';
+            hiddenChange.textContent = change;
+            btn.append(label, ' ', hiddenChange);
             btn.title = typeof fix.reason === 'string' && fix.reason
                 ? fix.reason
                 : (i18n?.fix_apply_tooltip || 'Apply parameter fix');
@@ -183,17 +214,16 @@ export class FixHandler {
             // observe workflow switches, so a paint-time mark goes stale in both directions and a
             // disabled button cannot be clicked again without a re-render. It is therefore refreshed
             // when the pointer or focus arrives, so the state shown is the state at interaction time.
-            // applyFix re-checks at click time and remains the only enforcement.
+            // applyFix re-checks at click time and remains the only enforcement. The dimmed look is the
+            // stylesheet's `[aria-disabled="true"]` rule, never an inline style.
             const defaultTitle = btn.title;
             const refreshMark = () => {
                 if (btn.disabled || btn.classList.contains('applied')) return;
                 if (this.isOtherWorkflow(fixContext)) {
                     btn.setAttribute('aria-disabled', 'true');
-                    btn.style.opacity = '0.5';
                     btn.title = i18n?.fix_error_other_workflow || FALLBACK_ERRORS.fix_error_other_workflow;
                 } else {
                     btn.removeAttribute('aria-disabled');
-                    btn.style.opacity = '';
                     btn.title = defaultTitle;
                 }
             };
@@ -201,7 +231,12 @@ export class FixHandler {
             btn.addEventListener('pointerenter', refreshMark);
             btn.addEventListener('focus', refreshMark);
             btn.onclick = () => this.applyFix(fix, btn, i18n, fixContext);
-            container.appendChild(btn);
+
+            const row = document.createElement('div');
+            row.className = 'doctor-btn-row doctor-btn-row--end';
+            row.appendChild(btn);
+            item.append(desc, row);
+            container.appendChild(item);
         });
 
         messageDiv.appendChild(container);
@@ -224,8 +259,7 @@ export class FixHandler {
         try {
             button.disabled = true;
             button.removeAttribute('aria-disabled');
-            button.style.opacity = '';
-            button.textContent = i18n?.fix_applying || 'Applying...';
+            setFixButtonLabel(button, i18n?.fix_applying || 'Applying...');
 
             // IMPORTANT (R88): the node id in a fix refers to the workflow the question was asked about.
             // Resolving it against whichever workflow is open now would write another workflow's widget
@@ -296,8 +330,8 @@ export class FixHandler {
             markComfyGraphDirty(this.app, false, true);
 
             // Success state
-            button.className = 'doctor-fix-btn applied';
-            button.textContent = i18n?.fix_applied || '✓ Applied';
+            button.className = 'doctor-fix-btn doctor-btn applied';
+            setFixButtonLabel(button, i18n?.fix_applied || 'Applied');
 
             // Flash node highlight
             this.flashNodeHighlight(node);
@@ -308,8 +342,9 @@ export class FixHandler {
 
         } catch (error) {
             console.error('[FixHandler] Apply failed:', error);
-            button.className = 'doctor-fix-btn error';
-            button.textContent = `✗ ${error.message}`;
+            button.className = 'doctor-fix-btn doctor-btn error';
+            setFixButtonLabel(button, String(error.message));
+            button.title = String(error.message);
         }
     }
 

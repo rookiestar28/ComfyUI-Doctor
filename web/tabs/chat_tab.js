@@ -9,6 +9,12 @@ import { activateChatIsland, renderChatIsland, unmountChatIsland } from "../chat
 import { isPreactEnabled } from "../preact-loader.js";
 import { applyProviderQuickSwitch, getProviderQuickSwitchState } from "../llm_provider_quick_switch.js";
 import { doctorContext } from "../doctor_state.js";
+import { getDoctorBooleanSetting } from "../comfyui_frontend_compat.js";
+import { t } from "../utils/i18n_fallback.js";
+import {
+    emptyStateInnerHtml, escapeHtml, privacyChipsHtml, providerSelectInnerHtml,
+} from "../utils/doctor_chat_markup.js";
+import { iconSvg } from "../utils/doctor_icons.js";
 
 // R85: which containers hold the vanilla fallback, which a late Preact island took over, and which it was
 // refused. WeakSets: a destroyed sidebar container must not be kept alive by this bookkeeping.
@@ -80,6 +86,10 @@ register({
 export async function render(container) {
     const doctorUI = app.Doctor;
 
+    // F22: the chat pane is a restyled surface (the sidebar shell and the other panes are not). The pane keeps
+    // the tab-pane rules of the sidebar for its height and overflow; this class only opts it into the theme.
+    container.classList.add('doctor-surface');
+
     // 5C.1: Use registry for mount - it handles Preact and fallback automatically
     // Attempt Preact via Registry
     const success = await mount('chat', container, { uiText: doctorUI.uiText });
@@ -94,8 +104,6 @@ export async function render(container) {
     if (success) {
         // 5B.1: Set island active flag to gate DoctorUI DOM updates
         doctorUI.chatIslandActive = true;
-        // Styles for container
-        container.style.cssText = 'display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;';
         // Clear vanilla references so DoctorUI doesn't try to manipulate removed DOM.
         doctorUI.sidebarErrorContext = null;
         doctorUI.sidebarSanitizationStatus = null;
@@ -149,6 +157,10 @@ export function onActivate(container) {
     if (statusEl && doctorUI.updateSanitizationStatusVanilla) {
         doctorUI.updateSanitizationStatusVanilla(statusEl);
     }
+
+    // The include-workflow setting is changed on another tab, so the hint is read again on every show.
+    const hint = container.querySelector('#doctor-chat-hint');
+    if (hint) hint.hidden = getDoctorBooleanSetting("Doctor.Behavior.IncludeWorkflowContext", false, app);
 }
 
 function clearOwnedVanillaReferences(doctorUI, container, owned = null) {
@@ -195,61 +207,59 @@ function clearOwnedVanillaReferences(doctorUI, container, owned = null) {
 
 function renderVanilla(container) {
     const doctorUI = app.Doctor;
-    // Container fills parent flex container and uses column layout
-    container.style.cssText = 'display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;';
+    const uiText = doctorUI.uiText;
+    // One wrapper carries the board's column; it is NOT `.chat-island`, which marks the Preact renderer.
+    const root = document.createElement('div');
+    root.className = 'doctor-chat';
 
-    // 0. LLM Provider Quick Switch
-    container.appendChild(createProviderQuickSwitch());
-
-    // 1. Error Context Area
-    const errorContext = document.createElement('div');
-    errorContext.id = 'doctor-error-context';
-    errorContext.style.cssText = 'flex-shrink: 0; border-bottom: 1px solid var(--border-color, #444); display: none;';
-    container.appendChild(errorContext);
-
-    // 2. Sanitization Status Bar
+    // 0. Privacy row: the two chips (the sanitization status) and the provider quick switch.
+    const privacy = document.createElement('div');
+    privacy.className = 'doctor-chat-privacy';
     const sanitizationStatus = document.createElement('div');
     sanitizationStatus.id = 'doctor-sanitization-status';
-    sanitizationStatus.style.cssText = `
-        flex-shrink: 0;
-        background: rgba(76, 175, 80, 0.1);
-        border-bottom: 1px solid var(--border-color, #444);
-        padding: 6px 10px;
-        font-size: 11px;
-        color: #888;
-        display: none;
-    `;
-    container.appendChild(sanitizationStatus);
+    sanitizationStatus.className = 'doctor-chat-privacy__chips sanitization-status';
+    sanitizationStatus.hidden = true;
+    privacy.appendChild(sanitizationStatus);
+    const providerStatus = document.createElement('span');
+    providerStatus.id = 'doctor-provider-quick-status';
+    providerStatus.className = 'doctor-sr-only';
+    providerStatus.textContent = getProviderQuickSwitchState(app).baseUrl || '';
+    privacy.appendChild(createProviderQuickSwitch(providerStatus));
+    privacy.appendChild(providerStatus);
+    root.appendChild(privacy);
 
-    // 3. Messages Area
+    // 1. Error Context Area (filled by DoctorUI.updateSidebarTab)
+    const errorContext = document.createElement('div');
+    errorContext.id = 'doctor-error-context';
+    errorContext.className = 'doctor-chat-slot';
+    errorContext.hidden = true;
+    root.appendChild(errorContext);
+
+    // 2. Messages Area
     const messages = document.createElement('div');
     messages.id = 'doctor-messages';
-    messages.style.cssText = 'flex: 1 1 0; overflow-y: auto; overflow-x: hidden; padding: 10px; min-height: 0;';
+    messages.className = 'chat-messages';
+    messages.innerHTML = `<div class="doctor-chat-empty">${emptyStateInnerHtml(uiText, 'idle')}</div>`;
+    root.appendChild(messages);
 
-    messages.innerHTML = `
-        <div style="text-align: center; padding: 40px 20px; color: #888;">
-            <div style="font-size: 48px; margin-bottom: 10px;">✅</div>
-            <div>${doctorUI.getUIText('no_errors_detected')}</div>
-            <div style="margin-top: 5px; font-size: 12px;">${doctorUI.getUIText('system_running_smoothly')}</div>
-        </div>
-    `;
-    container.appendChild(messages);
-
-    // 4. Input Area
+    // 3. Composer
     const inputArea = document.createElement('div');
     inputArea.id = 'doctor-input-area';
-    inputArea.style.cssText = 'border-top: 1px solid var(--border-color, #444); background: var(--bg-color, #252525); padding: 10px; position: sticky; bottom: 0; flex-shrink: 0;';
+    inputArea.className = 'chat-input-area doctor-card doctor-chat-composer';
     inputArea.innerHTML = `
-        <textarea id="doctor-input" placeholder="${doctorUI.getUIText('ask_ai_placeholder')}"
-            style="width: 100%; min-height: 60px; background: #111; border: 1px solid #444; border-radius: 4px; color: #eee; padding: 8px; font-family: inherit; font-size: 13px; resize: vertical;"
-            rows="2"></textarea>
-        <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <button id="doctor-send-btn" style="flex: 1; background: #4caf50; color: white; border: none; border-radius: 4px; padding: 8px; cursor: pointer; font-weight: bold;">${doctorUI.getUIText('send_btn')}</button>
-            <button id="doctor-stop-btn" style="display: none; background: #b23b3b; color: white; border: none; border-radius: 4px; padding: 8px; cursor: pointer;">${doctorUI.getUIText('stop_btn')}</button>
-            <button id="doctor-clear-btn" style="background: #666; color: white; border: none; border-radius: 4px; padding: 8px; cursor: pointer;">${doctorUI.getUIText('clear_btn')}</button>
+        <textarea id="doctor-input" class="doctor-chat-input" placeholder="${escapeHtml(doctorUI.getUIText('ask_ai_placeholder'))}" rows="1"></textarea>
+        <div id="doctor-chat-hint" class="doctor-chat-hint"></div>
+        <div class="doctor-btn-row">
+            <button type="button" id="doctor-clear-btn" class="doctor-btn"><span class="doctor-chat-btn__label">${escapeHtml(doctorUI.getUIText('clear_btn'))}</span></button>
+            <button type="button" id="doctor-stop-btn" class="doctor-btn" hidden><span class="doctor-chat-icon">${iconSvg('stop')}</span><span class="doctor-chat-btn__label">${escapeHtml(doctorUI.getUIText('stop_btn'))}</span></button>
+            <button type="button" id="doctor-send-btn" class="doctor-btn doctor-btn--primary"><span class="doctor-chat-btn__label">${escapeHtml(doctorUI.getUIText('send_btn'))}</span></button>
         </div>
     `;
-    container.appendChild(inputArea);
+    const hint = inputArea.querySelector('#doctor-chat-hint');
+    hint.textContent = t(uiText, 'chat_workflow_hint', 'Questions send only the error content. To send the workflow too, turn it on in Settings.');
+    hint.hidden = getDoctorBooleanSetting("Doctor.Behavior.IncludeWorkflowContext", false, app);
+    root.appendChild(inputArea);
+    container.appendChild(root);
 
     // Store references for DoctorUI logic
     doctorUI.sidebarErrorContext = errorContext;
@@ -286,80 +296,26 @@ function renderVanilla(container) {
     updateSanitizationStatus(doctorUI, sanitizationStatus);
 }
 
-function createProviderQuickSwitch() {
-    const doctorUI = app.Doctor;
+/** The select face and chevron of the provider quick switch, in the box the privacy row reserves for it. */
+function createProviderQuickSwitch(status) {
     const state = getProviderQuickSwitchState(app);
-    const wrapper = document.createElement('div');
-    wrapper.className = 'doctor-provider-quick-switch';
-    wrapper.style.cssText = `
-        flex-shrink: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        padding: 8px 10px;
-        border-bottom: 1px solid var(--border-color, #444);
-        background: rgba(255, 255, 255, 0.02);
-    `;
+    const box = document.createElement('span');
+    box.className = 'doctor-chat-select';
+    box.innerHTML = providerSelectInnerHtml(state);
 
-    const options = state.options.map((provider) =>
-        `<option value="${provider.value}" ${state.provider === provider.value ? 'selected' : ''}>${provider.label}</option>`
-    ).join('');
-
-    wrapper.innerHTML = `
-        <label for="doctor-provider-quick-switch" style="font-size: 11px; color: #aaa;">
-            ${doctorUI.getUIText('ai_provider_label') || 'AI Provider'}
-        </label>
-        <select
-            id="doctor-provider-quick-switch"
-            aria-label="AI provider quick switch"
-            style="width: 100%; padding: 6px 8px; background: #111; border: 1px solid #444; border-radius: 4px; color: #eee; font-size: 12px;"
-        >
-            ${options}
-        </select>
-        <div id="doctor-provider-quick-status" style="font-size: 10px; color: #777; overflow-wrap: anywhere;"></div>
-    `;
-
-    const select = wrapper.querySelector('#doctor-provider-quick-switch');
-    const status = wrapper.querySelector('#doctor-provider-quick-status');
-    status.textContent = state.baseUrl || '';
-
+    const select = box.querySelector('#doctor-provider-quick-switch');
     select.addEventListener('change', () => {
         const result = applyProviderQuickSwitch(select.value, app);
         status.textContent = result.baseUrl || '';
     });
 
-    return wrapper;
+    return box;
 }
 
 function updateSanitizationStatus(doctorUI, statusEl) {
-    const metadata = doctorUI.lastAnalysisMetadata?.sanitization;
-    if (!metadata) {
-        statusEl.style.display = 'none';
-        return;
-    }
-
-    const privacyMode = metadata.privacy_mode || 'basic';
-    const piiFound = metadata.pii_found === true;
-
-    const privacyLabel = doctorUI.getUIText('sanitization_label') || 'Privacy';
-    // IMPORTANT (S34): getUIText never returns an empty value; for an unknown mode it returns
-    // `[Missing: sanitization_<mode>]`, which carries the response's mode string into innerHTML below.
-    // The label is therefore escaped as a whole, not only its `|| privacyMode` fallback.
-    const modeLabel = doctorUI.escapeHtml(doctorUI.getUIText(`sanitization_${privacyMode}`) || privacyMode);
-    const piiLabel = piiFound
-        ? (doctorUI.getUIText('sanitization_pii_found') || 'PII removed')
-        : (doctorUI.getUIText('sanitization_pii_not_found') || 'No PII');
-
-    const modeIcon = privacyMode === 'strict' ? '🔒' : (privacyMode === 'basic' ? '🔐' : '🔓');
-    const piiIcon = piiFound ? '✓' : '';
-
-    statusEl.innerHTML = `
-        <span style="margin-right: 12px;">${modeIcon} ${privacyLabel}: <strong>${modeLabel}</strong></span>
-        <span style="color: ${piiFound ? '#4caf50' : '#888'};">${piiIcon} ${piiLabel}</span>
-    `;
-    statusEl.style.display = 'block';
-
-    if (privacyMode === 'strict') statusEl.style.background = 'rgba(76, 175, 80, 0.15)';
-    else if (privacyMode === 'basic') statusEl.style.background = 'rgba(255, 193, 7, 0.1)';
-    else statusEl.style.background = 'rgba(158, 158, 158, 0.1)';
+    // IMPORTANT (S34): the privacy mode string comes from the analysis response. `privacyChipsHtml` escapes the
+    // whole chip text, so an unknown mode is shown as text and never parsed as markup.
+    const chips = privacyChipsHtml(doctorUI.lastAnalysisMetadata?.sanitization, doctorUI.uiText);
+    statusEl.innerHTML = chips;
+    statusEl.hidden = !chips;
 }

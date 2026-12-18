@@ -32,6 +32,11 @@ import {
     resolveOwnedTarget,
 } from "./utils/workflow_ownership.js";
 import { createVanillaChatState } from "./utils/vanilla_chat_state.js";
+import {
+    aiHeaderInnerHtml, emptyStateInnerHtml, errorCardHtml, formatClock, wireErrorCard,
+} from "./utils/doctor_chat_markup.js";
+import { iconSvg } from "./utils/doctor_icons.js";
+import { t as textOr } from "./utils/i18n_fallback.js";
 
 /**
  * CRITICAL INITIALIZATION WARNING (Added 2026-01-03)
@@ -201,7 +206,7 @@ export class DoctorUI {
                 "locate_error_other_workflow": "This error came from a different workflow than the one open now",
                 "locate_error_class_mismatch": "The node with this ID is not the node that failed",
                 "no_errors": "No active errors detected.",
-                "analyze_with_ai": "✨ Analyze with AI",
+                "analyze_with_ai": "Analyze with AI",
                 "ai_analysis_title": "AI Analysis:",
                 "thinking": "Thinking...",
                 "missing_api_key_title": "Missing API Key",
@@ -1715,106 +1720,27 @@ export class DoctorUI {
         if (!errorContext || !messages) return;
 
         if (!data || !data.last_error) {
-            errorContext.style.display = 'none';
-            messages.innerHTML = `
-                <div style="text-align: center; padding: 40px 20px; color: #888;">
-                    <div style="font-size: 48px; margin-bottom: 10px;">✅</div>
-                    <div>${this.getUIText('no_errors_detected')}</div>
-                    <div style="margin-top: 5px; font-size: 12px;">${this.getUIText('system_running_smoothly')}</div>
-                </div>
-            `;
+            errorContext.hidden = true;
+            messages.innerHTML = `<div class="doctor-chat-empty">${emptyStateInnerHtml(this.uiText, 'idle')}</div>`;
             return;
         }
 
         // Store error data for chat
         this.currentErrorData = data;
 
-        const nodeContext = data.node_context || {};
-        const timestamp = data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : 'Unknown';
+        // The card is the shared markup of both renderers (utils/doctor_chat_markup.js): the title, the error line,
+        // the whole built-in suggestion (utils/doctor_suggestion.js, no sentence split), the full error as text and
+        // the Locate / Analyze buttons. Backend text is escaped there.
+        errorContext.hidden = false;
+        errorContext.innerHTML = errorCardHtml(data, this.uiText);
+        wireErrorCard(errorContext, data, {
+            uiText: this.uiText,
+            onAnalyze: () => this.startAIChat(data),
+            locate: (nodeId, context) => this.locateNodeOnCanvas(nodeId, context),
+        });
 
-        // Extract error type and message
-        let errorType = 'Error';
-        let errorMessage = data.last_error || 'Unknown error';
-        if (errorMessage.includes(':')) {
-            const colonIndex = errorMessage.indexOf(':');
-            errorType = errorMessage.substring(0, colonIndex).trim();
-            errorMessage = errorMessage.substring(colonIndex + 1).trim();
-        }
-
-        // ═══════════════════════════════════════════════════════════════
-        // SUGGESTION EXTRACTION - Display CONCISE advice only
-        // ═══════════════════════════════════════════════════════════════
-        // DO NOT REMOVE OR MODIFY without consulting .planning/ERROR_PANEL_UI_FIXES.md Issue 5
-        //
-        // BACKEND SENDS: "Validation Error in KSampler: Return type mismatch... Check input connections and ensure node requirements are met."
-        // WE DISPLAY: "Check input connections and ensure node requirements are met."
-        //
-        // REASON: User needs actionable advice, not verbose error description
-        // IMPORTANT: Full context still sent to LLM for analysis
-        // ═══════════════════════════════════════════════════════════════
-
-        // Show error context - ONLY display suggestion if available
-        errorContext.style.display = 'block';
-
-        // Extract suggestion (remove prefix if present)
-        const validationDisplaySummary = data.execution_context?.validation_display_summary || null;
-        let suggestion = validationDisplaySummary || (data.suggestion
-            ? data.suggestion.replace("💡 SUGGESTION: ", "").trim()
-            : null);
-
-        // Extract only the actionable part (last sentence after final period)
-        if (suggestion && !validationDisplaySummary) {
-            const sentences = suggestion.split('. ');
-            if (sentences.length > 1) {
-                // Take the last sentence (the actionable advice)
-                suggestion = sentences[sentences.length - 1].trim();
-                // Ensure it ends with a period
-                if (!suggestion.endsWith('.')) {
-                    suggestion += '.';
-                }
-            }
-        }
-
-        errorContext.innerHTML = `
-            <div style="padding: 12px; background: rgba(74, 170, 74, 0.1); border-bottom: 1px solid #4a4;">
-                <div style="font-weight: bold; color: #4a4; margin-bottom: 8px;">${this.getUIText('suggestion_label')}</div>
-                ${suggestion
-                ? `<div style="font-size: 13px; color: #ddd; word-break: break-word; margin-bottom: 8px; line-height: 1.5;">${this.escapeHtml(suggestion)}</div>`
-                : `<div style="font-size: 13px; color: #888; font-style: italic; margin-bottom: 8px;">${this.getUIText('no_suggestion_available')}</div>`
-            }
-                <div style="font-size: 11px; color: #888;">🕐 ${timestamp}</div>
-                ${this.hasNodeId(nodeContext) ? `
-                    <div style="background: rgba(0,0,0,0.2); border-radius: 4px; padding: 8px; margin-top: 8px; font-size: 12px;">
-                        <div><strong>${this.getUIText('node_label')}:</strong> ${this.escapeHtml(nodeContext.node_name || 'Unknown')} (#${this.escapeHtml(this.getPreferredNodeId(nodeContext))})</div>
-                    </div>
-                ` : ''}
-                <button id="doctor-analyze-btn" style="width: 100%; background: #2563eb; color: white; border: none; border-radius: 4px; padding: 8px; margin-top: 8px; cursor: pointer; font-weight: bold;">${this.getUIText('analyze_with_ai')}</button>
-            </div>
-        `;
-
-        // Clear messages and show welcome
-        messages.innerHTML = `
-            <div style="text-align: center; padding: 20px; color: #888;">
-                <div style="font-size: 32px; margin-bottom: 10px;">🤖</div>
-                <div>${this.getUIText('click_to_start_debugging')}</div>
-            </div>
-        `;
-
-        // Attach analyze button listener - use querySelector on errorContext to ensure we find the newly created button
-        console.log('[Doctor] Looking for analyze button in errorContext...');
-        const analyzeBtn = errorContext.querySelector('#doctor-analyze-btn');
-        console.log('[Doctor] Found button:', analyzeBtn);
-        if (analyzeBtn) {
-            console.log('[Doctor] Attaching click listener to Analyze button');
-            analyzeBtn.onclick = () => {
-                console.log('[Doctor] Analyze button clicked!');
-                this.startAIChat(data);
-            };
-            console.log('[Doctor] Click listener attached successfully');
-        } else {
-            console.error('[Doctor] Analyze button NOT found in errorContext!');
-            console.error('[Doctor] errorContext innerHTML:', errorContext.innerHTML);
-        }
+        // Clear messages and show the start state
+        messages.innerHTML = `<div class="doctor-chat-empty">${emptyStateInnerHtml(this.uiText, 'start')}</div>`;
 
         // Wire up send button
         if (this.sidebarSendBtn && !this.sidebarSendBtn._hasListener) {
@@ -1884,30 +1810,104 @@ export class DoctorUI {
         // Any bubble means the fallback is in use (a late island must not take it over).
         this.vanillaChat.markTouched();
 
-        const msgDiv = document.createElement('div');
-        msgDiv.style.cssText = role === 'user'
-            ? 'background: #2b5c92; color: white; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; align-self: flex-end; max-width: 80%;'
-            : role === 'assistant'
-                ? 'background: #333; color: #eee; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; align-self: flex-start; max-width: 90%; border: 1px solid #444;'
-                : 'background: transparent; color: #888; font-size: 11px; font-style: italic; padding: 4px; text-align: center; margin-bottom: 10px;';
+        // Clear the empty state if it is shown.
+        if (this.sidebarMessages.querySelector('.doctor-chat-empty')) this.sidebarMessages.innerHTML = '';
+        // Only the newest answer offers Regenerate; a new message ends the offer of the one before.
+        this.removeVanillaRegenerate();
 
-        msgDiv.textContent = content;
-        msgDiv.dataset.role = role;
+        // The text of every message is assigned as text, never parsed (the same rule as the island).
+        const body = document.createElement('div');
+        body.className = `doctor-chat-message ${role}`;
+        body.textContent = content;
+        body.dataset.role = role;
 
-        // Clear welcome message if exists
-        const welcome = this.sidebarMessages.querySelector('div[style*="text-align: center"]');
-        if (welcome) this.sidebarMessages.innerHTML = '';
-
-        // Set flex layout for proper alignment
-        if (!this.sidebarMessages.style.display.includes('flex')) {
-            this.sidebarMessages.style.display = 'flex';
-            this.sidebarMessages.style.flexDirection = 'column';
+        // An answer is a card (header, then the body); the other roles are single bubbles.
+        let node = body;
+        if (role === 'assistant') {
+            body.classList.add('doctor-chat-message--plain'); // the fallback shows an answer as plain text
+            node = this.createVanillaAnswerCard(body, false);
         }
 
-        this.sidebarMessages.appendChild(msgDiv);
+        this.sidebarMessages.appendChild(node);
         this.sidebarMessages.scrollTop = this.sidebarMessages.scrollHeight;
 
-        return msgDiv;
+        return body;
+    }
+
+    /**
+     * The answer card around `body`: the header (stethoscope, label, and the time or the "Thinking..." chip while
+     * pending), then the body. The header stays OUTSIDE the body so assigning the body's text never touches it.
+     */
+    createVanillaAnswerCard(body, pending) {
+        const card = document.createElement('article');
+        card.className = 'doctor-card doctor-chat-ai';
+        const header = document.createElement('header');
+        header.className = 'doctor-chat-card__head';
+        header.innerHTML = aiHeaderInnerHtml(this.uiText, { time: formatClock(Date.now()), pending });
+        body.hidden = pending;
+        card.append(header, body);
+        return card;
+    }
+
+    /** Add the pending answer: a card with the info chip in its header and a hidden body. Returns the body. */
+    addPendingReply() {
+        if (!this.sidebarMessages) return null;
+        this.vanillaChat.markTouched();
+        if (this.sidebarMessages.querySelector('.doctor-chat-empty')) this.sidebarMessages.innerHTML = '';
+        this.removeVanillaRegenerate();
+        const body = document.createElement('div');
+        body.className = 'doctor-chat-message assistant doctor-chat-message--plain';
+        body.dataset.role = 'assistant';
+        const card = this.createVanillaAnswerCard(body, true);
+        this.sidebarMessages.appendChild(card);
+        this.sidebarMessages.scrollTop = this.sidebarMessages.scrollHeight;
+        return body;
+    }
+
+    /** The first text (or the end of the request) turns the pending header into the time header. Idempotent. */
+    settleVanillaReply(body) {
+        const card = body?.closest('.doctor-chat-ai');
+        if (!card || !body.hidden) return;
+        body.hidden = false;
+        const header = card.querySelector('.doctor-chat-card__head');
+        if (header) header.innerHTML = aiHeaderInnerHtml(this.uiText, { time: formatClock(Date.now()), pending: false });
+    }
+
+    removeVanillaRegenerate() {
+        this.sidebarMessages?.querySelectorAll('.doctor-chat-regenerate').forEach((row) => row.remove());
+    }
+
+    /** Offer Regenerate under the newest answer: a lone tinted button that asks the last question again. */
+    addVanillaRegenerate(body) {
+        const card = body?.closest('.doctor-chat-ai');
+        if (!card) return;
+        const row = document.createElement('div');
+        row.className = 'doctor-btn-row doctor-btn-row--end doctor-chat-regenerate';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'doctor-regenerate-btn';
+        button.className = 'doctor-btn doctor-btn--tinted';
+        button.innerHTML = `<span class="doctor-chat-icon">${iconSvg('regenerate')}</span><span class="doctor-chat-btn__label"></span>`;
+        button.querySelector('.doctor-chat-btn__label').textContent = textOr(this.uiText, 'regenerate_btn', 'Regenerate Last');
+        button.addEventListener('click', () => this.handleRegenerate());
+        row.appendChild(button);
+        card.appendChild(row);
+    }
+
+    /**
+     * Regenerate: ask the newest user question again as a new turn, through the same path as Send (the busy guard,
+     * the request fields and the refusals are all in `sendToAI`). The history only grows.
+     */
+    async handleRegenerate() {
+        if (!this.sidebarMessages || this.vanillaChat.busy) return;
+        const history = this.vanillaChat.history;
+        for (let i = history.length - 1; i >= 0; i--) {
+            if (history[i].role === 'user') {
+                this.addChatMessage('user', history[i].content);
+                await this.sendToAI(history[i].content);
+                return;
+            }
+        }
     }
 
     async handleSendMessage() {
@@ -1931,11 +1931,10 @@ export class DoctorUI {
     /** Reflect the in-flight state on the vanilla controls: Send is disabled and Stop shown while busy. */
     syncVanillaChatControls() {
         const busy = this.vanillaChat.busy;
-        if (this.sidebarSendBtn) {
-            this.sidebarSendBtn.disabled = busy;
-            this.sidebarSendBtn.style.opacity = busy ? '0.6' : '';
-        }
-        if (this.sidebarStopBtn) this.sidebarStopBtn.style.display = busy ? '' : 'none';
+        if (this.sidebarSendBtn) this.sidebarSendBtn.disabled = busy;
+        // IMPORTANT: the idle state is the `hidden` attribute (the stylesheet's `[hidden]` rule makes it
+        // `display: none` even though the button primitive sets its own display), never an inline style.
+        if (this.sidebarStopBtn) this.sidebarStopBtn.hidden = !busy;
     }
 
     /**
@@ -1992,8 +1991,8 @@ export class DoctorUI {
                 error_context: `(${Object.keys(payload.error_context).join(', ')})`,
             });
 
-            // Add placeholder assistant message
-            placeholderMsg = this.addChatMessage('assistant', 'Thinking...');
+            // Add the pending answer card (the "Thinking..." chip is in its header; the body stays hidden)
+            placeholderMsg = this.addPendingReply();
             console.log('[Doctor] Placeholder message added');
 
             try {
@@ -2004,13 +2003,19 @@ export class DoctorUI {
                         console.log('[Doctor] Received chunk:', chunk);
                         if (chunk.delta) {
                             fullContent += chunk.delta;
-                            if (placeholderMsg) placeholderMsg.textContent = fullContent;
+                            if (placeholderMsg) {
+                                this.settleVanillaReply(placeholderMsg);
+                                placeholderMsg.textContent = fullContent;
+                            }
                         }
                     },
                     (error) => {
                         console.error("[Doctor] Stream error:", error);
                         failed = true;
-                        if (placeholderMsg) placeholderMsg.textContent = `Error: ${describeLlmError(error.message, this.uiText)}`;
+                        if (placeholderMsg) {
+                            this.settleVanillaReply(placeholderMsg);
+                            placeholderMsg.textContent = `Error: ${describeLlmError(error.message, this.uiText)}`;
+                        }
                     },
                     request.signal
                 );
@@ -2019,7 +2024,10 @@ export class DoctorUI {
                 console.error('[Doctor] AI request failed:', e);
                 console.error('[Doctor] Error stack:', e.stack);
                 failed = true;
-                if (placeholderMsg) placeholderMsg.textContent = `Error: ${describeLlmError(e.message, this.uiText)}`;
+                if (placeholderMsg) {
+                    this.settleVanillaReply(placeholderMsg);
+                    placeholderMsg.textContent = `Error: ${describeLlmError(e.message, this.uiText)}`;
+                }
             }
         } catch (outerError) {
             failed = true;
@@ -2030,10 +2038,13 @@ export class DoctorUI {
             // the bubble, so its partial content is not recorded. A reply cut short by Stop is kept.
             const outcome = this.vanillaChat.finishRequest(request.token, failed ? '' : fullContent);
             if (outcome.applied) {
+                if (placeholderMsg) this.settleVanillaReply(placeholderMsg);
                 if (outcome.stoppedByUser && !fullContent && placeholderMsg) {
                     placeholderMsg.textContent = this.getUIText('generation_stopped_user');
                 }
                 this.syncVanillaChatControls();
+                // Regenerate is offered under a finished answer only (not under a failure or a stopped reply).
+                if (!failed && fullContent && !outcome.stoppedByUser) this.addVanillaRegenerate(placeholderMsg);
             }
         }
         return true;
@@ -2044,12 +2055,7 @@ export class DoctorUI {
         this.vanillaChat.clear();
         this.syncVanillaChatControls();
         if (!this.sidebarMessages) return;
-        this.sidebarMessages.innerHTML = `
-            <div style="text-align: center; padding: 20px; color: #888;">
-                <div style="font-size: 32px; margin-bottom: 10px;">🤖</div>
-                <div>${this.getUIText('chat_cleared')}</div>
-            </div>
-        `;
+        this.sidebarMessages.innerHTML = `<div class="doctor-chat-empty">${emptyStateInnerHtml(this.uiText, 'cleared')}</div>`;
     }
 
     /**

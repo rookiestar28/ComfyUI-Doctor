@@ -5,7 +5,7 @@
  */
 
 import { app } from "../../scripts/app.js";
-import { getDoctorSetting } from "./comfyui_frontend_compat.js";
+import { getDoctorBooleanSetting, getDoctorSetting } from "./comfyui_frontend_compat.js";
 import { buildChatErrorContext } from './chat_workflow_context.js';
 import { loadPreact, isPreactEnabled } from './preact-loader.js';
 import { DoctorAPI } from './doctor_api.js';
@@ -34,10 +34,17 @@ import { fixContextFromRecord } from './utils/workflow_ownership.js';
 import { buildChatHistory } from './utils/chat_history.js';
 import { describeLlmError } from './utils/llm_error_text.js';
 import { t } from './utils/i18n_fallback.js';
+import { iconSvg } from './utils/doctor_icons.js';
+import {
+    aiHeaderInnerHtml, emptyStateInnerHtml, errorCardHtml, formatClock, privacyChipsHtml,
+    providerSelectInnerHtml, summarizeError, wireErrorCard,
+} from './utils/doctor_chat_markup.js';
 
 // Shared State
 let preactModules = null;
 let fixHandler = null;
+// Set by the mounted island: re-reads the include-workflow setting that decides whether the hint shows.
+let refreshWorkflowHint = null;
 
 const PENDING_REPLY = '...';
 
@@ -101,27 +108,6 @@ function isErrorBoundariesEnabled() {
 // COMPONENTS
 // =========================================================
 
-function summarizeError(lastError) {
-    if (!lastError) return '';
-    const lines = lastError.trim().split('\n');
-
-    for (let i = lines.length - 1; i >= 0; i--) {
-        const line = lines[i].trim();
-        if (/^[A-Z][a-zA-Z0-9]*(?:Error|Exception|Warning|Interrupt):/.test(line)) {
-            return line;
-        }
-    }
-
-    for (let i = lines.length - 1; i >= 0; i--) {
-        const line = lines[i].trim();
-        if (line && !line.startsWith('Prompt executed') && !line.startsWith('+-')) {
-            return line;
-        }
-    }
-
-    return lines[lines.length - 1]?.trim() || '';
-}
-
 function buildAutoAnalysisPrompt(workflowContext, uiText) {
     const nodeName = workflowContext?.node_context?.node_name || 'Unknown';
     const nodeClass = workflowContext?.node_context?.node_class || 'Unknown';
@@ -138,139 +124,52 @@ function buildAutoAnalysisPrompt(workflowContext, uiText) {
         .replace('{1}', nodeLabel);
 }
 
+/**
+ * The three parts of the privacy row, drawn from the shared markup builders so the fallback renderer draws
+ * the same structure (CH-09). State is the `hidden` attribute and attributes of the markup, never inline style.
+ */
 function SanitizationStatus({ metadata, uiText }) {
     const { html } = preactModules;
-
-    // Always render container for E2E compatibility
-    const style = {
-        flexShrink: 0,
-        background: 'rgba(158, 158, 158, 0.1)',
-        borderBottom: '1px solid var(--border-color, #444)',
-        padding: '6px 10px',
-        fontSize: '11px',
-        color: '#888',
-        display: metadata ? 'block' : 'none'
-    };
-
-    if (!metadata) {
-        return html`<div id="doctor-sanitization-status" style=${style}></div>`;
-    }
-
-    const privacyMode = metadata.privacy_mode || 'basic';
-    const piiFound = metadata.pii_found === true;
-
-    // UI Text Fallbacks
-    const privacyLabel = uiText?.sanitization_label || 'Privacy';
-    const modeLabel = uiText?.[`sanitization_${privacyMode}`] || privacyMode;
-    const piiLabel = piiFound
-        ? (uiText?.sanitization_pii_found || 'PII removed')
-        : (uiText?.sanitization_pii_not_found || 'No PII');
-
-    const modeIcon = privacyMode === 'strict' ? '🔒' : (privacyMode === 'basic' ? '🔐' : '🔓');
-    const piiIcon = piiFound ? '✓' : '';
-
-    // Styling based on mode
-    let bg = 'rgba(158, 158, 158, 0.1)';
-    if (privacyMode === 'strict') bg = 'rgba(76, 175, 80, 0.15)';
-    else if (privacyMode === 'basic') bg = 'rgba(255, 193, 7, 0.1)';
-
-    return html`
-        <div id="doctor-sanitization-status" class="sanitization-status" style=${{ ...style, background: bg }}>
-            <span style="margin-right: 12px;">${modeIcon} ${privacyLabel}: <strong>${modeLabel}</strong></span>
-            <span style="color: ${piiFound ? '#4caf50' : '#888'};">${piiIcon} ${piiLabel}</span>
-        </div>
-    `;
+    // Always render the container for E2E compatibility; without metadata it is hidden and empty.
+    const chips = privacyChipsHtml(metadata, uiText);
+    return html`<div id="doctor-sanitization-status" class="doctor-chat-privacy__chips sanitization-status" hidden=${!chips} dangerouslySetInnerHTML=${{ __html: chips }}></div>`;
 }
 
-function ErrorContextCard({ workflowContext, onAnalyze }) {
+function ErrorContextCard({ workflowContext, uiText, onAnalyze }) {
+    const { html, useEffect, useRef } = preactModules;
+    const rootRef = useRef(null);
+    const markup = errorCardHtml(workflowContext, uiText);
+
+    // The markup is set by `dangerouslySetInnerHTML` (every dynamic value is escaped in the builder); the behavior
+    // is attached afterwards. IMPORTANT: re-attach whenever the markup or a handler changes, because a new
+    // markup string replaces the buttons.
+    useEffect(() => {
+        if (!rootRef.current || !markup) return;
+        wireErrorCard(rootRef.current, workflowContext, {
+            uiText,
+            onAnalyze,
+            locate: (nodeId, context) => app?.Doctor?.locateNodeOnCanvas?.(nodeId, context),
+        });
+    }, [markup, workflowContext, uiText, onAnalyze]);
+
+    // Always render the container for E2E compatibility.
+    return html`<div id="doctor-error-context" class="doctor-chat-slot" ref=${rootRef} hidden=${!markup} dangerouslySetInnerHTML=${{ __html: markup }}></div>`;
+}
+
+function PrivacyRow({ metadata, uiText, providerState, disabled, onSwitch }) {
     const { html } = preactModules;
-
-    // Always render container for E2E compatibility
-    const style = {
-        padding: '10px',
-        borderBottom: '1px solid #444',
-        background: '#1e1e1e',
-        display: (workflowContext && workflowContext.last_error) ? 'block' : 'none'
-    };
-
-    if (!workflowContext || !workflowContext.last_error) {
-        return html`<div id="doctor-error-context" style=${style}></div>`;
-    }
-
-    const errorSummary = workflowContext.execution_context?.validation_display_summary
-        || workflowContext.error_summary
-        || summarizeError(workflowContext.last_error);
-
     return html`
-        <div id="doctor-error-context" class="error-context-card" style=${style}>
-            <div style="font-weight: bold; color: #f44; margin-bottom: 5px;">
-                ${workflowContext.node_context?.node_name || 'Node Error'}
-            </div>
-            <div style="font-size: 12px; color: #ccc; max-height: 60px; overflow: hidden; text-overflow: ellipsis;">
-                ${errorSummary}
-            </div>
-             <button onClick=${onAnalyze} style="
-                width: 100%;
-                margin-top: 8px;
-                padding: 6px;
-                background: #2563eb;
-                color: white;
-                border: none;
-                border-radius: 4px;
-                cursor: pointer;
-            ">
-                🤖 Analyze with AI
-            </button>
+        <div class="doctor-chat-privacy">
+            <${SanitizationStatus} metadata=${metadata} uiText=${uiText} />
+            <span class="doctor-chat-select"
+                onChange=${(event) => { if (event.target?.id === 'doctor-provider-quick-switch') onSwitch(event.target.value); }}
+                dangerouslySetInnerHTML=${{ __html: providerSelectInnerHtml(providerState, { disabled }) }}></span>
+            <span id="doctor-provider-quick-status" class="doctor-sr-only">${providerState?.baseUrl || ''}</span>
         </div>
     `;
 }
 
-function ProviderQuickSwitch({ state, uiText, disabled, onSwitch }) {
-    const { html } = preactModules;
-    const providerLabel = uiText?.ai_provider_label || 'AI Provider';
-    const baseUrlLabel = state?.baseUrl || '';
-
-    return html`
-        <div class="doctor-provider-quick-switch" style="
-            flex-shrink: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            padding: 8px 10px;
-            border-bottom: 1px solid var(--border-color, #444);
-            background: rgba(255, 255, 255, 0.02);
-        ">
-            <label for="doctor-provider-quick-switch" style="font-size: 11px; color: #aaa;">
-                ${providerLabel}
-            </label>
-            <select
-                id="doctor-provider-quick-switch"
-                aria-label="AI provider quick switch"
-                value=${state?.provider || 'openai'}
-                onChange=${(event) => onSwitch(event.currentTarget.value)}
-                disabled=${disabled}
-                style="
-                    width: 100%;
-                    padding: 6px 8px;
-                    background: #111;
-                    border: 1px solid #444;
-                    border-radius: 4px;
-                    color: #eee;
-                    font-size: 12px;
-                "
-            >
-                ${(state?.options || []).map((provider) => html`
-                    <option value=${provider.value}>${provider.label}</option>
-                `)}
-            </select>
-            <div id="doctor-provider-quick-status" style="font-size: 10px; color: #777; overflow-wrap: anywhere;">
-                ${baseUrlLabel}
-            </div>
-        </div>
-    `;
-}
-
-function MessageItem({ msg, uiText }) {
+function MessageItem({ msg, uiText, pending = false, showRegenerate = false, onRegenerate }) {
     const { html, useState, useEffect, useRef } = preactModules;
     const contentRef = useRef(null);
     const [assetsSettled, setAssetsSettled] = useState(Boolean(window.marked));
@@ -291,6 +190,8 @@ function MessageItem({ msg, uiText }) {
             contentRef.current.textContent = msg.content || '';
             return;
         }
+        // The class marks a body shown as plain text, which keeps its line breaks (rendered markdown must not).
+        contentRef.current.classList.toggle('doctor-chat-message--plain', !window.marked);
         // IMPORTANT: without marked (assets still loading or missing) show the reply as plain text;
         // returning early here left assistant bubbles blank.
         if (!window.marked) {
@@ -324,19 +225,24 @@ function MessageItem({ msg, uiText }) {
 
     }, [msg.content, msg.role, assetsSettled]);
 
+    // User, system and error messages are single bubbles. An answer is a card: the header and the Regenerate
+    // button are siblings of the body, because the effect above replaces the body's content on every render.
+    if (msg.role !== 'assistant') {
+        return html`<div class="doctor-chat-message ${msg.role}" ref=${contentRef}></div>`;
+    }
     return html`
-        <div class="doctor-chat-message ${msg.role}" ref=${contentRef} style="
-            padding: 8px 12px;
-            margin-bottom: 10px;
-            border-radius: 8px;
-            max-width: 90%;
-            align-self: ${msg.role === 'user' ? 'flex-end' : 'flex-start'};
-            background: ${msg.role === 'user' ? '#2b5c92' : '#333'};
-            color: ${msg.role === 'user' ? 'white' : '#eee'};
-            word-wrap: break-word;
-        ">
-            <!-- Content injected via ref -->
-        </div>
+        <article class="doctor-card doctor-chat-ai">
+            <header class="doctor-chat-card__head" dangerouslySetInnerHTML=${{ __html: aiHeaderInnerHtml(uiText, { time: formatClock(msg.timestamp), pending }) }}></header>
+            <div class="doctor-chat-message ${msg.role}" ref=${contentRef} hidden=${pending}></div>
+            ${showRegenerate && html`
+                <div class="doctor-btn-row doctor-btn-row--end">
+                    <button type="button" id="doctor-regenerate-btn" class="doctor-btn doctor-btn--tinted" onClick=${onRegenerate}>
+                        <span class="doctor-chat-icon" dangerouslySetInnerHTML=${{ __html: iconSvg('regenerate') }}></span>
+                        <span class="doctor-chat-btn__label">${uiText?.regenerate_btn || 'Regenerate Last'}</span>
+                    </button>
+                </div>
+            `}
+        </article>
     `;
 }
 
@@ -372,6 +278,7 @@ function ChatIsland({ uiText }) {
     const [workflowContext, setWorkflowContext] = useState(null);
     const [sanitizationMetadata, setSanitizationMetadata] = useState(null);
     const [providerSwitchState, setProviderSwitchState] = useState(getProviderQuickSwitchState());
+    const [includeWorkflow, setIncludeWorkflow] = useState(() => getDoctorBooleanSetting("Doctor.Behavior.IncludeWorkflowContext", false, app));
 
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
@@ -405,6 +312,13 @@ function ChatIsland({ uiText }) {
             msgUnsub();
             stateUnsub();
         };
+    }, []);
+
+    // The workflow hint follows the include-workflow setting. The setting is changed on another tab, so it is read
+    // again whenever this tab is shown (`activateChatIsland`).
+    useEffect(() => {
+        refreshWorkflowHint = () => setIncludeWorkflow(getDoctorBooleanSetting("Doctor.Behavior.IncludeWorkflowContext", false, app));
+        return () => { refreshWorkflowHint = null; };
     }, []);
 
     // Auto-scroll
@@ -518,8 +432,6 @@ function ChatIsland({ uiText }) {
         const text = inputValue.trim();
         setInputValue('');
 
-        if (textareaRef.current) textareaRef.current.style.height = 'auto';
-
         await runChat(text);
     }, [inputValue, isProcessing, runChat]);
 
@@ -541,123 +453,88 @@ function ChatIsland({ uiText }) {
         runChat(prompt);
     }, [workflowContext, uiText, runChat]);
 
+    // The composer well has a fixed height (the stylesheet's 72 px) and scrolls inside, so there is no autosize.
     const handleInput = (e) => {
         setInputValue(e.target.value);
-        e.target.style.height = 'auto';
-        e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
     };
 
+    // Regenerate asks the newest user question again as a new turn, through the same path as Send (so the same
+    // request fields and the same refusals apply); the history only grows.
+    const handleRegenerate = useCallback(() => {
+        for (let i = messages.length - 1; i >= 0; i--) {
+            if (messages[i].role === 'user') {
+                runChat(messages[i].content);
+                return;
+            }
+        }
+    }, [messages, runChat]);
+
+    const lastIndex = messages.length - 1;
+    const pendingIndex = isProcessing && lastIndex >= 0 && messages[lastIndex].role === 'assistant' && messages[lastIndex].content === PENDING_REPLY
+        ? lastIndex
+        : -1;
+    const regenerateIndex = !isProcessing && lastIndex >= 0 && messages[lastIndex].role === 'assistant'
+        && messages[lastIndex].content !== PENDING_REPLY
+        && messages.slice(0, lastIndex).some((m) => m.role === 'user')
+        ? lastIndex
+        : -1;
+    const stopLabel = uiText?.stop_btn || 'Stop';
+
     return html`
-        <div class="chat-island" style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
-            
-            <${ProviderQuickSwitch}
-                state=${providerSwitchState}
+        <div class="chat-island doctor-chat">
+            <${PrivacyRow}
+                metadata=${sanitizationMetadata}
                 uiText=${uiText}
+                providerState=${providerSwitchState}
                 disabled=${isProcessing}
                 onSwitch=${handleProviderSwitch}
             />
-            <${SanitizationStatus} metadata=${sanitizationMetadata} uiText=${uiText} />
-            <${ErrorContextCard} workflowContext=${workflowContext} onAnalyze=${handleAnalyze} />
+            <${ErrorContextCard} workflowContext=${workflowContext} uiText=${uiText} onAnalyze=${handleAnalyze} />
 
-            <div id="doctor-messages" class="chat-messages" style="
-                flex: 1 1 0; 
-                overflow-y: auto; 
-                padding: 10px; 
-                min-height: 0;
-            ">
+            <div id="doctor-messages" class="chat-messages">
                 ${messages.length === 0 && html`
-                    <div style="text-align: center; padding: 40px 20px; color: #888;">
-                        <div style="font-size: 48px; margin-bottom: 10px;">✅</div>
-                        <div>${uiText?.no_errors_detected || 'System Healthy'}</div>
-                    </div>
+                    <div class="doctor-chat-empty" dangerouslySetInnerHTML=${{ __html: emptyStateInnerHtml(uiText, 'idle') }}></div>
                 `}
-                
+
                 ${messages.map((msg, i) => html`
-                    <${MessageItem} key=${i} msg=${msg} uiText=${uiText} />
+                    <${MessageItem}
+                        key=${i}
+                        msg=${msg}
+                        uiText=${uiText}
+                        pending=${i === pendingIndex}
+                        showRegenerate=${i === regenerateIndex}
+                        onRegenerate=${handleRegenerate}
+                    />
                 `)}
                 <div ref=${messagesEndRef}></div>
             </div>
 
-            <div class="chat-input-area" style="
-                border-top: 1px solid #444; 
-                padding: 10px; 
-                background: var(--bg-color, #252525);
-                flex-shrink: 0;
-            ">
-                <div style="display: flex; gap: 8px; flex-direction: column;">
-                    <textarea 
-                        id="doctor-input"
-                        ref=${textareaRef}
-                        value=${inputValue}
-                        onInput=${handleInput}
-                        onKeyDown=${(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
-                        placeholder=${uiText?.ask_ai_placeholder || 'Ask AI...'}
-                        rows="1"
-                        style="
-                            width: 100%; 
-                            min-height: 40px; 
-                            max-height: 120px;
-                            background: #111; 
-                            border: 1px solid #444; 
-                            border-radius: 4px; 
-                            color: #eee; 
-                            padding: 8px; 
-                            resize: none;
-                        "
-                        disabled=${isProcessing}
-                    ></textarea>
-                    
-                    <div style="display: flex; gap: 8px;">
-                        <button 
-                            id="doctor-send-btn"
-                            onClick=${handleSend} 
-                            disabled=${isProcessing || !inputValue.trim()}
-                            style="
-                                flex: 2; 
-                                padding: 8px; 
-                                background: ${isProcessing ? '#666' : '#4caf50'}; 
-                                color: white; 
-                                border: none; 
-                                border-radius: 4px; 
-                                cursor: pointer;
-                                font-weight: bold;
-                            "
-                        >
-                            ${isProcessing ? 'Thinking...' : (uiText?.send_btn || 'Send')}
+            <div class="chat-input-area doctor-card doctor-chat-composer">
+                <textarea
+                    id="doctor-input"
+                    class="doctor-chat-input"
+                    ref=${textareaRef}
+                    value=${inputValue}
+                    onInput=${handleInput}
+                    onKeyDown=${(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
+                    placeholder=${uiText?.ask_ai_placeholder || 'Ask AI...'}
+                    rows="1"
+                    disabled=${isProcessing}
+                ></textarea>
+                <div id="doctor-chat-hint" class="doctor-chat-hint" hidden=${includeWorkflow}>${t(uiText, 'chat_workflow_hint', 'Questions send only the error content. To send the workflow too, turn it on in Settings.')}</div>
+                <div class="doctor-btn-row">
+                    <button type="button" id="doctor-clear-btn" class="doctor-btn" onClick=${handleClear}>
+                        <span class="doctor-chat-btn__label">${uiText?.clear_btn || 'Clear'}</span>
+                    </button>
+                    ${isProcessing && html`
+                        <button type="button" id="doctor-stop-btn" class="doctor-btn" onClick=${handleStop}>
+                            <span class="doctor-chat-icon" dangerouslySetInnerHTML=${{ __html: iconSvg('stop') }}></span>
+                            <span class="doctor-chat-btn__label">${stopLabel}</span>
                         </button>
-                        ${isProcessing && html`
-                            <button
-                                id="doctor-stop-btn"
-                                onClick=${handleStop}
-                                style="
-                                    flex: 1;
-                                    padding: 8px;
-                                    background: #b23b3b;
-                                    color: white;
-                                    border: none;
-                                    border-radius: 4px;
-                                    cursor: pointer;
-                                "
-                            >
-                                ${uiText?.stop_btn || 'Stop'}
-                            </button>
-                        `}
-                        <button 
-                            id="doctor-clear-btn"
-                            onClick=${handleClear}
-                            style="
-                                flex: 1; 
-                                padding: 8px; 
-                                background: #666; 
-                                color: white; 
-                                border: none; 
-                                border-radius: 4px; 
-                                cursor: pointer;
-                            "
-                        >
-                            ${uiText?.clear_btn || 'Clear'}
-                        </button>
-                    </div>
+                    `}
+                    <button type="button" id="doctor-send-btn" class="doctor-btn doctor-btn--primary" onClick=${handleSend} disabled=${isProcessing || !inputValue.trim()}>
+                        <span class="doctor-chat-btn__label">${uiText?.send_btn || 'Send'}</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -722,6 +599,8 @@ export function activateChatIsland(container) {
 
     const messages = container.querySelector('.chat-island .chat-messages');
     if (!messages) return false;
+
+    refreshWorkflowHint?.();
 
     messages.scrollTop = messages.scrollHeight;
     return true;
