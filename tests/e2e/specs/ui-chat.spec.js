@@ -438,7 +438,7 @@ for (const [theme, palette] of THEMES) {
         expect(await page.locator('#doctor-error-context div').nth(1).getAttribute('class')).toContain('doctor-chat-card__error');
         await expect(page.locator(well)).toHaveText('ValueError: invalid tokenizer');
         expect(await styleOf(page, well, ['font-family', 'font-size', 'line-height', 'background-color', 'border-top-left-radius', 'padding-top', 'padding-left']))
-          .toEqual({ 'font-family': await expectedValue(page, 'font-family', 'var(--doctor-font-mono)'), 'font-size': '12px', 'line-height': '16px', 'background-color': await expectedValue(page, 'background-color', 'var(--doctor-surface-well)'), 'border-top-left-radius': '7px', 'padding-top': '8px', 'padding-left': '12px' });
+          .toEqual({ 'font-family': await expectedValue(page, 'font-family', 'var(--doctor-font-mono)'), 'font-size': '12px', 'line-height': '16px', 'background-color': await expectedValue(page, 'background-color', 'var(--doctor-field-face)'), 'border-top-left-radius': '7px', 'padding-top': '8px', 'padding-left': '12px' });
 
         // F-F22-15: the whole suggestion in a nested box with the lightbulb icon; no doubled or added stop.
         const suggestion = page.locator('#doctor-error-context .doctor-chat-suggestion');
@@ -708,7 +708,7 @@ for (const [theme, palette] of THEMES) {
         await expect(page.locator(composer)).toHaveClass(/doctor-card/);
         const input = '#doctor-input';
         expect(await styleOf(page, input, ['height', 'box-sizing', 'font-size', 'line-height', 'background-color', 'border-top-left-radius', 'padding-top', 'padding-left', 'resize', 'overflow-y']))
-          .toEqual({ height: '72px', 'box-sizing': 'border-box', 'font-size': '13px', 'line-height': '18px', 'background-color': await expectedValue(page, 'background-color', 'var(--doctor-surface-well)'), 'border-top-left-radius': '7px', 'padding-top': '8px', 'padding-left': '10px', resize: 'none', 'overflow-y': 'auto' });
+          .toEqual({ height: '72px', 'box-sizing': 'border-box', 'font-size': '13px', 'line-height': '18px', 'background-color': await expectedValue(page, 'background-color', 'var(--doctor-field-face)'), 'border-top-left-radius': '7px', 'padding-top': '8px', 'padding-left': '10px', resize: 'none', 'overflow-y': 'auto' });
         // The old defect: the well reaching past the button row. Same right edge now.
         near((await rect(page, input)).right, (await rect(page, `${composer} .doctor-btn-row`)).right);
         near((await rect(page, input)).left, (await rect(page, `${composer} .doctor-btn-row`)).left);
