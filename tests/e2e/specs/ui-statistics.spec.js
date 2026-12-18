@@ -560,6 +560,10 @@ for (const [theme, palette] of THEMES) {
       near(rects[1].width, rects[2].width, 0.5);
       near(rects[1].left - rects[0].right, 8, 0.5);
       near(rects[2].left - rects[1].right, 8, 0.5);
+      // The harness holds no error until one is reported, and a mark needs the error's timestamp: report one without a node
+      // first (the latest-error row names the node, so it stays absent), then wait for the island's poll to enable the buttons.
+      await page.evaluate(() => window.app.Doctor.handleNewError({ last_error: 'RuntimeError: seed', error_summary: 'RuntimeError: seed', timestamp: '2026-12-18T17:00:00' }));
+      await expect(page.locator('#btn-mark-resolved')).toBeEnabled();
       await page.click('#btn-mark-resolved');
       await expect.poll(() => state.calls).toContain('POST /doctor/mark_resolved');
       expect(await page.locator('#resolution-actions [data-role="latest-error"]').count()).toBe(0);
