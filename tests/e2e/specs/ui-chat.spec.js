@@ -232,6 +232,91 @@ for (const [theme, palette] of THEMES) {
         near((await rect(page, '.doctor-chat-composer')).top - messages.bottom, 16, 0.5);
       });
 
+      test('V1 the error well, the full-text well and the box use the field face (board: white in light, #101114 in dark)', async ({ page }) => {
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        const expected = theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(16, 17, 20)';
+        for (const selector of ['.doctor-chat-card__error', '.doctor-chat-card__full-text', '#doctor-input']) {
+          expect(await page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor), selector).toBe(expected);
+        }
+      });
+
+      test('V3 the suggestion label has the weight of the suggestion text', async ({ page }) => {
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        const weights = await page.evaluate(() => ({
+          label: getComputedStyle(document.querySelector('.doctor-chat-suggestion__label')).fontWeight,
+          body: getComputedStyle(document.querySelector('.doctor-chat-suggestion__body')).fontWeight,
+        }));
+        expect(weights.label).toBe(weights.body);
+      });
+
+      test('V4 no emoji in the chat column: text, labels and button content, with a code block and its copy button', async ({ page }) => {
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await ask(page, 'analyze');
+        await expect(page.locator('#doctor-messages .doctor-chat-ai')).toHaveCount(1);
+        if (renderer === 'island') await expect(page.locator('#doctor-messages pre .copy-btn')).toHaveCount(1);
+        const found = await page.evaluate(() => {
+          const pictographic = /\p{Extended_Pictographic}/u;
+          const column = document.querySelector('#doctor-tab-chat');
+          const texts = [['column text', column.innerText]];
+          for (const el of column.querySelectorAll('button, [title], [aria-label]')) {
+            texts.push([`${el.tagName.toLowerCase()}#${el.id}.${el.className} text`, el.textContent || '']);
+            texts.push([`${el.tagName.toLowerCase()}#${el.id}.${el.className} title/aria-label`, `${el.getAttribute('title') || ''} ${el.getAttribute('aria-label') || ''}`]);
+          }
+          return texts.filter(([, text]) => pictographic.test(text)).map(([where, text]) => `${where}: ${text.slice(0, 40)}`);
+        });
+        expect(found).toEqual([]);
+      });
+
+      test('V4 the code copy button is an icon with an accessible name, and shows the check icon after a successful copy', async ({ page, context }) => {
+        test.skip(renderer !== 'island', 'the markdown body and its code blocks are island-only (F-F22-18)');
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await ask(page, 'analyze');
+        const button = page.locator('#doctor-messages pre .copy-btn');
+        await expect(button).toHaveCount(1);
+        await expect(button).toHaveAttribute('aria-label', 'Copy code');
+        expect((await button.evaluate((el) => el.textContent)).trim()).toBe('');
+        const pathOf = () => button.locator('svg.doctor-icon path').first().getAttribute('d');
+        const resting = await pathOf();
+        expect(await button.locator('svg.doctor-icon').count()).toBe(1);
+        await button.click();
+        await expect.poll(pathOf).toBe('m5 12.5 4.5 4.5L19 7.5');
+        expect(resting).not.toBe('m5 12.5 4.5 4.5L19 7.5');
+      });
+
+      test('V2 in light every code token reaches 4.5:1 against the code block, in dark too', async ({ page }) => {
+        test.skip(renderer !== 'island', 'the markdown body and its code blocks are island-only (F-F22-18)');
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await ask(page, 'analyze');
+        await expect(page.locator('#doctor-messages pre code.hljs')).toHaveCount(1);
+        const result = await page.evaluate(() => {
+          const channels = (value) => value.match(/[\d.]+/g).slice(0, 4).map(Number);
+          const luminance = ([r, g, b]) => {
+            const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+            return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+          };
+          const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+          const pre = document.querySelector('#doctor-messages pre');
+          const background = channels(getComputedStyle(pre).backgroundColor);
+          const code = pre.querySelector('code.hljs');
+          const colours = new Map([[getComputedStyle(code).color, 'code.hljs']]);
+          for (const el of code.querySelectorAll('[class*="hljs-"]')) colours.set(getComputedStyle(el).color, el.className);
+          return {
+            background: background.join(','),
+            alpha: background[3] ?? 1,
+            ratios: [...colours].map(([colour, where]) => ({ where, colour, ratio: +ratio(channels(colour), background).toFixed(2) })),
+          };
+        });
+        expect(result.alpha, 'the code block background is opaque').toBe(1);
+        expect(result.ratios.length).toBeGreaterThan(2);
+        for (const item of result.ratios) expect(item.ratio, `${item.where} ${item.colour} on ${result.background}`).toBeGreaterThanOrEqual(4.5);
+      });
+
       test('with the side padding gone, the focus ring of every chat control is drawn inside the clipped column', async ({ page }) => {
         // `.doctor-chat` clips horizontally (overflow-x: hidden): a ring that is drawn outside the box of an edge-flush
         // control, such as the provider select at the right edge, would be cut. The ring extent is read from the
