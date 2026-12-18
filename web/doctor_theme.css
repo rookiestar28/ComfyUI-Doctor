@@ -584,6 +584,18 @@
 }
 
 /* ── surfaces ──────────────────────────────────────────────────────────────────────────────────────── */
+/* GUARD: the card primitive owns its box. The legacy sidebar stylesheet that doctor_ui.js injects without any scope
+   still defines `.doctor-card { margin-bottom: 12px; border: 1px solid #444 }` and `.doctor-card.error { border-left:
+   4px solid #ff4444 }`; the primitive sets neither margin nor border, so a card inside a surface would grow a grey
+   outline, a red bar and a stray bottom margin. The plain selector (0,2,0) beats the legacy `.doctor-card` (0,1,0); the
+   `.error` one (0,3,0) is needed because the legacy `.doctor-card.error` (0,2,0) would otherwise tie the plain one and
+   win by order. Keep both selectors under `.doctor-surface` (the legacy rules still serve panels that are not restyled)
+   and free of colour literals (token contract test). Pinned by the legacy-bleed test in ui-redesign-primitives.spec.js. */
+.doctor-surface .doctor-card,
+.doctor-surface .doctor-card.error {
+  margin: 0;
+  border: 0;
+}
 .doctor-surface .doctor-card {
   box-sizing: border-box;
   display: flex;
