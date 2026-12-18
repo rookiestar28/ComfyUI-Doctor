@@ -248,10 +248,43 @@ export function createMockComfyUIApp(options = {}) {
   return app;
 }
 
-export function createMockComfyUIAPI() {
+/**
+ * Mock of the host `api` module.
+ *
+ * R84: `apiBase` models the real host. The default (null) keeps the historical root-absolute behavior,
+ * so every spec's `page.route('**' + '/doctor/...')` handler and the e2e server keep answering. A string
+ * (for example '/comfy') models a reverse proxy that serves ComfyUI under a sub-path: `fetchApi` and
+ * `apiURL` then prefix `api_base + '/api'` exactly like `ComfyApi.apiURL` in the host frontend, and every
+ * route is forwarded unchanged (no canned answers), so a root-absolute call from Doctor fails here as it
+ * would behind the proxy.
+ */
+export function createMockComfyUIAPI({ apiBase = null, headersTimeoutMs = null } = {}) {
   const eventListeners = new Map();
+  const subPath = typeof apiBase === 'string';
+  const api_base = subPath ? apiBase : '';
+  // Resolved against this module, so the dictionary is found whatever prefix the harness is served under.
+  const uiTextUrl = new URL('./ui-text.json', import.meta.url).href;
+  const apiURL = (route) => (subPath ? `${api_base}/api${route}` : route);
+
+  // The host's `fetchApi` aborts a request whose response headers do not arrive within 60 s (non-cloud
+  // builds) unless the call passes `timeoutMs: null`. `headersTimeoutMs` models that with a shortened
+  // clock; the timer covers response headers only and is cleared once the fetch promise settles.
+  const forward = (url, options) => {
+    if (!headersTimeoutMs || options?.timeoutMs === null) return fetch(url, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException('headers timeout', 'TimeoutError')), headersTimeoutMs);
+    const outer = options?.signal;
+    if (outer) {
+      if (outer.aborted) controller.abort(outer.reason);
+      else outer.addEventListener('abort', () => controller.abort(outer.reason), { once: true });
+    }
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  };
 
   return {
+    api_base,
+    apiURL,
+
     addEventListener(event, callback) {
       if (!eventListeners.has(event)) {
         eventListeners.set(event, []);
@@ -273,9 +306,14 @@ export function createMockComfyUIAPI() {
     async fetchApi(endpoint, options = {}) {
       console.log(`[Mock API] Fetching: ${endpoint}`);
 
+      // IMPORTANT (R84): forward `options` unchanged and return the real Response (streams, AbortSignal).
+      if (subPath) {
+        return forward(apiURL(endpoint), options);
+      }
+
       // Mock UI text endpoint (used by doctor_ui.js loadUIText)
       if (endpoint.startsWith('/doctor/ui_text')) {
-        const uiTextData = await fetch('/tests/e2e/mocks/ui-text.json').then(r => r.json());
+        const uiTextData = await fetch(uiTextUrl).then(r => r.json());
         // Extract language from query param, default to 'en'
         const urlParams = new URLSearchParams(endpoint.split('?')[1] || '');
         const lang = urlParams.get('lang') || 'en';
@@ -291,7 +329,7 @@ export function createMockComfyUIAPI() {
 
       // Mock i18n endpoint (used by statistics dashboard and other components)
       if (endpoint === '/debugger/get_ui_text' || endpoint.startsWith('/debugger/get_ui_text?')) {
-        const uiTextData = await fetch('/tests/e2e/mocks/ui-text.json').then(r => r.json());
+        const uiTextData = await fetch(uiTextUrl).then(r => r.json());
         const urlParams = new URLSearchParams(endpoint.split('?')[1] || '');
         const lang = urlParams.get('lang') || 'en';
         return {
@@ -317,12 +355,9 @@ export function createMockComfyUIAPI() {
         };
       }
 
-      // Default mock response
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({}),
-      };
+      // IMPORTANT (R84): every other route goes to the network like the real host. A canned `{}` here let
+      // call sites that bypass the real transport look healthy, and hid the sub-path failure.
+      return fetch(endpoint, options);
     },
 
     // Trigger mock events for testing

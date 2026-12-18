@@ -65,7 +65,7 @@ export async function closeDoctorSidebar(page) {
  */
 export async function navigateToTab(page, tabName) {
   await openDoctorSidebar(page);
-  await page.click(`[data-tab="${tabName}"]`);
+  await page.click(`.doctor-tab-button[data-tab-id="${tabName}"]`);
   await page.waitForTimeout(200); // Wait for tab transition
 }
 

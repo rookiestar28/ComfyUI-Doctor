@@ -4,8 +4,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-const port = Number(process.env.PW_WEB_SERVER_PORT) || 3000;
+// PW_WEB_SERVER_PORT=0 asks the OS for a free port (used by the spec-owned sub-path server so no port is
+// ever fixed); any other value keeps the historical default of 3000.
+const requestedPort = process.env.PW_WEB_SERVER_PORT === '0' ? 0 : (Number(process.env.PW_WEB_SERVER_PORT) || 3000);
 const host = '127.0.0.1';
+
+// R84 (test-only): DOCTOR_E2E_BASE_PATH=/comfy makes this server model a reverse proxy that serves ComfyUI
+// under a sub-path. Only requests under that prefix are answered; the prefix (and a following /api, which the
+// real host mirrors for its routes) is stripped before the usual handlers run, and everything outside the
+// prefix, including root /doctor/*, /debugger/*, /scripts/* and /extensions/*, answers 404.
+// IMPORTANT: only the spec-owned server instance may set this variable. The default server started by
+// playwright.config.js must never see it, or every other spec would lose its root URLs.
+function normalizeBasePath(value) {
+  if (!value) return '';
+  const trimmed = `/${String(value).replace(/^\/+|\/+$/g, '')}`;
+  if (!/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(trimmed)) {
+    // Fail closed: silently falling back to a root mount would let a sub-path spec pass against the wrong layout.
+    console.error('[e2e-server] DOCTOR_E2E_BASE_PATH must look like /comfy (letters, digits, - and _ segments)');
+    process.exit(2);
+  }
+  return trimmed;
+}
+const basePath = normalizeBasePath(process.env.DOCTOR_E2E_BASE_PATH);
+
+function stripBasePath(pathname) {
+  if (!basePath) return pathname;
+  if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) return null;
+  const rest = pathname.slice(basePath.length) || '/';
+  return rest.startsWith('/api/') ? rest.slice('/api'.length) : rest;
+}
 const rootDir = process.cwd();
 const telemetryState = {
   enabled: false,
@@ -390,7 +417,15 @@ function serveStatic(req, res, pathname) {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://${host}:${port}`);
+  let url = new URL(req.url || '/', `http://${host}:${requestedPort}`);
+  const strippedPath = stripBasePath(url.pathname);
+  if (strippedPath === null) {
+    sendJson(res, 404, { success: false, message: 'Not under the sub-path prefix' });
+    return;
+  }
+  if (basePath) {
+    url = new URL(`${strippedPath}${url.search}`, `http://${host}:${requestedPort}`);
+  }
   try {
     if (await handleMockEndpoint(req, res, url)) {
       return;
@@ -410,6 +445,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(port, host, () => {
-  console.error(`[e2e-server] serving ${rootDir} at http://${host}:${port}`);
+server.listen(requestedPort, host, () => {
+  const { port: boundPort } = server.address();
+  console.error(`[e2e-server] serving ${rootDir} at http://${host}:${boundPort}${basePath}`);
 });

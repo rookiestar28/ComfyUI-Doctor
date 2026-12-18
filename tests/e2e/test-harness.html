@@ -61,7 +61,11 @@
     window.app = createMockComfyUIApp({
       sidebarApiMode: harnessParams.get('sidebarApi') || 'current',
     });
-    window.api = createMockComfyUIAPI();
+    // ?apiBase=/comfy models a reverse proxy that serves ComfyUI under that sub-path (R84).
+    window.api = createMockComfyUIAPI({
+      apiBase: harnessParams.get('apiBase'),
+      headersTimeoutMs: Number(harnessParams.get('headersTimeoutMs')) || null,
+    });
 
     // Signal that mocks are ready
     window.__doctorTestReady = false;
@@ -86,8 +90,10 @@
       // URLs resolve against that folder. The default stays /web/: specs import /web/... modules
       // directly and must share the instances loaded here (ES modules are keyed by URL).
       const extensionFolder = harnessParams.get('extensionFolder');
+      // The host-shaped URL is resolved against this page, not the origin root, so the same page works
+      // when it is served under a sub-path (<base>/tests/e2e/ -> <base>/extensions/<folder>/doctor.js).
       const doctorEntry = extensionFolder && /^[A-Za-z0-9_-]+$/.test(extensionFolder)
-        ? `/extensions/${extensionFolder}/doctor.js`
+        ? new URL(`../../extensions/${extensionFolder}/doctor.js`, window.location.href).href
         : '../../web/doctor.js';
       await import(doctorEntry);
 
