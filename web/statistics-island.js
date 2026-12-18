@@ -6,6 +6,7 @@
 
 import { loadPreact, isPreactEnabled } from './preact-loader.js';
 import { DoctorAPI } from './doctor_api.js';
+import { doctorFetch } from './utils/doctor_http.js';
 import { judgeSanitizerUrl } from './doctor_rendering.js';
 // 5C.2: Use selectors for UI text
 import { getUIText, getWorkflowContext } from './doctor_selectors.js';
@@ -543,7 +544,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
     // Fetch last report on mount
     const fetchLastReport = useCallback(async () => {
         try {
-            const res = await fetch('/doctor/health_report');
+            const res = await doctorFetch('/doctor/health_report');
             const data = await res.json();
             if (data.success && data.report) {
                 setReport(data.report);
@@ -593,7 +594,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
                 }
             };
 
-            const res = await fetch('/doctor/health_check', {
+            const res = await doctorFetch('/doctor/health_check', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -641,7 +642,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
     // Acknowledge issue
     const handleAckIssue = useCallback(async (reportId, issueId, status) => {
         try {
-            const res = await fetch('/doctor/health_ack', {
+            const res = await doctorFetch('/doctor/health_ack', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ report_id: reportId, issue_id: issueId, status })
@@ -1026,7 +1027,7 @@ function TelemetrySection({ uiText }) {
 
     const updateStatus = async () => {
         try {
-            const res = await fetch('/doctor/telemetry/status');
+            const res = await doctorFetch('/doctor/telemetry/status');
             const data = await res.json();
             if (data.success) {
                 setEnabled(data.enabled);
@@ -1041,7 +1042,7 @@ function TelemetrySection({ uiText }) {
 
     const handleToggle = async () => {
         try {
-            const res = await fetch('/doctor/telemetry/toggle', {
+            const res = await doctorFetch('/doctor/telemetry/toggle', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ enabled: !enabled })
@@ -1056,7 +1057,7 @@ function TelemetrySection({ uiText }) {
 
     const handleView = async () => {
         try {
-            const res = await fetch('/doctor/telemetry/buffer');
+            const res = await doctorFetch('/doctor/telemetry/buffer');
             const data = await res.json();
             if (data.success) {
                 const events = data.events || [];
@@ -1073,7 +1074,7 @@ function TelemetrySection({ uiText }) {
     const handleClear = async () => {
         if (!confirm(uiText?.telemetry_confirm_clear || 'Clear all telemetry data?')) return;
         try {
-            const res = await fetch('/doctor/telemetry/clear', { method: 'POST' });
+            const res = await doctorFetch('/doctor/telemetry/clear', { method: 'POST' });
             const data = await res.json();
             if (data.success) {
                 setMessage({ type: 'success', text: '✅' });
@@ -1088,7 +1089,7 @@ function TelemetrySection({ uiText }) {
 
     const handleExport = async () => {
         try {
-            const res = await fetch('/doctor/telemetry/export');
+            const res = await doctorFetch('/doctor/telemetry/export');
             const blob = await res.blob();
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');

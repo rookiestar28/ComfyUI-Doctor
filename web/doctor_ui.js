@@ -13,6 +13,7 @@ import {
     resolveComfyNodeTarget,
 } from "./comfyui_frontend_compat.js";
 import { DoctorAPI } from "./doctor_api.js";
+import { doctorFetch } from "./utils/doctor_http.js";
 import {
     extractErrorInfo,
     truncateError,
@@ -155,11 +156,7 @@ export class DoctorUI {
         try {
             const endpoint = `/doctor/ui_text?lang=${encodeURIComponent(this.language || 'en')}`;
 
-            // Prefer ComfyUI's `api.fetchApi` when available (works in ComfyUI and our E2E harness),
-            // fallback to plain fetch for environments where `api` is not present.
-            const response = (typeof window !== 'undefined' && window.api && typeof window.api.fetchApi === 'function')
-                ? await window.api.fetchApi(endpoint)
-                : await fetch(endpoint);
+            const response = await doctorFetch(endpoint);
 
             const data = (response && typeof response.json === 'function')
                 ? await response.json()

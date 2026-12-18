@@ -8,6 +8,7 @@ import { register, mount } from "../island_registry.js";
 import { renderStatisticsIsland, unmountStatisticsIsland } from "../statistics-island.js";
 import { isPreactEnabled } from "../preact-loader.js";
 import { DoctorAPI } from "../doctor_api.js";
+import { doctorFetch } from "../utils/doctor_http.js";
 import { formatHealthSummary } from "../utils/health_summary.js";
 import { judgeSanitizerUrl } from "../doctor_rendering.js";
 
@@ -595,7 +596,7 @@ function setupTelemetryHandlers(container, doctorUI) {
     const updateTelemetryStats = async () => {
         if (!telemetryStats) return;
         try {
-            const res = await fetch('/doctor/telemetry/status');
+            const res = await doctorFetch('/doctor/telemetry/status');
             const data = await res.json();
             if (data.success) {
                 if (telemetryToggle) {
@@ -613,7 +614,7 @@ function setupTelemetryHandlers(container, doctorUI) {
     if (telemetryToggle) {
         telemetryToggle.onchange = async () => {
             try {
-                const res = await fetch('/doctor/telemetry/toggle', {
+                const res = await doctorFetch('/doctor/telemetry/toggle', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ enabled: telemetryToggle.checked })
@@ -632,7 +633,7 @@ function setupTelemetryHandlers(container, doctorUI) {
     if (telemetryViewBtn) {
         telemetryViewBtn.onclick = async () => {
             try {
-                const res = await fetch('/doctor/telemetry/buffer');
+                const res = await doctorFetch('/doctor/telemetry/buffer');
                 const data = await res.json();
                 if (data.success) {
                     const events = data.events || [];
@@ -653,7 +654,7 @@ function setupTelemetryHandlers(container, doctorUI) {
                 return;
             }
             try {
-                const res = await fetch('/doctor/telemetry/clear', { method: 'POST' });
+                const res = await doctorFetch('/doctor/telemetry/clear', { method: 'POST' });
                 const data = await res.json();
                 if (data.success) {
                     telemetryClearBtn.textContent = '✅';
@@ -674,7 +675,7 @@ function setupTelemetryHandlers(container, doctorUI) {
     if (telemetryExportBtn) {
         telemetryExportBtn.onclick = async () => {
             try {
-                const res = await fetch('/doctor/telemetry/export');
+                const res = await doctorFetch('/doctor/telemetry/export');
                 const blob = await res.blob();
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');

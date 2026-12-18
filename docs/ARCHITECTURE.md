@@ -56,7 +56,7 @@ The public API groups are:
 - resumable jobs and provider capability status
 
 Write-sensitive routes use the Doctor admin guard. The API error shape is centralized through `services/api_response.py`, and the public contract is captured in `docs/openapi.json`.
-Doctor-owned docs use canonical `/doctor/...` route paths. Current ComfyUI hosts may also expose `/api/doctor/...` aliases through host route duplication, but that global alias behavior belongs to the host.
+Doctor-owned docs use canonical `/doctor/...` route paths. Current ComfyUI hosts may also expose `/api/doctor/...` aliases through host route duplication, but that global alias behavior belongs to the host. The frontend reaches these routes through the host's own `api` module (`web/utils/doctor_http.js`), so the extension keeps working when ComfyUI is served behind a reverse proxy under a sub-path.
 
 ## Data Flows
 

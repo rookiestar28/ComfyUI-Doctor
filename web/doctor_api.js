@@ -1,13 +1,15 @@
 /**
  * API Wrapper for ComfyUI-Doctor
  */
+import { doctorFetch } from "./utils/doctor_http.js";
+
 export const DoctorAPI = {
     /**
      * Get the last analysis result
      */
     async getLastAnalysis() {
         try {
-            const response = await fetch('/debugger/last_analysis');
+            const response = await doctorFetch('/debugger/last_analysis');
             if (!response.ok) throw new Error('Network response was not ok');
             return await response.json();
         } catch (error) {
@@ -22,7 +24,7 @@ export const DoctorAPI = {
      */
     async setLanguage(language) {
         try {
-            const response = await fetch('/debugger/set_language', {
+            const response = await doctorFetch('/debugger/set_language', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ language })
@@ -40,7 +42,7 @@ export const DoctorAPI = {
 
     async analyzeError(payload) {
         try {
-            const response = await fetch('/doctor/analyze', {
+            const response = await doctorFetch('/doctor/analyze', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -65,7 +67,7 @@ export const DoctorAPI = {
      */
     async listModels(baseUrl, apiKey) {
         try {
-            const response = await fetch('/doctor/list_models', {
+            const response = await doctorFetch('/doctor/list_models', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ base_url: baseUrl, api_key: apiKey })
@@ -93,7 +95,7 @@ export const DoctorAPI = {
      */
     async streamChat(payload, onChunk, onError, signal = null) {
         try {
-            const response = await fetch('/doctor/chat', {
+            const response = await doctorFetch('/doctor/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ...payload, stream: true }),
@@ -155,7 +157,7 @@ export const DoctorAPI = {
      */
     async getStatistics(timeRangeDays = 30) {
         try {
-            const response = await fetch(`/doctor/statistics?time_range_days=${timeRangeDays}`);
+            const response = await doctorFetch(`/doctor/statistics?time_range_days=${timeRangeDays}`);
             if (!response.ok) {
                 const err = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
                 throw new Error(err.error || `HTTP ${response.status}`);
@@ -184,7 +186,7 @@ export const DoctorAPI = {
      */
     async getHealth() {
         try {
-            const response = await fetch('/doctor/health');
+            const response = await doctorFetch('/doctor/health');
             return await response.json();
         } catch (error) {
             console.error('[ComfyUI-Doctor] Failed to fetch health:', error);
@@ -198,7 +200,7 @@ export const DoctorAPI = {
      */
     async getPluginsReport() {
         try {
-            const response = await fetch('/doctor/plugins');
+            const response = await doctorFetch('/doctor/plugins');
             return await response.json();
         } catch (error) {
             console.error('[ComfyUI-Doctor] Failed to fetch plugin report:', error);
@@ -214,7 +216,7 @@ export const DoctorAPI = {
      */
     async markResolved(timestamp, status = 'resolved') {
         try {
-            const response = await fetch('/doctor/mark_resolved', {
+            const response = await doctorFetch('/doctor/mark_resolved', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ timestamp, status })
@@ -232,7 +234,7 @@ export const DoctorAPI = {
      */
     async resetStatistics() {
         try {
-            const response = await fetch('/doctor/statistics/reset', {
+            const response = await doctorFetch('/doctor/statistics/reset', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' }
             });
@@ -250,7 +252,7 @@ export const DoctorAPI = {
      */
     async previewCommunityFeedback(payload) {
         try {
-            const response = await fetch('/doctor/feedback/preview', {
+            const response = await doctorFetch('/doctor/feedback/preview', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload || {})
@@ -272,7 +274,7 @@ export const DoctorAPI = {
         try {
             const body = { ...(payload || {}) };
             if (adminToken) body.admin_token = adminToken;
-            const response = await fetch('/doctor/feedback/submit', {
+            const response = await doctorFetch('/doctor/feedback/submit', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body)
@@ -295,7 +297,7 @@ export const DoctorAPI = {
         try {
             const headers = {};
             if (adminToken) headers['X-Doctor-Admin-Token'] = adminToken;
-            const response = await fetch('/doctor/secrets/status', { headers });
+            const response = await doctorFetch('/doctor/secrets/status', { headers });
             return await response.json();
         } catch (error) {
             console.error('[ComfyUI-Doctor] Failed to fetch secrets status:', error);
@@ -314,7 +316,7 @@ export const DoctorAPI = {
         try {
             const body = { provider, api_key: apiKey };
             if (adminToken) body.admin_token = adminToken;
-            const response = await fetch('/doctor/secrets', {
+            const response = await doctorFetch('/doctor/secrets', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body)
@@ -337,7 +339,7 @@ export const DoctorAPI = {
             const headers = { 'Content-Type': 'application/json' };
             if (adminToken) headers['X-Doctor-Admin-Token'] = adminToken;
             const body = adminToken ? JSON.stringify({ admin_token: adminToken }) : undefined;
-            const response = await fetch(`/doctor/secrets/${encodeURIComponent(provider)}`, {
+            const response = await doctorFetch(`/doctor/secrets/${encodeURIComponent(provider)}`, {
                 method: 'DELETE',
                 headers,
                 body

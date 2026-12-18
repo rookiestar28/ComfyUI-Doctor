@@ -1,5 +1,6 @@
 import { app } from "../../../scripts/app.js";
 import { DoctorAPI } from "../doctor_api.js";
+import { doctorFetch } from "../utils/doctor_http.js";
 import { getRuntimeApiKey, setRuntimeApiKey } from "../llm_key_store.js";
 import { SUPPORTED_LANGUAGES, getDoctorRuntimeSettings, getDoctorSetting, setDoctorSetting } from "../comfyui_frontend_compat.js";
 import { LLM_PROVIDER_OPTIONS } from "../llm_provider_quick_switch.js";
@@ -361,7 +362,7 @@ export function render(container) {
         // doctorUI.loadUIText() reloads and updates this.uiText.
         // We can subscribe to that or just re-render?
         // doctor.js implementation fetched directly.
-        fetch(`/doctor/ui_text?lang=${lang}`)
+        doctorFetch(`/doctor/ui_text?lang=${lang}`)
             .then(res => res.json())
             .then(text => {
                 const map = text.text || text; // Handle structure

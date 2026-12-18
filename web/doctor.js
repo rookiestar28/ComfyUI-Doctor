@@ -6,6 +6,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { DoctorUI } from "./doctor_ui.js";
 import { DoctorAPI } from "./doctor_api.js";
+import { doctorFetch } from "./utils/doctor_http.js";
 import { isPreactEnabled, loadPreact, getLoadError } from "./preact-loader.js";
 import { tabRegistry, TabManager } from "./doctor_tabs.js";
 import {
@@ -61,7 +62,7 @@ let PROVIDER_DEFAULTS = {
 // Fetch provider defaults from backend (supports env vars)
 async function loadProviderDefaults() {
     try {
-        const response = await fetch('/doctor/provider_defaults');
+        const response = await doctorFetch('/doctor/provider_defaults');
         if (response.ok) {
             const defaults = await response.json();
             PROVIDER_DEFAULTS = { ...PROVIDER_DEFAULTS, ...defaults };
@@ -555,9 +556,7 @@ app.registerExtension({
                         try {
                             const currentLang = getDoctorSetting('Doctor.General.Language', DOCTOR_DEFAULTS.LANGUAGE);
                             const endpoint = `/doctor/ui_text?lang=${encodeURIComponent(currentLang)}`;
-                            const response = (typeof window !== 'undefined' && window.api && typeof window.api.fetchApi === 'function')
-                                ? await window.api.fetchApi(endpoint)
-                                : await fetch(endpoint);
+                            const response = await doctorFetch(endpoint);
                             if (!response.ok) return;
                             const data = await response.json();
                             if (!data?.meta) return;
