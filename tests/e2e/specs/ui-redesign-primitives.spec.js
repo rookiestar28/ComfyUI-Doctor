@@ -283,7 +283,7 @@ for (const theme of THEMES) {
         for (const rule of sheet.cssRules) {
           if (rule.type === CSSRule.MEDIA_RULE && /prefers-reduced-transparency:\s*reduce/.test(rule.conditionText)) {
             for (const inner of rule.cssRules) {
-              if (inner.selectorText === '.doctor-glass') {
+              if (inner.selectorText === '.doctor-surface .doctor-glass') {
                 found.push({ background: inner.style.getPropertyValue('background'), filter: inner.style.getPropertyValue('backdrop-filter') });
               }
             }
