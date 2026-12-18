@@ -177,9 +177,12 @@ def check_css(css_text, fixture):
     dark_expected = {**fixture["base"], **fixture["dark"]}
     compare("dark", custom_properties(dark_blocks[0]["declarations"]), dark_expected)
     compare("light", custom_properties(light_blocks[0]["declarations"]), fixture["light"])
-    for name in fixture["light"]:
-        if name not in dark_expected:
-            problems.append(f"light token {name} has no dark counterpart")
+    # A var() reference without a fallback must resolve in the dark set, which is also the unknown-theme set.
+    stripped = strip_comments(css_text)
+    for match in re.finditer(r"var\(\s*(--doctor-[a-z0-9-]+)\s*([,)])", stripped):
+        name, tail = match.groups()
+        if tail == ")" and name not in dark_expected:
+            problems.append(f"var({name}) has no fallback and is not defined in the dark set")
     return problems
 
 
@@ -196,7 +199,6 @@ def test_fixture_is_well_formed():
     names = set(fixture["base"]) | set(fixture["dark"]) | set(fixture["light"])
     assert names and all(name.startswith("--doctor-") for name in names)
     assert not set(fixture["base"]) & set(fixture["dark"]), "a token is theme-independent or dark, not both"
-    assert set(fixture["light"]) <= set(fixture["base"]) | set(fixture["dark"])
     for theme in fixture.values():
         for name, value in theme.items():
             assert isinstance(value, str) and value.strip(), name
@@ -333,4 +335,4 @@ def test_forced_colors_keeps_edges_and_focus_visible():
 def test_reduced_motion_removes_transitions():
     rules = media_rules("prefers-reduced-motion:reduce")
     assert rules, "no reduced-motion rules"
-    assert any(normalize(r["declarations"].get("transition", "")) in ("none", "none!important") for r in rules)
+    assert any(re.sub(r"\s*!important", "", normalize(r["declarations"].get("transition", ""))) == "none" for r in rules)
