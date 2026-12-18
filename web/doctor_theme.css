@@ -716,7 +716,12 @@
 
 /* ── chat tab (F22) ────────────────────────────────────────────────────────────────────────────────── */
 /* The pane is the surface owner (its height and overflow come from the tab-pane rules); the wrapper `.doctor-chat`
-   is its one child and the board's 16 px column. */
+   is its one child and the board's 16 px column.
+   GUARD: the 16 px page padding on the top, left and right (SH-06) belongs to `#doctor-tab-content` (web/doctor.js)
+   and is already there. Padding here as well stacks to 32 px: the cards become 496 px wide in the 560 px sidebar
+   instead of the board's 528 px and the first block sits 32 px below the title bar. Only the space under the
+   composer is added here, because the content area has none at the bottom. This element clips horizontally
+   (`overflow-x: hidden`), so an edge-flush control must keep its focus ring inside its own box. */
 .doctor-surface .doctor-chat {
   box-sizing: border-box;
   display: flex;
@@ -724,7 +729,7 @@
   gap: var(--doctor-space-4);
   flex: 1 1 auto;
   min-height: 0;
-  padding: var(--doctor-space-4);
+  padding: 0 0 var(--doctor-space-4);
   overflow-x: hidden;
   overflow-y: auto;
 }
