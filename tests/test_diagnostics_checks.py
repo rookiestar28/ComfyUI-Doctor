@@ -31,11 +31,8 @@ class TestPrivacySecurityChecks(unittest.IsolatedAsyncioTestCase):
     async def test_privacy_security_check_safe_local(self):
         """Test safe configuration: privacy=none with local provider."""
         # Mock settings
-        with patch("services.diagnostics.checks.privacy_security._get_settings_info") as mock_settings:
-            mock_settings.return_value = {
-                "api_keys_present": {},
-                "privacy_mode": "none"
-            }
+        with patch("services.diagnostics.checks.privacy_security._server_key_sources") as mock_settings:
+            mock_settings.return_value = frozenset()
             
             workflow = {
                 "extra": {
@@ -58,11 +55,8 @@ class TestPrivacySecurityChecks(unittest.IsolatedAsyncioTestCase):
 
     async def test_privacy_security_check_unsafe_remote(self):
         """Test unsafe configuration: privacy=none with remote provider."""
-        with patch("services.diagnostics.checks.privacy_security._get_settings_info") as mock_settings:
-            mock_settings.return_value = {
-                "api_keys_present": {"OpenAI": True},
-                "privacy_mode": "none"
-            }
+        with patch("services.diagnostics.checks.privacy_security._server_key_sources") as mock_settings:
+            mock_settings.return_value = frozenset({"env"})
             
             workflow = {
                 "extra": {
@@ -83,11 +77,8 @@ class TestPrivacySecurityChecks(unittest.IsolatedAsyncioTestCase):
 
     async def test_privacy_security_missing_api_key(self):
         """Test missing API key for remote provider."""
-        with patch("services.diagnostics.checks.privacy_security._get_settings_info") as mock_settings:
-            mock_settings.return_value = {
-                "api_keys_present": {"OpenAI": False},  # Key missing!
-                "privacy_mode": "basic"
-            }
+        with patch("services.diagnostics.checks.privacy_security._server_key_sources") as mock_settings:
+            mock_settings.return_value = frozenset()  # Key missing!
             
             workflow = {
                 "extra": {

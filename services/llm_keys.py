@@ -47,6 +47,20 @@ GENERIC_ENV_KEYS: tuple[str, ...] = (
     "DOCTOR_LLM_API_KEY",
 )
 
+# Human-readable provider names for findings and messages. Exactly the official and local providers of
+# the destination registry (a drift test holds this), so a new catalog provider cannot ship without one.
+PROVIDER_DISPLAY_NAMES: Dict[str, str] = {
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "deepseek": "DeepSeek",
+    "groq": "Groq",
+    "gemini": "Google Gemini",
+    "xai": "xAI",
+    "openrouter": "OpenRouter",
+    "ollama": "Ollama",
+    "lmstudio": "LM Studio",
+}
+
 
 def _first_non_empty_env(candidates: Iterable[str]) -> Optional[str]:
     for key in candidates:
@@ -118,6 +132,20 @@ def _bound_server_credentials(destination: Optional[Destination]) -> Iterator[Tu
         # The operator's default base URL is paired with the generic (default) key only.
         yield _first_non_empty_env(GENERIC_ENV_KEYS), "env"
         yield get_secret_store().get_secret("generic"), "server_store"
+
+
+def server_key_sources(destination: Optional[Destination]) -> frozenset[str]:
+    """Source label of the server-held credential ``resolve_api_key`` would use for this destination.
+
+    Returns ``frozenset({"env"})``, ``frozenset({"server_store"})`` or an empty set (no server-held key
+    applies, which includes every local and unapproved destination). Labels only: a credential value
+    never leaves this function. Diagnostics use it to judge key presence, so it must stay built on
+    ``_bound_server_credentials``: a second table of sources is what let the privacy check drift.
+    """
+    for credential, source in _bound_server_credentials(destination):
+        if credential:
+            return frozenset({source})
+    return frozenset()
 
 
 def resolve_api_key(

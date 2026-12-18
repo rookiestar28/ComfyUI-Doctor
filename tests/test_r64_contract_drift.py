@@ -40,11 +40,10 @@ def _shipped_pattern_ids() -> List[str]:
     return ids
 
 
-def _privacy_outcome(base_url: str, privacy_mode: str, keys: Dict[str, bool]) -> Union[str, List[str]]:
+def _privacy_outcome(base_url: str, privacy_mode: str, sources: frozenset) -> Union[str, List[str]]:
     workflow = {"extra": {"doctor_metadata": {"privacy_mode": privacy_mode, "base_url": base_url}}}
     request = HealthCheckRequest(workflow=workflow, scope=DiagnosticsScope.MANUAL)
-    settings = {"api_keys_present": keys, "privacy_mode": privacy_mode}
-    with patch.object(privacy_security, "_get_settings_info", return_value=settings):
+    with patch.object(privacy_security, "_server_key_sources", return_value=sources):
         try:
             issues = asyncio.run(privacy_security.check_privacy_security(workflow, request))
         except Exception as exc:  # noqa: BLE001 - the exception type is the observation
@@ -53,11 +52,11 @@ def _privacy_outcome(base_url: str, privacy_mode: str, keys: Dict[str, bool]) ->
 
 
 def test_privacy_check_completes_for_unknown_and_unset_endpoints():
-    keys = {"OpenAI": False, "Anthropic": True}
+    sources = frozenset()  # no server-held key for any provider
     observed = {
-        "unknown_remote_privacy_none": _privacy_outcome("https://llm.example.net/v1", "none", keys),
-        "no_base_url": _privacy_outcome("", "basic", keys),
-        "known_provider_without_key": _privacy_outcome("https://api.openai.com/v1", "basic", keys),
+        "unknown_remote_privacy_none": _privacy_outcome("https://llm.example.net/v1", "none", sources),
+        "no_base_url": _privacy_outcome("", "basic", sources),
+        "known_provider_without_key": _privacy_outcome("https://api.openai.com/v1", "basic", sources),
     }
 
     assert observed == {

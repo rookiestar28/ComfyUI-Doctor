@@ -1080,6 +1080,49 @@ test.describe('Statistics Dashboard', () => {
     await expect(panel).not.toContainText('diagnostics_busy');
   });
 
+  test('R83: the diagnostics request says whether a session key exists, never the key, and leaves the graph alone', async ({ page }) => {
+    const sessionKey = 'e2e-session-key-r83-not-a-real-key';  // pragma: allowlist secret
+    const bodies = [];
+    let lastReport = null;
+    await page.route('**/doctor/health_report', route => {
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, report: lastReport }) });
+    });
+    await page.route('**/doctor/health_check', route => {
+      bodies.push(route.request().postData() || '');
+      lastReport = {
+        report_id: `r83-run-${bodies.length}`, timestamp: Date.now(), health_score: 100, duration_ms: 5, issues: [],
+        partial: false, incomplete_checks: [],
+      };
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, report: lastReport }) });
+    });
+
+    await page.reload();
+    await waitForDoctorReady(page);
+    await page.click('.doctor-tab-button[data-tab-id="stats"]');
+
+    await page.click('#doctor-run-diagnostics-btn');
+    await expect(page.locator('#diagnostics-health-score')).toHaveText('100');
+    expect(bodies).toHaveLength(1);
+    expect(JSON.parse(bodies[0]).workflow.extra.doctor_metadata.has_session_key).toBe(false);
+
+    await page.evaluate(async (key) => {
+      const store = await import('/web/llm_key_store.js');
+      store.setRuntimeApiKey(key);
+    }, sessionKey);
+    await page.click('#doctor-run-diagnostics-btn');
+    await expect.poll(() => bodies.length).toBe(2);
+    const metadata = JSON.parse(bodies[1]).workflow.extra.doctor_metadata;
+    expect(typeof metadata.has_session_key).toBe('boolean');
+    expect(metadata.has_session_key).toBe(true);
+    for (const body of bodies) {
+      expect(body).not.toContain(sessionKey);
+    }
+
+    // The request was built from a copy: the live graph keeps no privacy settings or base URL.
+    const graphExtraKeys = await page.evaluate(() => Object.keys(window.app.rootGraph.extra || {}));
+    expect(graphExtraKeys).not.toContain('doctor_metadata');
+  });
+
 });
 
 

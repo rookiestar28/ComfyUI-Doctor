@@ -561,14 +561,36 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
             // Get workflow from ComfyUI
             // P2: Support newer ComfyUI versions with app.rootGraph
             const graph = getComfyRootGraph(window.app);
-            const workflow = graph?.serialize?.() || {};
+            const serialized = graph?.serialize?.() || {};
 
-            // P1.5 Fix: Inject doctor metadata for privacy checks
-            if (!workflow.extra) workflow.extra = {};
-            workflow.extra.doctor_metadata = {
-                privacy_mode: getDoctorSetting("Doctor.Privacy.Mode", "basic", window.app),
-                base_url: getDoctorSetting("Doctor.LLM.BaseUrl", "", window.app),
-                llm_model: getDoctorSetting("Doctor.LLM.Model", "", window.app)
+            // The server cannot see a key typed into this browser session. Send only whether one exists:
+            // a boolean, never the key itself (the privacy check then reports a session key as a note
+            // instead of a missing-key warning).
+            let hasSessionKey = false;
+            try {
+                hasSessionKey = Boolean(String(window.app?.Doctor?.getRuntimeApiKey?.() || '').trim());
+            } catch (e) {
+                hasSessionKey = false;
+            }
+
+            // P1.5 Fix: Inject doctor metadata for privacy checks.
+            // IMPORTANT (R83): build the request from a copy. `serialize()` may return a reference to the
+            // live graph's own `extra` (older hosts and the E2E mock do); writing the metadata into it
+            // would leave the base URL and privacy mode in the user's graph and in saved workflows.
+            const serializedExtra = serialized.extra && typeof serialized.extra === 'object' && !Array.isArray(serialized.extra)
+                ? serialized.extra
+                : {};
+            const workflow = {
+                ...serialized,
+                extra: {
+                    ...serializedExtra,
+                    doctor_metadata: {
+                        privacy_mode: getDoctorSetting("Doctor.Privacy.Mode", "basic", window.app),
+                        base_url: getDoctorSetting("Doctor.LLM.BaseUrl", "", window.app),
+                        llm_model: getDoctorSetting("Doctor.LLM.Model", "", window.app),
+                        has_session_key: hasSessionKey
+                    }
+                }
             };
 
             const res = await fetch('/doctor/health_check', {
