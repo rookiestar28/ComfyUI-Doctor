@@ -134,8 +134,13 @@ async function expectIdle(page, renderer, options = {}) {
   await expect(page.locator('#doctor-input')).toBeEnabled(options);
 }
 
-/** The tag and primitive-class sequence of a subtree, the shape both renderers must share. */
+/**
+ * The tag and primitive-class sequence of a subtree, the shape both renderers must share. A subtree under the
+ * `hidden` attribute is not drawn and is skipped: the island has no Stop button while idle, the fallback keeps it
+ * hidden (D-8), and that is the one allowed difference.
+ */
 const shapeOf = (page, selector) => page.locator(selector).first().evaluate((root) => [root, ...root.querySelectorAll('*')]
+  .filter((el) => !el.closest('[hidden]'))
   .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].filter((name) => name.startsWith('doctor-')).sort().join('.')}`));
 
 for (const [theme, palette] of THEMES) {
@@ -709,6 +714,8 @@ test.describe('chat renderers share one structure', () => {
       await expectIdle(page, renderer);
       // Send differs by design while the box is empty (F-F22-19), so both composers hold text when it is sampled.
       await page.fill('#doctor-input', 'next question');
+      // Let the button transitions settle first: the island's Send changes face when the box gets text.
+      await page.waitForFunction(() => document.getAnimations().length === 0);
       collected[renderer] = {};
       for (const selector of selectors) collected[renderer][selector] = await styleOf(page, selector, props);
       await context.close();
