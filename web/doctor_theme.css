@@ -1743,6 +1743,16 @@
   color: var(--doctor-text-tertiary);
 }
 
+/* GUARD (renderer parity, ST-08): the fallback keeps the hint and the rows in one slot, the island makes them children of the
+   card. The card's own gap sits between its children, so the slot must repeat that gap between the hint and the rows; without
+   it the hint touches the rows' divider in the fallback only (7 px against 19 px from the hint's centre). Hidden placeholders
+   take no gap, so the card before a refresh is unchanged. */
+.doctor-surface .doctor-stats-trust-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--doctor-card-gap);
+}
+
 /* The two board rows of the card (健康檢查 with a status chip, 插件信任報告): they exist only after a refresh. The label and the
    chip share the first line; the detail text and a plugin list take the full width below, a short answer (「找不到插件。」)
    sits at the end of the label's line. */

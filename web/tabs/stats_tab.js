@@ -138,7 +138,7 @@ function renderVanilla(container) {
                 <span class="doctor-stats-spacer"></span>
                 <button id="doctor-trust-health-refresh-btn" type="button" class="doctor-btn">${iconSvg('refresh')}<span>${escapeHtml(say('refresh_btn', 'Refresh'))}</span></button>
             </div>
-            <div id="doctor-trust-rows">
+            <div id="doctor-trust-rows" class="doctor-stats-trust-slot">
                 <div id="doctor-health-output" class="doctor-stats-output doctor-stats-output--meta">${escapeHtml(say('trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'))}</div>
                 <div id="doctor-plugins-output" class="doctor-stats-output" hidden></div>
             </div>
