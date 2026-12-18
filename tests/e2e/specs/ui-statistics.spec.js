@@ -781,6 +781,30 @@ for (const [theme, palette] of THEMES) {
         const detail = await page.locator('#doctor-health-output').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
         expect(detail, 'the detail never outweighs its row label').toBeLessThan(label);
       });
+
+      // Round 3 (V7): the hint-to-rows distance is the card gap in both renderers (the fallback keeps them in one slot, the island
+      // makes them card children), and the card before the refresh is still head + gap + hint inside its padding.
+      test('V7 ST-08 the hint-to-rows gap is the card gap in both renderers; the pre-refresh card is its head, one gap and the hint', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        const measure = () => page.locator('#doctor-trust-health-panel').evaluate((card) => {
+          const style = getComputedStyle(card);
+          const px = (value) => parseFloat(value);
+          const hint = [...card.querySelectorAll('*')].find((el) => el.textContent.includes('取得 /doctor/health') && ![...el.children].some((child) => child.textContent.includes('取得 /doctor/health')));
+          const rows = card.querySelector('.doctor-stats-trust-rows');
+          return {
+            gap: px(style.rowGap), padding: px(style.paddingTop) + px(style.paddingBottom), height: card.getBoundingClientRect().height,
+            head: card.querySelector('.doctor-stats-card-head').getBoundingClientRect().height,
+            hintTop: hint.getBoundingClientRect().top, hintBottom: hint.getBoundingClientRect().bottom, hintHeight: hint.getBoundingClientRect().height,
+            rowsTop: rows ? rows.getBoundingClientRect().top : null,
+          };
+        });
+        const before = await measure();
+        near(before.height, before.padding + before.head + before.gap + before.hintHeight, 1);
+        await page.click('#doctor-trust-health-refresh-btn');
+        await expect(page.locator('#doctor-plugins-output')).toContainText('example.plugin');
+        const after = await measure();
+        near(after.rowsTop - after.hintBottom, after.gap, 0.5);
+      });
     });
   }
 
