@@ -533,7 +533,8 @@ app.registerExtension({
                     const versionEl = document.createElement('span');
                     versionEl.id = 'doctor-sidebar-version';
                     versionEl.className = 'doctor-shell__version';
-                    versionEl.textContent = 'v?';
+                    // Bare version as on the boards. Hidden until a real version is known (no placeholder text).
+                    versionEl.hidden = true;
                     const spacer = document.createElement('span');
                     spacer.className = 'doctor-shell__spacer';
                     const tabBar = document.createElement('div');
@@ -565,7 +566,11 @@ app.registerExtension({
                             ? meta.repository.trim()
                             : 'https://github.com/rookiestar28/ComfyUI-Doctor';
 
-                        versionEl.textContent = version ? `v${version}` : 'v?';
+                        // GUARD: the label is hidden, not given placeholder text, when the version is unknown.
+                        // `hidden` only works while no `display` rule targets `.doctor-shell__version`; the first
+                        // such rule must come with a `.doctor-surface [hidden]` rule (pinned by the shell contract test).
+                        versionEl.textContent = version || '';
+                        versionEl.hidden = !version;
                         githubEl.href = repository;
                     };
 
