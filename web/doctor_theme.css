@@ -1248,12 +1248,13 @@
   font: var(--doctor-font-title) var(--doctor-font-stack);
 }
 /* GUARD: the refresh and reset buttons sit flush with the right edge of the clipped pane. The primitive's resting edge is a
-   1 px ring plus a 2 px blur drawn OUTSIDE the box, so flush at the clip edge the right hairline would be cut while the other
-   three show, and the focus ring (width 2 + offset 1) would be cut as well. Keep the 2 px inset and the inward ring; they
-   are a documented deviation from the board (which does not clip). */
+   1 px ring plus a 4 px blur (`0 2px 4px`) drawn OUTSIDE the box, so its reach is 4 px; flush at the clip edge the right
+   hairline and the blur would be cut while the other sides show, and the focus ring (width 2 + offset 1) would be cut as
+   well. Keep the 4 px inset (a 2 px one still leaves the blur 2 px outside the pane) and the inward ring; they are a
+   documented deviation from the board (which does not clip). */
 .doctor-surface .doctor-stats-header .doctor-btn,
 .doctor-surface .doctor-stats-reset-row .doctor-btn {
-  margin-inline-end: 2px;
+  margin-inline-end: 4px;
 }
 .doctor-surface .doctor-stats-header .doctor-btn:focus-visible,
 .doctor-surface .doctor-stats-reset-row .doctor-btn:focus-visible {
