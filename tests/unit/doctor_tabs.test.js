@@ -18,6 +18,21 @@ function createClassList() {
 
 function createElement(tagName = 'div') {
   return {
+    attributes: new Map(),
+    listeners: new Map(),
+    focusCount: 0,
+    setAttribute(name, value) {
+      this.attributes.set(name, String(value));
+    },
+    getAttribute(name) {
+      return this.attributes.has(name) ? this.attributes.get(name) : null;
+    },
+    addEventListener(type, handler) {
+      this.listeners.set(type, [...(this.listeners.get(type) || []), handler]);
+    },
+    focus() {
+      this.focusCount += 1;
+    },
     tagName,
     id: '',
     className: '',
