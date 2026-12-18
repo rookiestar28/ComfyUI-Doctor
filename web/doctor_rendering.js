@@ -7,6 +7,8 @@
  * @module doctor_rendering
  */
 
+import { iconSvg } from './utils/doctor_icons.js';
+
 // ═══════════════════════════════════════════════════════════════════════════
 // ASSET PATHS
 // ═══════════════════════════════════════════════════════════════════════════
@@ -319,20 +321,27 @@ export function highlightCodeBlocks(container) {
 export function addCopyButtons(container) {
     if (!container) return;
 
+    // F-F22-9: icons from the shared set instead of emoji glyphs (copy, success, failure), drawn in `currentColor`.
+    // The icon is decorative; the button's accessible name is its `aria-label`. The title text is pre-existing,
+    // English-only and not localized (follow-up).
+    const showIcon = (btn, name) => { btn.innerHTML = iconSvg(name, { size: 14 }); };
+
     container.querySelectorAll('pre').forEach(pre => {
         if (pre.querySelector('.copy-btn')) return;
         if (!pre.querySelector('code')) return;
 
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.className = 'copy-btn';
-        btn.textContent = '📋';
         btn.title = 'Copy code';
+        btn.setAttribute('aria-label', 'Copy code');
+        showIcon(btn, 'copy');
         btn.onclick = () => {
             const code = pre.querySelector('code').innerText;
             navigator.clipboard.writeText(code)
-                .then(() => { btn.textContent = '✅'; })
-                .catch(() => { btn.textContent = '❌'; });
-            setTimeout(() => { btn.textContent = '📋'; }, 2000);
+                .then(() => { showIcon(btn, 'check'); })
+                .catch(() => { showIcon(btn, 'close'); });
+            setTimeout(() => { showIcon(btn, 'copy'); }, 2000);
         };
         pre.style.position = 'relative';
         pre.appendChild(btn);
