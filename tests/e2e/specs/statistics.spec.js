@@ -470,10 +470,17 @@ test.describe('Statistics Dashboard', () => {
 
     // Memory: 20/42 = 47.6%
     const categoryBars = page.locator('.category-bar .bar-fill');
-    const firstBarWidth = await categoryBars.first().evaluate(el => el.style.width);
+    // The bar carries its percentage as `data-value` and draws it as its width in the track (no inline style).
+    const firstBar = await categoryBars.first().evaluate(el => ({
+      value: Number(el.dataset.value),
+      ratio: el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width * 100,
+    }));
 
     // Should have a percentage width
-    expect(firstBarWidth).toMatch(/%/);
+    expect(Number.isFinite(firstBar.value)).toBe(true);
+    expect(firstBar.value).toBeGreaterThan(0);
+    expect(firstBar.value).toBeLessThanOrEqual(100);
+    expect(Math.abs(firstBar.ratio - firstBar.value)).toBeLessThanOrEqual(1.5);
   });
 
   test('should display resolution rate statistics', async ({ page }) => {
@@ -997,7 +1004,7 @@ test.describe('Statistics Dashboard', () => {
     const issues = page.locator('#diagnostics-issues-list .diagnostics-issue');
     await expect(issues).toHaveCount(2);
     for (const card of await issues.all()) {
-      await card.locator('div[style*="cursor: pointer"]').first().click();
+      await card.locator('[data-action="toggle-issue"]').first().click();
     }
     const locate = page.locator('#diagnostics-issues-list button', { hasText: /Locate Node/i });
     await expect(locate).toHaveCount(1);
