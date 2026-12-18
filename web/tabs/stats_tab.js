@@ -138,8 +138,10 @@ function renderVanilla(container) {
                 <span class="doctor-stats-spacer"></span>
                 <button id="doctor-trust-health-refresh-btn" type="button" class="doctor-btn">${iconSvg('refresh')}<span>${escapeHtml(say('refresh_btn', 'Refresh'))}</span></button>
             </div>
-            <p class="doctor-stats-hint" data-role="trust-hint">${escapeHtml(say('trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'))}</p>
-            <div id="doctor-trust-rows" hidden></div>
+            <div id="doctor-trust-rows">
+                <div id="doctor-health-output" class="doctor-stats-output doctor-stats-hint">${escapeHtml(say('trust_health_hint', 'Fetch /doctor/health and plugin trust report (scan-only).'))}</div>
+                <div id="doctor-plugins-output" class="doctor-stats-output" hidden></div>
+            </div>
         </div>
         <div id="doctor-telemetry-panel" class="doctor-card">
             <div class="doctor-stats-switch-row">
@@ -460,6 +462,8 @@ function setupTrustHealthHandlers(container, doctorUI) {
     const trustHealthBtn = container.querySelector('#doctor-trust-health-refresh-btn');
     // The two board rows (健康檢查 with a status chip, 插件信任報告) exist only after a refresh: the fetch is on demand, as it
     // always was, and before it only the hint shows. The island draws the same rows from a template.
+    // Hook contract: the two output ids exist exactly once at every moment (the placeholders in the slot before the first refresh,
+    // the rows' own after it); see the island's TrustHealthSection.
     const rowsSlot = container.querySelector('#doctor-trust-rows');
 
     // Server text only ever reaches the page as a text node.
@@ -534,8 +538,8 @@ function setupTrustHealthHandlers(container, doctorUI) {
     const showRows = (healthData, healthText, pluginsRes) => {
         const wrap = node('div', 'doctor-stats-trust-rows');
         wrap.append(buildHealthRow(healthData, healthText), buildPluginsRow(pluginsRes));
+        // replaceChildren drops the hint and the hidden placeholder, so each of the two ids exists once (the rows carry them).
         rowsSlot.replaceChildren(wrap);
-        rowsSlot.hidden = false;
     };
 
     const refreshTrustHealth = async () => {

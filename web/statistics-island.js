@@ -802,6 +802,10 @@ function TrustHealthSection({ uiText }) {
 
     const renderBadge = (trust) => html`<span class=${`doctor-chip doctor-chip--${TRUST_TONE[trust] || 'neutral'}`}>${trust || 'unknown'}</span>`;
 
+    // Hook contract: `#doctor-health-output` and `#doctor-plugins-output` exist at every moment, exactly once each, because the
+    // unchanged specs and the statistics pin read them on open. Before the first refresh they are the hint line and an empty
+    // hidden element; after it the same ids live inside the two board rows, and nothing but the rows is drawn. Dropping the
+    // placeholders, or keeping them next to the rows, breaks either those readers or the one-id rule.
     // The hint is the card's only text until the first refresh; the two board rows exist only after it (the fetch is on demand,
     // as it always was). Server text (the health summary, the pipeline status, plugin ids, files and reasons) is only ever
     // given to the template as a text child, never as markup: Preact renders it as a text node.
@@ -827,7 +831,10 @@ function TrustHealthSection({ uiText }) {
                     <span>${uiText?.refresh_btn || 'Refresh'}</span>
                 </button>
             </div>
-            <p class="doctor-stats-hint" data-role="trust-hint">${hint}</p>
+            ${showRows ? null : html`
+                <div id="doctor-health-output" class="doctor-stats-output doctor-stats-hint">${hint}</div>
+                <div id="doctor-plugins-output" class="doctor-stats-output" hidden></div>
+            `}
             ${showRows ? html`
                 <div class="doctor-stats-trust-rows">
                     <div class="doctor-row doctor-stats-trust-row" data-row="health">
