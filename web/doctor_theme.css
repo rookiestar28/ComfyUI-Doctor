@@ -979,6 +979,18 @@
 .doctor-surface .doctor-chat-message--plain {
   white-space: pre-wrap;
 }
+/*
+ * GUARD: the island renders every bubble through markdown, so a user, system or error bubble holds `<p>text</p>`
+ * followed by a newline. The bubbles above use `pre-wrap`, which keeps that newline as an extra empty line, and the
+ * browser's default `p` margin adds 2 x 13 px: a one-line bubble became 82 px instead of 38 px (the fallback, which
+ * sets text directly, stays 38 px). An inline paragraph with no margin leaves only the text in the bubble, and its
+ * trailing newline ends the last line instead of starting a new one. Do not "simplify" this to `margin: 0` alone:
+ * the newline would still add a line. The assistant card has its own paragraph rules below.
+ */
+.doctor-surface .doctor-chat-message:not(.assistant) p {
+  display: inline;
+  margin: 0;
+}
 .doctor-surface .doctor-chat-message.assistant > :not(:first-child) {
   margin-top: var(--doctor-space-2);
 }
