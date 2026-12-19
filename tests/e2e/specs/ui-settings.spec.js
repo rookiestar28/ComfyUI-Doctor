@@ -201,8 +201,10 @@ for (const [theme, palette] of THEMES) {
         await expect(heading, group).toHaveCount(1);
         expect(await page.locator(`section[data-group="${group}"] .doctor-settings-card h3`).count(), `${group} heading is not inside the card`).toBe(0);
         expect(await heading.evaluate((el) => el.nextElementSibling?.className), group).toContain('doctor-settings-card');
-        expect(await styleOf(page, `section[data-group="${group}"] > h3`, ['font-size', 'line-height', 'font-weight', 'color', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left']), group)
-          .toEqual({ 'font-size': '12px', 'line-height': '16px', 'font-weight': '500', color: secondary, 'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '8px', 'margin-left': '4px' });
+        // `display` is pinned too: the legacy sidebar rule `.doctor-sidebar-content h3 { display: flex }` wins for any property the
+        // heading rule leaves out, and the heading is a plain block of text.
+        expect(await styleOf(page, `section[data-group="${group}"] > h3`, ['display', 'font-size', 'line-height', 'font-weight', 'color', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left']), group)
+          .toEqual({ display: 'block', 'font-size': '12px', 'line-height': '16px', 'font-weight': '500', color: secondary, 'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '8px', 'margin-left': '4px' });
       }
     });
 
