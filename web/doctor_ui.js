@@ -88,6 +88,9 @@ export class DoctorUI {
         this.pendingNodeFocus = null;
         this.isVisible = false;
         this.panel = null;
+        // True while the latest diagnosis is an error; createSidebar() and the language refresh read it, because an error
+        // can arrive before the panel exists.
+        this.panelHasError = false;
         this.pollTimerId = null;
 
         // ═══════════════════════════════════════════════════════════════
@@ -289,6 +292,22 @@ export class DoctorUI {
     }
 
     /**
+     * Show the floating panel's status dot (`#doctor-status`). Same contract as `setStatusDotState`: the colour comes from the
+     * stylesheet through `data-state`, the accessible name carries the state in words, and no colour is ever set inline.
+     * @param {boolean} hasError True while the latest diagnosis is an error
+     */
+    setPanelStatusDot(hasError) {
+        this.panelHasError = Boolean(hasError);
+        const dot = document.getElementById('doctor-status');
+        if (!dot) return;
+        dot.dataset.state = this.panelHasError ? 'error' : 'ok';
+        const text = this.uiText?.[this.panelHasError ? 'sidebar_status_error' : 'sidebar_status_ok'];
+        dot.setAttribute('aria-label', (typeof text === 'string' && text.trim())
+            ? text
+            : (this.panelHasError ? 'Status: error detected' : 'Status: no errors'));
+    }
+
+    /**
      * Update UI language when language changes
      */
     updateUILanguage() {
@@ -300,18 +319,27 @@ export class DoctorUI {
     }
 
     /**
-     * Update INFO card with current language
+     * Refresh the floating panel's own texts in the current language: the header meta and close name, the aside name,
+     * the status dot's name, the empty line (while no error is shown) and the hint.
+     *
+     * The name is historical (the INFO card became the hint line) and stays, because the language refresh and the
+     * source contract call it by this name. Every value is assigned as text, never as markup.
      */
     updateInfoCard() {
-        const infoCard = document.querySelector('#doctor-content-area .doctor-card:first-child');
-        if (infoCard) {
-            infoCard.innerHTML = `
-                <div class="doctor-card-title">${this.getUIText('info_title')}</div>
-                <div class="doctor-card-body" style="font-size:12px;color:#888;line-height:1.6;">
-                    ${this.getUIText('info_message')}
-                </div>
-            `;
-        }
+        const panel = this.panel;
+        if (!panel) return;
+        const setText = (selector, key) => {
+            const node = panel.querySelector(selector);
+            if (node) node.textContent = this.getUIText(key);
+        };
+        setText('.doctor-panel__meta', 'panel_meta');
+        setText('.doctor-panel__hint-text', 'info_message');
+        // The empty line exists only while no error is rendered into the section.
+        setText('#doctor-latest-log > .doctor-panel__empty', 'no_errors');
+        panel.setAttribute('aria-label', this.getUIText('panel_aria_label'));
+        panel.querySelector('.doctor-panel__close')?.setAttribute('aria-label', this.getUIText('panel_close_label'));
+        panel.querySelector('#doctor-latest-log')?.setAttribute('aria-label', this.getUIText('latest_diagnosis_title'));
+        this.setPanelStatusDot(this.panelHasError);
     }
 
     /**
@@ -1632,9 +1660,8 @@ export class DoctorUI {
         // Update sidebar tab if available
         this.updateSidebarTab(normalized);
 
-        // Update status dot (legacy sidebar)
-        const statusDot = document.getElementById('doctor-status');
-        if (statusDot) statusDot.classList.add('active');
+        // Update the floating panel's status dot
+        this.setPanelStatusDot(true);
 
         // Auto-open sidebar on error (if enabled)
         // IMPORTANT: errors can arrive before createSidebar() (it waits for UI text); isVisible is the
@@ -2228,202 +2255,133 @@ export class DoctorUI {
 
     createStyles() {
         const style = document.createElement('style');
+        // GUARD (F25): these are the only rules that name the aside itself, and they stay here instead of the theme sheet for two reasons.
+        // (1) The theme sheet (web/doctor_theme.css) is pinned by tests/test_f20_design_token_contract.py to rules below a surface
+        //     element, that is, descendant rules only, so it cannot describe the surface root's own box.
+        // (2) A closed panel must stay off-screen and inert even when the theme sheet fails to load: the closed state (translated out,
+        //     transparent, `pointer-events: none`) is plain geometry that must not depend on a token. Without it the 16 px inset would
+        //     leave an invisible strip of the aside over the ComfyUI canvas that swallows clicks.
+        // Everything here is geometry, a token reference or a system colour keyword: no colour literal belongs in this block, because
+        // the tokens carry the dark and the light set. The slide moves `transform` and `opacity` only (never a layout property),
+        // and each fallback below has exactly one rule: the F25 pins count them, so a duplicate or a missing branch fails.
         style.textContent = `
             #doctor-sidebar {
                 position: fixed;
-                top: 0;
-                right: -320px;
-                width: 320px;
-                height: 100vh;
-                background: #222;
-                border-left: 1px solid #444;
-                transition: right 0.3s ease;
+                top: 16px;
+                right: 16px;
+                bottom: 16px;
                 z-index: 9000;
+                box-sizing: border-box;
                 display: flex;
                 flex-direction: column;
-                box-shadow: -4px 0 15px rgba(0,0,0,0.5);
-                font-family: sans-serif;
+                gap: var(--doctor-space-2);
+                width: min(372px, calc(100vw - 32px));
+                padding: var(--doctor-space-2);
+                border-radius: var(--doctor-radius-glass);
+                background: var(--doctor-glass-face);
+                -webkit-backdrop-filter: var(--doctor-glass-blur);
+                backdrop-filter: var(--doctor-glass-blur);
+                box-shadow: var(--doctor-glass-shadow);
+                transform: translateX(calc(100% + 32px));
+                opacity: 0;
+                pointer-events: none;
+                transition: transform 0.2s ease, opacity 0.2s ease;
             }
             #doctor-sidebar.visible {
-                right: 0;
+                transform: none;
+                opacity: 1;
+                pointer-events: auto;
             }
-            .doctor-header {
-                padding: 15px;
-                background: #333;
-                border-bottom: 1px solid #444;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
+            @media (prefers-reduced-motion: reduce) {
+                #doctor-sidebar {
+                    transition-duration: 0s;
+                }
             }
-            .doctor-title {
-                font-weight: bold;
-                color: #fff;
-                font-size: 16px;
-                display: flex;
-                align-items: center;
-                gap: 8px;
+            @media (prefers-reduced-transparency: reduce) {
+                #doctor-sidebar {
+                    background: var(--doctor-glass-solid);
+                    -webkit-backdrop-filter: none;
+                    backdrop-filter: none;
+                }
             }
-            .doctor-close {
-                cursor: pointer;
-                color: #aaa;
-                background: none;
-                border: none;
-                font-size: 18px;
+            @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+                #doctor-sidebar {
+                    background: var(--doctor-glass-solid);
+                    -webkit-backdrop-filter: none;
+                    backdrop-filter: none;
+                }
             }
-            .doctor-close:hover { color: #fff; }
-            
-            .doctor-content {
-                flex: 1;
-                overflow-y: auto;
-                padding: 15px;
+            @media (forced-colors: active) {
+                #doctor-sidebar {
+                    background: Canvas;
+                    border: 1px solid CanvasText;
+                    -webkit-backdrop-filter: none;
+                    backdrop-filter: none;
+                }
             }
-            
-            .doctor-card {
-                background: #2a2a2a;
-                border: 1px solid #444;
-                border-radius: 6px;
-                padding: 12px;
-                margin-bottom: 12px;
-            }
-            .doctor-card.error {
-                border-left: 4px solid #ff4444;
-            }
-            .doctor-card-title {
-                font-size: 12px;
-                color: #888;
-                margin-bottom: 5px;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-            }
-            .doctor-card-body {
-                color: #ddd;
-                font-size: 14px;
-                line-height: 1.4;
-            }
-            
-            .doctor-action-btn {
-                background: #333;
-                color: #eee;
-                border: 1px solid #555;
-                padding: 6px 12px;
-                border-radius: 4px;
-                cursor: pointer;
-                font-size: 12px;
-                margin-top: 8px;
-                width: 100%;
-                text-align: left;
-                transition: background 0.2s;
-            }
-            .doctor-action-btn:hover { background: #444; }
-            
-            .doctor-status-dot {
-                width: 8px;
-                height: 8px;
-                background: #4caf50; /* Green by default */
-                border-radius: 50%;
-                display: inline-block;
-            }
-            .doctor-status-dot.active { background: #ff4444; box-shadow: 0 0 5px #ff4444; }
         `;
         document.head.appendChild(style);
     }
 
     /**
-     * Creates the Doctor sidebar panel with INFO card and LATEST DIAGNOSIS card
+     * Creates the floating Doctor panel (`#doctor-sidebar`): a glass aside with a header and one scrolling content area.
      *
-     * UI STRUCTURE (DO NOT MODIFY):
+     * UI STRUCTURE (DO NOT MODIFY the ids; the classes are the hooks of the F25 pins):
      * ┌─────────────────────────────────────┐
-     * │ ComfyUI Doctor            [×]       │ <- Header
+     * │ ● Doctor  Error report          [x] │ <- header (#doctor-status dot, title, meta, close)
      * ├─────────────────────────────────────┤
-     * │ INFO                                │ <- Info Card (guides user to use AI)
-     * │ Click 🏥 Doctor button...           │    - Title: i18n 'info_title'
-     * │                                     │    - Message: i18n 'info_message'
-     * ├─────────────────────────────────────┤
-     * │ LATEST DIAGNOSIS                    │ <- Log Card (updated by updateLogCard)
-     * │ [Error/Suggestion/Node/Button]      │    - ID: 'doctor-latest-log'
+     * │ #doctor-latest-log (a section)      │ <- #doctor-content-area scrolls; the header never does
+     * │   empty line, or the diagnosis      │    - rendered by updateLogCard (web/doctor_right_panel.js)
+     * │ one-line hint                       │    - text: i18n 'info_message', set by updateInfoCard()
      * └─────────────────────────────────────┘
      *
      * IMPORTANT NOTES:
-     * - INFO card content uses i18n keys: 'info_title', 'info_message'
-     * - INFO card is updated by updateInfoCard() on language change
-     * - LATEST DIAGNOSIS card is updated by updateLogCard(data)
-     * - DO NOT remove #doctor-latest-log ID (required by updateLogCard)
+     * - Every text is set through the i18n keys by updateInfoCard(), so a language change reaches the header too.
+     * - DO NOT remove #doctor-latest-log or #doctor-content-area (the renderer and the specs read them).
+     * - The panel carries no inline style: state is the `visible` class, `data-state` and the `hidden` attribute.
      */
     createSidebar() {
-        this.panel = document.createElement('div');
+        this.panel = document.createElement('aside');
         this.panel.id = 'doctor-sidebar';
+        // GUARD: the one place the surface class is applied in this file (test_f21_shell_contract.py counts applications). It goes on
+        // the root only: the primitives reach every child through it, and a second application would restyle a subtree twice.
+        this.panel.classList.add('doctor-surface');
 
         // Header
-        const header = document.createElement('div');
-        header.className = 'doctor-header';
+        const header = document.createElement('header');
+        header.className = 'doctor-panel__header';
         header.innerHTML = `
-            <div class="doctor-title">
-                <span class="doctor-status-dot" id="doctor-status"></span>
-                ComfyUI Doctor
-            </div>
-            <button class="doctor-close">×</button>
+            <span class="doctor-panel__dot" id="doctor-status" role="img" data-state="ok"></span>
+            <h2 class="doctor-panel__title">Doctor</h2>
+            <span class="doctor-panel__meta"></span>
+            <button type="button" class="doctor-btn doctor-panel__close">${iconSvg('close', { size: 16 })}</button>
         `;
-        header.querySelector('.doctor-close').onclick = () => this.toggle();
+        header.querySelector('.doctor-panel__close').onclick = () => this.toggle();
         this.panel.appendChild(header);
 
-        // Content Area
+        // Content area: the one scroll container (the `doctor-scroll` primitive keeps its scrolling from chaining to the host page).
         const content = document.createElement('div');
-        content.className = 'doctor-content';
+        content.className = 'doctor-scroll doctor-panel__content';
         content.id = 'doctor-content-area';
 
-        // ═══════════════════════════════════════════════════════════════
-        // INFO CARD - Guide users to use left sidebar for AI debugging
-        // ═══════════════════════════════════════════════════════════════
-        // STRUCTURE:
-        //   <div class="doctor-card">
-        //     <div class="doctor-card-title">INFO</div>
-        //     <div class="doctor-card-body">Click 🏥 Doctor button...</div>
-        //   </div>
-        //
-        // I18N KEYS USED:
-        //   - info_title: "INFO" (or localized equivalent)
-        //   - info_message: "Click 🏥 Doctor button (left sidebar)..."
-        //
-        // UPDATED BY: updateInfoCard() when language changes
-        // ═══════════════════════════════════════════════════════════════
-        const infoCard = document.createElement('div');
-        infoCard.className = 'doctor-card';
-        infoCard.innerHTML = `
-            <div class="doctor-card-title">${this.getUIText('info_title')}</div>
-            <div class="doctor-card-body" style="font-size:12px;color:#888;line-height:1.6;">
-                ${this.getUIText('info_message')}
-            </div>
-        `;
-        content.appendChild(infoCard);
-
-        // ═══════════════════════════════════════════════════════════════
-        // LATEST DIAGNOSIS CARD - Shows error analysis results
-        // ═══════════════════════════════════════════════════════════════
-        // INITIAL STATE: Shows "no errors" message
-        // UPDATED BY: updateLogCard(data) when new error detected
-        //
+        // Latest diagnosis. Initial state: the "no errors" line; updateLogCard(data) replaces it with the diagnosis.
         // ID REQUIRED: 'doctor-latest-log' (DO NOT CHANGE)
-        //
-        // FINAL STRUCTURE (after updateLogCard):
-        //   <div class="doctor-card error" id="doctor-latest-log">
-        //     <div class="doctor-card-title">LATEST DIAGNOSIS</div>
-        //     <div class="doctor-card-body">
-        //       <!-- Error Summary Section -->
-        //       <!-- Collapsible Full Error Details -->
-        //       <!-- Suggestion Section (green theme) -->
-        //       <!-- Timestamp -->
-        //       <!-- Node Context -->
-        //       <!-- Locate Node on Canvas Button -->
-        //     </div>
-        //   </div>
-        // ═══════════════════════════════════════════════════════════════
-        const logCard = document.createElement('div');
-        logCard.className = 'doctor-card';
-        logCard.innerHTML = `<div class="doctor-card-body" style="color:#777;text-align:center">${this.getUIText('no_errors')}</div>`;
-        logCard.id = 'doctor-latest-log';  // REQUIRED ID - DO NOT REMOVE
+        const logCard = document.createElement('section');
+        logCard.id = 'doctor-latest-log';
+        logCard.className = 'doctor-panel__section';
+        const emptyLine = document.createElement('p');
+        emptyLine.className = 'doctor-panel__empty';
+        logCard.appendChild(emptyLine);
         content.appendChild(logCard);
 
+        // The one hint line that points to the left sidebar for AI analysis.
+        const hint = document.createElement('p');
+        hint.className = 'doctor-panel__hint';
+        hint.innerHTML = `${iconSvg('info', { size: 14 })}<span class="doctor-panel__hint-text"></span>`;
+        content.appendChild(hint);
+
         this.panel.appendChild(content);
+        this.updateInfoCard();
         // Apply visibility requested before the panel existed (early auto-open or menu toggle).
         this.panel.classList.toggle('visible', this.isVisible);
         document.body.appendChild(this.panel);
@@ -2483,9 +2441,6 @@ export class DoctorUI {
             const data = await DoctorAPI.getLastAnalysis();
             if (!data) return;
 
-            // Update status dot
-            const statusDot = document.getElementById('doctor-status');
-
             if (data.last_error && data.timestamp) {
                 // Check if this is a new error (by timestamp)
                 if (this.lastTimestamp !== data.timestamp) {
@@ -2511,7 +2466,7 @@ export class DoctorUI {
                     this.handleNewError(data);
                 }
             } else {
-                if (statusDot) statusDot.classList.remove('active');
+                this.setPanelStatusDot(false);
             }
         }, this.pollInterval);
     }

@@ -1,8 +1,14 @@
 /**
- * Right-side latest diagnosis panel rendering for the Doctor extension.
+ * Floating error-report panel rendering for the Doctor extension (the "latest diagnosis" section of `#doctor-sidebar`).
+ *
+ * The markup carries class names and attributes only (the stylesheet is web/doctor_theme.css): no inline style, no
+ * emoji or arrow glyph. State is an attribute: `aria-expanded` on the disclosure, `hidden` on the traceback and on the
+ * Locate notice. Every dynamic value goes through `escapeHtml`.
  */
 
 import { checkableNodeClass } from "./utils/workflow_ownership.js";
+import { suggestionText } from "./utils/doctor_suggestion.js";
+import { iconSvg } from "./utils/doctor_icons.js";
 
 const DEFAULT_TEXT = {
     unknown_error: "Unknown Error",
@@ -27,17 +33,10 @@ export function extractErrorInfo(data = {}, options = {}) {
     };
 
     if (data.suggestion) {
-        let suggestion = data.suggestion.replace("\uD83D\uDCA1 SUGGESTION: ", "").trim();
-
-        const sentences = suggestion.split(". ");
-        if (sentences.length > 1) {
-            suggestion = sentences[sentences.length - 1].trim();
-            if (!suggestion.endsWith(".")) {
-                suggestion += ".";
-            }
-        }
-
-        result.suggestion = suggestion;
+        // IMPORTANT: the whole suggestion, through the one shared helper (it only strips the backend's prefix). The earlier code kept
+        // the last ". "-delimited fragment and appended a full stop: it dropped the first sentences and doubled the stop of a
+        // Chinese one ("...程式。."). Do not bring a sentence split back here.
+        result.suggestion = suggestionText(data.suggestion) || null;
     }
 
     if (data.last_error) {
@@ -117,6 +116,24 @@ export function truncateError(text, options = {}, maxLength = 500) {
     };
 }
 
+function titleCase(word) {
+    const text = String(word);
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
+/** The localized category, or the capitalized raw value when the language table has no key for it. */
+function categoryLabel(category, getUIText) {
+    const text = getUIText(`category_${category}`);
+    return typeof text === "string" && text && !text.startsWith("[Missing:") ? text : titleCase(category);
+}
+
+/** The local wall-clock time of a timestamp, or "" when it is missing or not a date. */
+function clockText(value) {
+    if (value === null || value === undefined || value === "") return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString();
+}
+
 export function updateRightErrorPanel({
     container,
     data,
@@ -134,68 +151,70 @@ export function updateRightErrorPanel({
 
     const textOptions = { getUIText };
     const { errorSummary, fullError, suggestion, hasLongError } = extractErrorInfo(currentData, textOptions);
+    const text = (key) => escapeHtml(getUIText(key));
 
-    let html = `
-        <div class="doctor-card-title">${getUIText("latest_diagnosis_title")}</div>
-        <div class="doctor-card-body">
-    `;
+    let preferredNodeId = null;
+    let nodeName = "";
+    const hasNode = hasNodeId(currentData.node_context);
+    if (hasNode) {
+        preferredNodeId = getPreferredNodeId(currentData.node_context);
+        nodeName = String(currentData.node_context.node_name || "Unknown");
+    }
+    const category = typeof currentData.category === "string" && currentData.category
+        ? categoryLabel(currentData.category, getUIText)
+        : "";
+    const meta = [hasNode ? `${getUIText("node_label")} #${preferredNodeId}` : "", clockText(currentData.timestamp), category]
+        .filter(Boolean)
+        .join(" \u00B7 ");
 
-    html += `
-        <div style="margin-bottom:12px;">
-            <div style="font-size:10px;color:#999;text-transform:uppercase;margin-bottom:4px;">${getUIText("error_label")}</div>
-            <div style="font-weight:bold;color:#ff8888;font-size:12px;line-height:1.4;">${escapeHtml(errorSummary)}</div>
-        </div>
-    `;
+    // Title row: the section title and the error chip.
+    let html = `<div class="doctor-panel__head"><h3 class="doctor-panel__heading">${text("latest_diagnosis_title")}</h3>`
+        + `<span class="doctor-chip doctor-chip--error doctor-panel__chip">${text("error_label")}</span></div>`;
+
+    // The failing node and its meta line (node, time, category).
+    if (hasNode || meta) {
+        html += `<div class="doctor-panel__target">`
+            + (hasNode ? `<span class="doctor-panel__node">${escapeHtml(nodeName)}</span>` : "")
+            + (meta ? `<span class="doctor-panel__node-meta">${escapeHtml(meta)}</span>` : "")
+            + `</div>`;
+    }
+
+    // The error summary, as text (a validation failure keeps its two lines: the well keeps line breaks).
+    html += `<div class="doctor-panel__well">${escapeHtml(errorSummary)}</div>`;
+
+    if (suggestion) {
+        html += `<div class="doctor-nested doctor-panel__suggestion">${iconSvg("lightbulb", { size: 14 })}`
+            + `<span class="doctor-panel__suggestion-label">${text("suggestion_label")}</span>`
+            + `<p class="doctor-panel__suggestion-text">${escapeHtml(suggestion)}</p></div>`;
+    }
 
     if (hasLongError && fullError) {
         const { isTruncated } = truncateError(fullError, textOptions);
-        html += `
-            <details style="margin-bottom:12px;">
-                <summary style="cursor:pointer;color:#aaa;font-size:11px;user-select:none;">
-                    ${isTruncated ? getUIText("show_full_error") : getUIText("show_error_details")}
-                </summary>
-                <pre style="background:#1a1a1a;padding:8px;border-radius:4px;font-size:10px;color:#ccc;overflow-x:auto;margin-top:6px;white-space:pre-wrap;word-wrap:break-word;">${escapeHtml(fullError)}</pre>
-            </details>
-        `;
+        const label = isTruncated ? "show_full_error" : "show_error_details";
+        // `hidden` is the collapsed state; the <pre> holds one text node (fullError is trimmed, so the parser has no leading newline to drop).
+        html += `<button type="button" class="doctor-panel__disclosure" aria-expanded="false" aria-controls="doctor-panel-traceback">`
+            + `${iconSvg("chevronRight", { size: 12 })}<span>${text(label)}</span></button>`
+            + `<pre class="doctor-panel__traceback" id="doctor-panel-traceback" hidden>${escapeHtml(fullError)}</pre>`;
     }
 
-    if (suggestion) {
-        html += `
-            <div style="margin-bottom:12px;padding:8px;background:#1a3a1a;border-left:3px solid #4a4;border-radius:4px;">
-                <div style="font-size:10px;color:#8f8;text-transform:uppercase;margin-bottom:4px;">${getUIText("suggestion_label")}</div>
-                <div style="color:#afa;font-size:11px;line-height:1.5;">${escapeHtml(suggestion)}</div>
-            </div>
-        `;
+    if (hasNode) {
+        html += `<div class="doctor-btn-row doctor-btn-row--end">`
+            + `<button type="button" class="doctor-btn doctor-panel__locate" id="doctor-locate-btn">`
+            + `${iconSvg("locate", { size: 16 })}<span>${text("locate_node_btn")}</span></button></div>`
+            + `<div id="doctor-locate-notice" class="doctor-panel__notice" role="status" hidden></div>`;
     }
-
-    html += `<div style="font-size:11px;color:#666;margin-bottom:8px;">${new Date(currentData.timestamp).toLocaleTimeString()}</div>`;
-
-    let preferredNodeId = null;
-    if (hasNodeId(currentData.node_context)) {
-        preferredNodeId = getPreferredNodeId(currentData.node_context);
-        const safeNodeId = escapeHtml(String(preferredNodeId));
-        const safeNodeName = escapeHtml(currentData.node_context.node_name || "Unknown");
-        html += `
-            <div style="background:#222;padding:6px;border-radius:4px;margin-bottom:8px;font-family:monospace;font-size:11px;">
-                ${getUIText("node_label")} #${safeNodeId}: ${safeNodeName}
-            </div>
-            <button class="doctor-action-btn" id="doctor-locate-btn">
-                \uD83D\uDD0D ${getUIText("locate_node_btn")}
-            </button>
-            <div id="doctor-locate-notice" role="status" style="display:none;margin-top:6px;font-size:11px;color:#e0a040;"></div>
-        `;
-    }
-
-    html += `
-        <div style="margin-top:10px;font-size:11px;color:#888;text-align:center;font-style:italic;">
-            \uD83D\uDCA1 ${getUIText("sidebar_hint")}
-        </div>
-    `;
-
-    html += "</div>";
 
     container.innerHTML = html;
-    container.classList.add("error");
+
+    const disclosure = container.querySelector(".doctor-panel__disclosure");
+    const traceback = container.querySelector(".doctor-panel__traceback");
+    if (disclosure && traceback) {
+        disclosure.onclick = () => {
+            const open = disclosure.getAttribute("aria-expanded") !== "true";
+            disclosure.setAttribute("aria-expanded", String(open));
+            traceback.hidden = !open;
+        };
+    }
 
     const btn = container.querySelector("#doctor-locate-btn");
     if (btn) {
@@ -213,7 +232,7 @@ export function updateRightErrorPanel({
             const nodeId = btn.getAttribute("data-node");
             if (notice) {
                 notice.textContent = "";
-                notice.style.display = "none";
+                notice.hidden = true;
             }
             locateNodeOnCanvas(nodeId, {
                 ownership,
@@ -223,7 +242,7 @@ export function updateRightErrorPanel({
                     notice.textContent = getUIText(status === "other_workflow"
                         ? "locate_error_other_workflow"
                         : "locate_error_class_mismatch");
-                    notice.style.display = "block";
+                    notice.hidden = false;
                 },
             });
         };

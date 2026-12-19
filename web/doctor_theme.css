@@ -6,8 +6,9 @@
  *   - custom properties are declared only in the two token blocks below;
  *   - no colour literal and no network resource appears outside the token blocks.
  *   - the root token blocks hold custom properties only, and every other rule applies below a `.doctor-surface`
- *     element (or on it): the legacy sidebar already uses names such as `.doctor-card`, so nothing here may
- *     reach an element until a slice adds `.doctor-surface` to the root it restyles.
+ *     element (or on it): a slice adds `.doctor-surface` to the root it restyles, so nothing here reaches an
+ *     element outside such a root. The floating panel's own box rules (the aside itself) are the one exception to
+ *     "descendant rules only" that lives elsewhere: they sit in the style block of web/doctor_ui.js.
  * The token values equal tests/fixtures/doctor_design_tokens.json exactly: a change of a value changes both.
  * Theme: `.doctor-ui` carries the dark set (it is also the fallback when the host theme is unknown); the
  * attribute `data-doctor-theme="light"` swaps in the light overrides. web/utils/doctor_theme.js sets both.
@@ -626,13 +627,13 @@
 }
 
 /* ── surfaces ──────────────────────────────────────────────────────────────────────────────────────── */
-/* GUARD: the card primitive owns its box. The legacy sidebar stylesheet that doctor_ui.js injects without any scope
-   still defines `.doctor-card { margin-bottom: 12px; border: 1px solid #444 }` and `.doctor-card.error { border-left:
-   4px solid #ff4444 }`; the primitive sets neither margin nor border, so a card inside a surface would grow a grey
-   outline, a red bar and a stray bottom margin. The plain selector (0,2,0) beats the legacy `.doctor-card` (0,1,0); the
-   `.error` one (0,3,0) is needed because the legacy `.doctor-card.error` (0,2,0) would otherwise tie the plain one and
-   win by order. Keep both selectors under `.doctor-surface` (the legacy rules still serve panels that are not restyled)
-   and free of colour literals (token contract test). Pinned by the legacy-bleed test in ui-redesign-primitives.spec.js. */
+/* GUARD: the card primitive owns its box: it sets neither margin nor border (its edge is the shadow ring). A bare `.doctor-card`
+   rule from outside Doctor (the floating panel's own injected sheet declared one until it was restyled) would give a card
+   inside a surface a grey outline, a red bar on `.error` and a stray bottom margin, so the primitive resets both and no
+   other stylesheet on the page can change a card's box. The plain selector (0,2,0) beats a bare `.doctor-card` (0,1,0); the
+   `.error` one (0,3,0) is needed because a bare `.doctor-card.error` (0,2,0) would otherwise tie the plain one and win by
+   order. Keep both selectors under `.doctor-surface` and free of colour literals (token contract test). Pinned by the
+   legacy-bleed test in ui-redesign-primitives.spec.js, which injects a literal copy of that old sheet. */
 .doctor-surface .doctor-card,
 .doctor-surface .doctor-card.error {
   margin: 0;
@@ -795,10 +796,10 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
-/* GUARD: the floating panel injects an UNSCOPED `.doctor-card { margin-bottom: 12px; border: 1px solid #444 }` (doctor_ui.js)
-   that also matches every card here. The card primitive declares no margin and no border (its edge is the shadow), so the
-   legacy values win: 28 px instead of 16 px between blocks, and a grey border drawn next to the shadow edge. Reset both in
-   the chat; do not edit the primitive or the panel's sheet from here. */
+/* GUARD: the chat keeps its own reset of the card margin and border, so its 16 px rhythm between blocks does not depend on the
+   primitive's reset or on any stylesheet outside Doctor: a bare `.doctor-card` rule with a margin and a border would give 28 px
+   between blocks and a grey border next to the shadow edge (the floating panel's old injected sheet did exactly that). Do not
+   edit the primitive from here. */
 .doctor-surface .doctor-chat .doctor-card {
   margin: 0;
   border: 0;
@@ -1964,7 +1965,8 @@
 }
 @media (forced-colors: active) {
   /* The dot is the only carrier of the state colour, so the system palette must not replace it. */
-  .doctor-surface .doctor-shell__dot {
+  .doctor-surface .doctor-shell__dot,
+  .doctor-surface .doctor-panel__dot {
     forced-color-adjust: none;
   }
   .doctor-surface .doctor-btn,
@@ -2044,7 +2046,7 @@
    divider is a top border on the cells of every row that has an earlier row. The primitive `.doctor-card` is a flex column
    with a gap and a 16 px padding; the settings card replaces all three (padding 4/16, no row gap), so a hint can pull itself
    up under its row with a negative margin. Full-width children (`hint`, `warning`, `actions`, `status`, `providers`) span
-   both columns. The legacy `.doctor-card` margin and border are already reset by the primitive's own guard. */
+   both columns. The card's margin and border are already reset by the primitive's own guard. */
 .doctor-surface .doctor-settings-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
@@ -2355,6 +2357,218 @@
   overflow-wrap: anywhere;
   color: var(--doctor-status-info);
   text-decoration: underline;
+}
+
+/* ── floating error report panel (F25) ─────────────────────────────────────────────────────────────── */
+/* GUARD: the aside's own box (inset, width, glass, the slide and its fallbacks) is NOT here: it sits in the style block of
+   web/doctor_ui.js, because this sheet may only hold descendant rules (tests/test_f20_design_token_contract.py) and because a
+   closed panel must stay off-screen even when this sheet fails to load. Everything below describes what is inside the aside,
+   which is the surface root, so the primitives (buttons, chips, nested boxes, the scroll container) reach it as in the panes. */
+.doctor-surface .doctor-panel__header {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 0 0 var(--doctor-space-2);
+}
+.doctor-surface .doctor-panel__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--doctor-dot-ok);
+}
+.doctor-surface .doctor-panel__dot[data-state="error"] {
+  background: var(--doctor-dot-error);
+}
+.doctor-surface .doctor-panel__title {
+  margin: 0;
+  font: var(--doctor-font-title) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-panel__meta {
+  min-width: 0;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-panel__close {
+  margin-left: auto;
+  width: var(--doctor-control-height);
+  padding: 0;
+}
+.doctor-surface .doctor-panel__close .doctor-icon {
+  width: 16px;
+  height: 16px;
+}
+/* The one scroll container: the header above it never scrolls. `doctor-scroll` supplies `overflow: auto` and no scroll chaining. */
+.doctor-surface .doctor-panel__content {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--doctor-space-2);
+}
+.doctor-surface .doctor-panel__section {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--doctor-space-3);
+  min-width: 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--doctor-surface-base) 72%, transparent);
+}
+.doctor-surface .doctor-panel__empty {
+  margin: 0;
+  text-align: center;
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--doctor-space-2);
+}
+.doctor-surface .doctor-panel__heading {
+  margin: 0;
+  font: var(--doctor-font-title) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-panel__chip {
+  margin-left: auto;
+}
+.doctor-surface .doctor-panel__target {
+  display: flex;
+  flex-direction: column;
+  gap: var(--doctor-space-1);
+}
+.doctor-surface .doctor-panel__node {
+  font: var(--doctor-font-body) var(--doctor-font-stack);
+  font-weight: 600;
+  color: var(--doctor-text-primary);
+  overflow-wrap: anywhere;
+}
+.doctor-surface .doctor-panel__node-meta {
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+/* The error summary is an error well, the same block as the chat error card's (`.doctor-chat-card__error`). */
+.doctor-surface .doctor-panel__well {
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: var(--doctor-radius-control);
+  font: var(--doctor-font-mono-size) var(--doctor-font-mono);
+  color: var(--doctor-text-secondary);
+  background: var(--doctor-field-face);
+  box-shadow: var(--doctor-field-ring);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The suggestion box is a nested surface (the `doctor-nested` primitive gives it its face, radius and padding): the icon and the
+   label share the first row, the text spans both columns. */
+.doctor-surface .doctor-panel__suggestion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-panel__suggestion .doctor-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--doctor-category-workflow);
+}
+.doctor-surface .doctor-panel__suggestion-label {
+  font: var(--doctor-font-label) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-panel__suggestion-text {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* The disclosure is a plain text button (no face, no border). Its focus ring is the primitives' outer ring. */
+.doctor-surface .doctor-panel__disclosure {
+  box-sizing: border-box;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--doctor-space-1);
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--doctor-radius-control);
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+  cursor: pointer;
+}
+.doctor-surface .doctor-panel__disclosure .doctor-icon {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--doctor-motion-duration) var(--doctor-motion-ease);
+}
+.doctor-surface .doctor-panel__disclosure[aria-expanded="true"] .doctor-icon {
+  transform: rotate(90deg);
+}
+.doctor-surface .doctor-panel__disclosure:focus-visible {
+  outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
+  outline-offset: var(--doctor-focus-offset);
+}
+@media (hover: hover) {
+  .doctor-surface .doctor-panel__disclosure:hover {
+    color: var(--doctor-text-secondary);
+  }
+}
+/* GUARD: the traceback is the panel's one code block and it is dark in both themes (owner ruling): `--doctor-code-face` and
+   `--doctor-code-text` do not change with the light theme. A long unbroken line must scroll inside this box (`overflow-x`), so
+   no `overflow-wrap` is set here: wrapping it would hide the line, and letting it grow would make the whole aside scroll sideways. */
+.doctor-surface .doctor-panel__traceback {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--doctor-radius-control);
+  font: var(--doctor-font-meta) var(--doctor-font-mono);
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--doctor-code-text);
+  background: var(--doctor-code-face);
+  box-shadow: var(--doctor-field-ring);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.doctor-surface .doctor-panel__locate .doctor-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--doctor-category-workflow);
+}
+.doctor-surface .doctor-panel__notice {
+  margin: 0;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-status-warn);
+  overflow-wrap: anywhere;
+}
+.doctor-surface .doctor-panel__hint {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--doctor-space-2);
+  margin: 0;
+  padding: var(--doctor-space-1) var(--doctor-space-2);
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-panel__hint .doctor-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--doctor-status-info);
 }
 
 /* ── page edge: the clip edge of every surface pane lies outside the column's paint ──────────────────────────────────────── */
