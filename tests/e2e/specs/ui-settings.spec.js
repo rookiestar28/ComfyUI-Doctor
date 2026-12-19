@@ -398,8 +398,13 @@ for (const [theme, palette] of THEMES) {
     test('the native switch renders like the F23 button switch: the same box, radius, faces, shadows, knob size and travel, off and on, and the same focus ring', async ({ page }) => {
       await openSettings(page, { palette });
       await page.route('**/doctor/statistics', (route) => route.fulfill(json({ success: true, statistics: { total_errors: 0, pattern_frequency: {}, category_breakdown: {}, top_patterns: [], resolution_rate: { resolved: 0, unresolved: 0, ignored: 0 }, trend: { last_24h: 0, last_7d: 0, last_30d: 0 } } })));
-      await page.route('**/doctor/telemetry/status', (route) => route.fulfill(json({ success: true, enabled: false, stats: { count: 0 } })));
-      await page.route('**/doctor/telemetry/toggle', (route) => route.fulfill(json({ success: true, enabled: true })));
+      // The F23 switch re-reads the status after a toggle, so the mock keeps the flag the toggle posts.
+      let telemetryOn = false;
+      await page.route('**/doctor/telemetry/status', (route) => route.fulfill(json({ success: true, enabled: telemetryOn, stats: { count: 0 } })));
+      await page.route('**/doctor/telemetry/toggle', (route) => {
+        telemetryOn = Boolean(JSON.parse(route.request().postData() || '{}').enabled);
+        return route.fulfill(json({ success: true, enabled: telemetryOn }));
+      });
       await page.click('.doctor-tab-button[data-tab-id="stats"]');
       const reference = '#doctor-telemetry-panel [role="switch"]';
       await expect(page.locator(reference).first()).toBeVisible();
@@ -506,7 +511,15 @@ for (const [theme, palette] of THEMES) {
       for (const id of [...SELECTS, ...SWITCHES, ...FIELDS, 'doctor-refresh-models-btn', 'doctor-save-settings-btn']) {
         const locator = page.locator(`#${id}`);
         if (!(await locator.isVisible())) continue;
-        const report = await ringReport(page, locator, '#doctor-tab-settings');
+        // Keyboard order before the key field: base URL input, the tip button, the link inside the popover the button opens, the key field.
+        const prepare = id === 'doctor-apikey-input'
+          ? async () => {
+            await page.locator('#doctor-baseurl-input').focus();
+            for (let press = 0; press < 3; press += 1) await page.keyboard.press('Tab');
+            expect(await page.evaluate(() => document.activeElement?.id), 'the key field is the third Tab stop after the base URL').toBe('doctor-apikey-input');
+          }
+          : null;
+        const report = await ringReport(page, locator, '#doctor-tab-settings', prepare);
         expect(report.focusVisible, `${id} matches :focus-visible`).toBe(true);
         expect(report.hasRing, `${id} draws a ring`).toBe(true);
         expect(report.inside.left, `${id} left`).toBeGreaterThanOrEqual(-0.01);

@@ -88,10 +88,16 @@ export const waitIdle = (page) => page.waitForFunction(() => document.getAnimati
  * an edge-flush control would be cut). The resting `box-shadow` counts as drawn extent. A ring drawn inward (negative
  * outline offset) has a reach of 0.
  */
-export async function ringReport(page, locator, clipSelector) {
-  await locator.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
+export async function ringReport(page, locator, clipSelector, prepare = null) {
+  if (prepare) {
+    // The caller reaches the control by its own keyboard path (the default dance below lands elsewhere when the previous
+    // focusable opens something that holds another focusable, such as a popover with a link).
+    await prepare();
+  } else {
+    await locator.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+  }
   return locator.evaluate((el, clip) => {
     const clipBox = el.closest(clip).getBoundingClientRect();
     const box = el.getBoundingClientRect();
