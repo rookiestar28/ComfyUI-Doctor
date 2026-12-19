@@ -2346,9 +2346,15 @@
   background: var(--doctor-surface-card);
   box-shadow: var(--doctor-card-shadow);
 }
-.doctor-surface .doctor-tip:hover .doctor-tip-popover,
+/* GUARD: a `:hover` rule must sit inside `@media (hover: hover)` (F20 contract: a touch screen has no hover, and a sticky
+   hover would leave the popover open after a tap). Keyboard focus is not hover, so `:focus-within` stays outside the query. */
 .doctor-surface .doctor-tip:focus-within .doctor-tip-popover {
   display: block;
+}
+@media (hover: hover) {
+  .doctor-surface .doctor-tip:hover .doctor-tip-popover {
+    display: block;
+  }
 }
 .doctor-surface .doctor-tip-link {
   display: block;
