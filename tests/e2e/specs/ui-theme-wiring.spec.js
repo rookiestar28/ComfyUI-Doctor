@@ -92,8 +92,13 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
   // and only a slice's own root carries `.doctor-surface`. Legacy rules such as `.doctor-card` and `.doctor-select`
   // share names with the primitives, so they are measured with the link present and again with the link removed.
   // F21 is the first slice to opt in: the sidebar shell wrapper `#doctor-shell` carries the class and the sidebar root
-  // sits on the base surface. F22 adds the chat pane `#doctor-tab-chat`. Those are the declared differences below;
-  // everything else stays equal, and the legacy pane measured is the settings pane (F24 restyles it).
+  // sits on the base surface. F22 adds the chat pane `#doctor-tab-chat`, F24 adds the settings pane `#doctor-tab-settings`. Those are
+  // the declared differences below; everything else stays equal. No pane is legacy any more, so the settings pane is measured with its
+  // declared differences removed from the comparison (the base font and colour of a surface, and the width and padding that plan
+  // section 39 gives every surface pane), and those differences are asserted positively; the floating panel and the probes stay the
+  // legacy references.
+  // What a surface pane legitimately changes: its base font and colour, and (plan section 39) its box, which reaches 16 px into the page padding.
+  const SURFACE_PANE_DECLARED = ['font-size', 'line-height', 'font-family', 'color', 'width', 'padding-left'];
   const PROPS = [
     'font-size', 'line-height', 'font-family', 'font-weight', 'color', 'background-color', 'background-image',
     'padding-top', 'padding-left', 'border-top-width', 'border-top-left-radius', 'row-gap', 'display',
@@ -105,7 +110,7 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'none' });
     await page.goto('test-harness.html');
     await waitForDoctorReady(page, { timeout: 30000 });
-    // The chat pane (restyled by F22) is the default; the legacy pane to measure is created when its tab is opened.
+    // The chat pane (restyled by F22) is the default; the settings pane is created when its tab is opened.
     await page.click('.doctor-tab-button[data-tab-id="settings"]');
     await page.locator('#doctor-tab-settings').waitFor();
 
@@ -136,7 +141,7 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
         probePanelCard: document.getElementById('probe-panel-card'),
         probePanelSelect: document.getElementById('probe-panel-select'),
         probePanelBtn: document.getElementById('probe-panel-btn'),
-        legacyPane: sidebar.querySelector('#doctor-tab-settings'),
+        settingsPane: sidebar.querySelector('#doctor-tab-settings'),
         chatPane: sidebar.querySelector('#doctor-tab-chat'),
         sidebarContent: sidebar.querySelector('#doctor-tab-content'),
       };
@@ -149,24 +154,37 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
       const readShell = () => ({ fontSize: getComputedStyle(shell).fontSize, lineHeight: getComputedStyle(shell).lineHeight });
       const chat = document.querySelector('#doctor-tab-chat');
       const readChat = () => ({ fontSize: getComputedStyle(chat).fontSize, lineHeight: getComputedStyle(chat).lineHeight });
+      const settings = document.querySelector('#doctor-tab-settings');
+      const readSettings = () => ({ fontSize: getComputedStyle(settings).fontSize, lineHeight: getComputedStyle(settings).lineHeight });
+      // The base face (font family and colour) that every surface takes from the same rule: read for both panes so that they are compared with each other.
+      const readFaces = () => ({
+        settings: { fontFamily: getComputedStyle(settings).fontFamily, color: getComputedStyle(settings).color },
+        chat: { fontFamily: getComputedStyle(chat).fontFamily, color: getComputedStyle(chat).color },
+      });
       const link = document.getElementById('doctor-theme-styles');
-      const withSheet = { loaded: Boolean(link?.sheet), values: read(), shell: readShell(), chat: readChat() };
+      const withSheet = { loaded: Boolean(link?.sheet), values: read(), shell: readShell(), chat: readChat(), settings: readSettings(), faces: readFaces() };
       link.remove();
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read(), shell: readShell(), chat: readChat() };
+      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read(), shell: readShell(), chat: readChat(), settings: readSettings(), faces: readFaces() };
       return { missing, withSheet, withoutSheet };
     }, PROPS);
 
     expect(result.missing).toEqual([]);
     expect(result.withSheet.loaded).toBe(true);
     expect(result.withoutSheet.loaded).toBe(false);
-    // A target that resolves in neither run would compare two empty values: the legacy pane must be there.
-    expect(Object.keys(result.withSheet.values)).toContain('legacyPane');
-    expect(Object.keys(result.withoutSheet.values)).toContain('legacyPane');
+    // A target that resolves in neither run would compare two empty values: the settings pane must be there.
+    expect(Object.keys(result.withSheet.values)).toContain('settingsPane');
+    expect(Object.keys(result.withoutSheet.values)).toContain('settingsPane');
     expect(Object.keys(result.withoutSheet.values).sort()).toEqual(Object.keys(result.withSheet.values).sort());
     for (const [name, values] of Object.entries(result.withSheet.values)) {
       // The chat pane opted in (F22): its difference is declared and asserted below, not compared here.
       if (name === 'chatPane') continue;
+      // The settings pane opted in (F24): every property except the declared ones is still compared; the declared ones are asserted below.
+      if (name === 'settingsPane') {
+        const compared = (all) => Object.fromEntries(Object.entries(all).filter(([prop]) => !SURFACE_PANE_DECLARED.includes(prop)));
+        expect(compared(values), `${name} with the link vs without it (declared differences removed)`).toEqual(compared(result.withoutSheet.values[name]));
+        continue;
+      }
       // F21 declares one difference: the sidebar root sits on the base surface once the stylesheet is there.
       const [withLink, withoutLink] = name === 'sidebarRoot'
         ? [{ ...values, 'background-color': undefined }, { ...result.withoutSheet.values[name], 'background-color': undefined }]
@@ -182,8 +200,21 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     expect(result.withSheet.chat).toEqual({ fontSize: '13px', lineHeight: '18px' });
     expect(result.withoutSheet.chat.fontSize).not.toBe('13px');
     expect(result.withoutSheet.chat.lineHeight).not.toBe('18px');
-    // Only the shell wrapper and the chat pane carry the surface class (the floating panel has none yet), and the roots keep the token class.
-    expect(await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).toEqual(['doctor-shell', 'doctor-tab-chat']);
+    expect(result.withSheet.settings).toEqual({ fontSize: '13px', lineHeight: '18px' });
+    expect(result.withoutSheet.settings.fontSize).not.toBe('13px');
+    expect(result.withoutSheet.settings.lineHeight).not.toBe('18px');
+    // The font family and colour left out of the comparison are asserted here: both surfaces take them from the same rule, so with the link the settings
+    // pane equals the chat pane (nothing is hard-coded), and without the link each differs from what it has with the link, as the size and line height do.
+    expect(result.withSheet.faces.settings).toEqual(result.withSheet.faces.chat);
+    expect(result.withoutSheet.faces.settings.fontFamily).not.toBe(result.withSheet.faces.settings.fontFamily);
+    expect(result.withoutSheet.faces.settings.color).not.toBe(result.withSheet.faces.settings.color);
+    expect(result.withSheet.values.settingsPane.width).toBe('560px');
+    expect(result.withSheet.values.settingsPane['padding-left']).toBe('16px');
+    expect(result.withoutSheet.values.settingsPane.width).not.toBe('560px');
+    expect(result.withoutSheet.values.settingsPane['padding-left']).toBe('0px');
+    // Only the shell wrapper, the chat pane and the settings pane carry the surface class (the floating panel has none yet, and the statistics pane
+    // is not created before its tab is opened), and the roots keep the token class.
+    expect(await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).toEqual(['doctor-shell', 'doctor-tab-chat', 'doctor-tab-settings']);
     expect(await page.locator('#doctor-sidebar.doctor-surface, #doctor-sidebar .doctor-surface').count()).toBe(0);
     expect(await page.locator('.doctor-sidebar-content.doctor-ui, #doctor-sidebar.doctor-ui').count()).toBe(2);
   });
