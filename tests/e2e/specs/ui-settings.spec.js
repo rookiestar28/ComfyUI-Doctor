@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { waitForDoctorReady } from '../utils/helpers.js';
 import {
-  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport,
+  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport, containmentReport, scrollChainTo,
 } from '../utils/doctor-pins.js';
 
 const REPO_ROOT = process.cwd();
@@ -738,6 +738,28 @@ for (const [theme, palette] of THEMES) {
       await page.keyboard.press('Tab');
       await page.locator('#doctor-baseurl-input').focus();
       await expect(popover).toBeHidden();
+    });
+
+    test('SE-10 the paint of every edge block stays inside the real clip region (plan section 39): rings and shadows are not cut at the column edge', async ({ page }) => {
+      await openSettings(page, { palette, providerStatus: { success: true, providers: { openai: { source: 'env' } }, store: { state: 'locked_key_mismatch' } } });
+      await openKeyStore(page);
+      await expect(page.locator('#doctor-keystore-banner')).toBeVisible();
+      await waitIdle(page);
+      // Left and right: every block that touches the column edge. The clip region is computed in the page as the intersection of the padding boxes
+      // (scrollbar excluded) of every ancestor with a clipping overflow up to #doctor-tab-content, so it cannot pass against the pane alone.
+      const edge = ['section[data-group="general"] > .doctor-card', 'section[data-group="ai"] > .doctor-card', 'section[data-group="privacy"] > .doctor-card',
+        '#doctor-key-store-section > .doctor-settings-card', '#doctor-keystore-banner', '#doctor-save-settings-btn'];
+      for (const entry of await containmentReport(page, edge.map((selector) => ({ selector, sides: ['left', 'right'] })))) {
+        expect(entry.missing, `${entry.selector} exists`).toBeUndefined();
+        for (const [side, margin] of Object.entries(entry.margins)) expect(margin, `${entry.selector}: paint clear of the clip on the ${side}`).toBeGreaterThanOrEqual(-0.01);
+      }
+      // Top: only the first block, with every scroll container in its chain at its start. Bottom: only the last block, with every container at its end.
+      await scrollChainTo(page, '#doctor-settings-header', 'start');
+      const [first] = await containmentReport(page, [{ selector: '#doctor-settings-header', sides: ['top'] }]);
+      expect(first.margins.top, 'the first block: paint clear of the clip on the top').toBeGreaterThanOrEqual(-0.01);
+      await scrollChainTo(page, '#doctor-keystore-banner', 'end');
+      const [last] = await containmentReport(page, [{ selector: '#doctor-keystore-banner', sides: ['bottom'] }]);
+      expect(last.margins.bottom, 'the last block: paint clear of the clip on the bottom').toBeGreaterThanOrEqual(-0.01);
     });
 
     test('a language change from the select and a save leaves the keyboard focus on the Save button', async ({ page }) => {
