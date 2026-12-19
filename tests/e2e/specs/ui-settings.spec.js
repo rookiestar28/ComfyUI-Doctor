@@ -524,7 +524,8 @@ test.describe('settings tab, zh_TW copy against board 04', () => {
     await expect(page.locator('[data-setting-label="language"]')).toHaveText('語言');
     await expect(page.locator('[data-setting-label="provider"]')).toHaveText('AI 供應商');
     await expect(page.locator('[data-setting-label="baseurl"]')).toHaveText('基礎 URL');
-    await expect(page.locator('[data-setting-label="apikey"]')).toHaveText('API 金鑰');
+    // The key label cell also holds the tip (its popover text is part of the cell's text), so the label text is its own element.
+    await expect(page.locator('[data-setting-label="apikey"] > .doctor-settings-label__text')).toHaveText('API 金鑰');
     await expect(page.locator('[data-setting-label="model"]')).toHaveText('模型名稱');
     await expect(page.locator('[data-setting-label="manual-model"]')).toHaveText('手動輸入模型名稱');
     await expect(page.locator('[data-setting-label="privacy"]')).toHaveText('隱私模式');
