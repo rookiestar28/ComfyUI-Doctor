@@ -197,7 +197,7 @@ export class DoctorUI {
             // Fallback to English defaults
             this.uiText = {
                 "info_title": "INFO",
-                "info_message": "Click 🏥 Doctor button (left sidebar) to analyze errors with AI",
+                "info_message": "Open the Doctor sidebar on the left to analyze with AI.",
                 "settings_hint": "Settings available in",
                 "settings_path": "ComfyUI Settings → Doctor",
                 "sidebar_hint": "Open the Doctor sidebar (left panel) to analyze with AI",
@@ -214,6 +214,9 @@ export class DoctorUI {
                 "api_key_tip": "Tip: Prefer using Google AI Studio's free API quota for AI debugging. For more info, see:",
                 "connecting_to_ai": "Connecting to AI...",
                 "connecting_to_local_llm": "Connecting to local LLM...",
+                "panel_meta": "Error report",
+                "panel_close_label": "Close error report",
+                "panel_aria_label": "Doctor error report",
                 "system_running_smoothly": "System running smoothly",
                 "no_errors_detected": "No errors detected",
                 "node_label": "Node",

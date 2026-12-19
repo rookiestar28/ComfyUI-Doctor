@@ -10,8 +10,10 @@ guards pin what its restyle must remove and keep, from the source:
   off-screen if the theme sheet fails to load), and no JS file still uses a removed class name;
 * the chat's reset of the legacy card rule stays, and the theme comments that describe the legacy panel sheet as present are rewritten.
 
-The i18n key contract of the panel joins the i18n commit of the same slice, where it is green.
+* the panel's interface strings exist as plain text in all nine languages, carry no emoji or arrow glyph, are not untranslated copies of the
+  English text (two documented exemptions), match the board copy where the board gives one, and equal the built-in English fallbacks.
 """
+import json
 import re
 from pathlib import Path
 
@@ -200,3 +202,56 @@ STALE_THEME_PHRASES = (
 def test_the_theme_comments_no_longer_describe_the_legacy_panel_sheet_as_present(phrase):
     flattened = re.sub(r"\s+", " ", read("web", "doctor_theme.css").replace("\n *", " "))
     assert re.sub(r"\s+", " ", phrase) not in flattened, phrase
+
+
+# I18N ─ the panel's interface strings ───────────────────────────────────────────────────────────────────────────────
+
+LANGUAGES = ("en", "zh_TW", "zh_CN", "ja", "de", "fr", "it", "es", "ko")
+NEW_PANEL_KEYS = ("panel_meta", "panel_close_label", "panel_aria_label")
+# Keys the floating panel reads. `error_label` is also the chip text of the chat error card (the chat chip improves with it).
+PANEL_KEYS = NEW_PANEL_KEYS + ("info_message", "suggestion_label", "latest_diagnosis_title", "error_label")
+GLYPH = re.compile("[\U0001F300-\U0001FAFF\u2190-\u21FF\u2600-\u27BF\u25B6\u25BA\u25B8\u2B50\u2705\u274C\u26A1\u2713\u2714\u00D7]")
+
+# The two values that are the same word as the English one in that language, kept on purpose. The exemption is the exact value: a changed
+# or broken value still fails, and no other key or language is exempt.
+SAME_AS_ENGLISH_ON_PURPOSE = {
+    ("fr", "suggestion_label"): "Suggestion",  # French uses the same word
+    ("es", "error_label"): "Error",  # Spanish uses the same word
+}
+
+
+def ui_text(lang):
+    return json.loads((ROOT / "i18n_data" / f"{lang}.json").read_text(encoding="utf-8"))["ui_text"]
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+@pytest.mark.parametrize("key", PANEL_KEYS)
+def test_every_panel_string_exists_as_plain_text_without_a_glyph_in_every_language(lang, key):
+    value = ui_text(lang).get(key)
+    assert isinstance(value, str) and value.strip(), (lang, key)
+    assert "<" not in value and ">" not in value, (lang, key)
+    assert not GLYPH.search(value), (lang, key, value)
+
+
+@pytest.mark.parametrize("lang", [lang for lang in LANGUAGES if lang != "en"])
+@pytest.mark.parametrize("key", PANEL_KEYS)
+def test_no_panel_string_is_an_untranslated_copy_of_the_english_one(lang, key):
+    if (lang, key) in SAME_AS_ENGLISH_ON_PURPOSE:
+        assert ui_text(lang)[key] == SAME_AS_ENGLISH_ON_PURPOSE[(lang, key)], (lang, key)
+        return
+    assert ui_text(lang)[key] != ui_text("en")[key], (lang, key)
+
+
+def test_the_traditional_chinese_hint_is_the_board_copy():
+    assert ui_text("zh_TW")["info_message"] == "\u8981\u7528 AI \u5206\u6790\uff0c\u8acb\u958b\u555f\u5de6\u5074\u7684 Doctor \u5074\u6b04\u3002"
+
+
+def test_the_inline_english_fallbacks_of_the_panel_strings_equal_the_english_file():
+    """A missing key must show the same glyph-free text as en.json; the table holds the hint and the three new keys."""
+    ui = read("web", "doctor_ui.js")
+    english = ui_text("en")
+    for key in ("info_message",) + NEW_PANEL_KEYS:
+        values = re.findall(rf'"{key}":\s*"([^"]*)"', ui)
+        assert values, f"{key} is missing from the built-in English table"
+        for value in values:
+            assert value == english[key], (key, value)
