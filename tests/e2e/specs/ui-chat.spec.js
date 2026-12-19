@@ -14,7 +14,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { waitForDoctorReady } from '../utils/helpers.js';
-import { containmentReport, scrollChainTo, waitIdle } from '../utils/doctor-pins.js';
+import { containmentReport, edgeControlReport, scrollChainTo, waitIdle } from '../utils/doctor-pins.js';
 
 const REPO_ROOT = process.cwd();
 const THEMES = [['dark', 'inline-dark'], ['light', 'inline-light']];
@@ -410,6 +410,25 @@ for (const [theme, palette] of THEMES) {
           expect(real.margins.left, `${selector}: ring clear of the real clip region on the left`).toBeGreaterThanOrEqual(-0.5);
           expect(real.margins.right, `${selector}: ring clear of the real clip region on the right`).toBeGreaterThanOrEqual(-0.5);
         }
+      });
+
+      test('DB-edge the provider select is flush with its row and draws the primitive\'s outer focus ring inside the real clip region (plan section 41)', async ({ page }) => {
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await showPrivacyChips(page, renderer);
+        const selector = '#doctor-provider-quick-switch';
+        await page.fill('#doctor-input', 'text');
+        const report = await edgeControlReport(page, page.locator(selector), '.doctor-chat-privacy');
+        expect(report.focusVisible, 'the select shows a keyboard focus ring').toBe(true);
+        near(report.rightGap, 0, 0.5);
+        expect([report.outlineStyle, report.outlineWidth, report.outlineOffset], 'outer ring, 2px wide at a 1px offset').toEqual(['solid', '2px', '1px']);
+        const focused = (await containmentReport(page, [{ selector, sides: ['left', 'right'] }]))[0];
+        expect(focused.margins.left, 'focused: clear of the clip on the left').toBeGreaterThanOrEqual(-0.01);
+        expect(focused.margins.right, 'focused: clear of the clip on the right').toBeGreaterThanOrEqual(-0.01);
+        await page.evaluate(() => document.activeElement?.blur());
+        const rest = (await containmentReport(page, [{ selector, sides: ['left', 'right'] }]))[0];
+        expect(rest.margins.left, 'at rest: clear of the clip on the left').toBeGreaterThanOrEqual(-0.01);
+        expect(rest.margins.right, 'at rest: clear of the clip on the right').toBeGreaterThanOrEqual(-0.01);
       });
 
       test('CH-01 the privacy row is 32 px: lock chip, PII chip and a 168 px provider select at the right', async ({ page }) => {

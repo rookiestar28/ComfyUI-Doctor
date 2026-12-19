@@ -174,6 +174,34 @@ export async function ringReport(page, locator, clipSelector, prepare = null) {
 }
 
 /**
+ * Edge-control report (plan section 41, decision B revert): focus `locator` by keyboard and report the ring it draws as computed
+ * values, and how far its right border edge is from the right edge of `edgeSelector` (0 = flush). The values are read literally
+ * (`2px` / `1px`): the F20 contract pins the focus tokens, so a literal here is a second guard on them, and an inward override
+ * (a negative offset) or an inset shows up as a different number.
+ */
+export async function edgeControlReport(page, locator, edgeSelector, prepare = null) {
+  if (prepare) {
+    await prepare();
+  } else {
+    await locator.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+  }
+  return locator.evaluate(inPage(['el', 'edge'], `
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    const edgeBox = document.querySelector(edge).getBoundingClientRect();
+    return {
+      focusVisible: el.matches(':focus-visible'),
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      outlineOffset: style.outlineOffset,
+      rightGap: edgeBox.right - box.right,
+    };
+  `), edgeSelector);
+}
+
+/**
  * Scroll every user-scrollable ancestor of `selector` (up to `#doctor-tab-content`) to its start or its end, so that a vertical
  * containment check sees the first block at scrollTop 0 or the last block at the maximum. Only a node whose computed `overflow-y`
  * is `auto` or `scroll` is scrolled: an `overflow: hidden` box (the content area, a pane that does not scroll) can have a larger

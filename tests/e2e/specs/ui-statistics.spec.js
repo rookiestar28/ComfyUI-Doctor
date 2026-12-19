@@ -31,7 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { waitForDoctorReady } from '../utils/helpers.js';
 import {
-  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport, containmentReport, scrollChainTo,
+  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport, containmentReport, edgeControlReport, scrollChainTo,
 } from '../utils/doctor-pins.js';
 
 const REPO_ROOT = process.cwd();
@@ -422,6 +422,24 @@ for (const [theme, palette] of THEMES) {
           expect(report.hasRing, `${selector} has a ring`).toBe(true);
           expect(report.inside.left, `${selector}: clear of the left clip edge`).toBeGreaterThanOrEqual(-0.5);
           expect(report.inside.right, `${selector}: clear of the right clip edge`).toBeGreaterThanOrEqual(-0.5);
+        }
+      });
+
+      test('DB-edge the header refresh and reset buttons are flush with the column and draw the primitive\'s outer focus ring inside the real clip region (plan section 41)', async ({ page }) => {
+        await openStats(page, { palette, renderer });
+        await expandAll(page, renderer);
+        for (const selector of ['#doctor-stats-header [data-action="refresh"]', '#doctor-stats-reset-btn']) {
+          const report = await edgeControlReport(page, page.locator(selector).first(), '#doctor-stats-column');
+          expect(report.focusVisible, `${selector} shows a keyboard focus ring`).toBe(true);
+          near(report.rightGap, 0, 0.5);
+          expect([report.outlineStyle, report.outlineWidth, report.outlineOffset], `${selector}: outer ring, 2px wide at a 1px offset`).toEqual(['solid', '2px', '1px']);
+          const focused = (await containmentReport(page, [{ selector, sides: ['left', 'right'] }]))[0];
+          expect(focused.margins.left, `${selector} focused: clear of the clip on the left`).toBeGreaterThanOrEqual(-0.01);
+          expect(focused.margins.right, `${selector} focused: clear of the clip on the right`).toBeGreaterThanOrEqual(-0.01);
+          await page.evaluate(() => document.activeElement?.blur());
+          const rest = (await containmentReport(page, [{ selector, sides: ['left', 'right'] }]))[0];
+          expect(rest.margins.left, `${selector} at rest: clear of the clip on the left`).toBeGreaterThanOrEqual(-0.01);
+          expect(rest.margins.right, `${selector} at rest: clear of the clip on the right`).toBeGreaterThanOrEqual(-0.01);
         }
       });
 

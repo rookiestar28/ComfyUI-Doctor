@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { waitForDoctorReady } from '../utils/helpers.js';
 import {
-  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport, containmentReport, scrollChainTo,
+  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport, containmentReport, edgeControlReport, scrollChainTo,
 } from '../utils/doctor-pins.js';
 
 const REPO_ROOT = process.cwd();
@@ -527,6 +527,22 @@ for (const [theme, palette] of THEMES) {
         expect(report.inside.left, `${id} left`).toBeGreaterThanOrEqual(-0.01);
         expect(report.inside.right, `${id} right`).toBeGreaterThanOrEqual(-0.01);
       }
+    });
+
+    test('DB-edge the Save button is flush with its row and draws the primitive\'s outer focus ring inside the real clip region (plan section 41)', async ({ page }) => {
+      await openSettings(page, { palette });
+      const selector = '#doctor-save-settings-btn';
+      const report = await edgeControlReport(page, page.locator(selector), '.doctor-settings-save-row');
+      expect(report.focusVisible, 'the Save button shows a keyboard focus ring').toBe(true);
+      near(report.rightGap, 0, 0.5);
+      expect([report.outlineStyle, report.outlineWidth, report.outlineOffset], 'outer ring, 2px wide at a 1px offset').toEqual(['solid', '2px', '1px']);
+      const focused = (await containmentReport(page, [{ selector, sides: ['left', 'right'] }]))[0];
+      expect(focused.margins.left, 'focused: clear of the clip on the left').toBeGreaterThanOrEqual(-0.01);
+      expect(focused.margins.right, 'focused: clear of the clip on the right').toBeGreaterThanOrEqual(-0.01);
+      await page.evaluate(() => document.activeElement?.blur());
+      const rest = (await containmentReport(page, [{ selector, sides: ['left', 'right'] }]))[0];
+      expect(rest.margins.left, 'at rest: clear of the clip on the left').toBeGreaterThanOrEqual(-0.01);
+      expect(rest.margins.right, 'at rest: clear of the clip on the right').toBeGreaterThanOrEqual(-0.01);
     });
   });
 }
