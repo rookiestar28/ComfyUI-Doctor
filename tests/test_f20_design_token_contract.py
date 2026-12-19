@@ -123,6 +123,13 @@ def walk(blocks, media=()):
 
 
 SURFACE = ".doctor-surface"
+PANE_SELECTOR = ".doctor-surface.doctor-tab-pane"
+# Plan section 39: the clip containers that move their clip edge outward by the page padding. Each declares the cancelling
+# pair `margin-inline: calc(var(--doctor-space-4) * -1)` and `padding-inline: var(--doctor-space-4)`, so its content box,
+# and every block inside it, keeps the board's 528 px column.
+CLIP_MOVERS = {PANE_SELECTOR, ".doctor-surface .doctor-chat", ".doctor-surface .doctor-chat .chat-messages"}
+PAGE_PADDING = "var(--doctor-space-4)"
+NEGATIVE_PAGE_PADDING = "calc(var(--doctor-space-4) * -1)"
 
 
 def raw_selectors_of(block):
@@ -181,6 +188,11 @@ def surface_problems(css_text):
             surface_block = block
             continue
         for selector in selectors:
+            # The one compound selector the contract accepts: a tab pane is itself the surface owner, so its own box is
+            # styled by a rule on `.doctor-surface.doctor-tab-pane`, alone in its rule and declaring only the pair
+            # checked by `pane_clip_problems` (plan section 39).
+            if selector == PANE_SELECTOR and selectors == [PANE_SELECTOR]:
+                continue
             if not selector.startswith(SURFACE + " "):
                 problems.append(f"rule `{selector}` is not below `{SURFACE}`, so it could restyle an element today")
     if surface_block is None:
@@ -435,3 +447,60 @@ def test_the_surface_rules_catch_a_leak_and_a_missing_prefix():
     assert any("not below" in p for p in surface_problems(unprefixed))
     no_surface = text.replace(".doctor-surface {", ".doctor-surfaces {", 1)
     assert surface_problems(no_surface) != []
+
+
+NEGATIVE_INLINE_MARGIN = re.compile(r"(^|[\s(])-\d|\* ?-1\)")
+INLINE_MARGIN_NAMES = ("margin-inline", "margin-inline-start", "margin-inline-end", "margin-left", "margin-right")
+
+
+def pane_clip_problems(css_text):
+    """Section 39: the pane rule declares only the cancelling inline pair; every rule with a negative inline margin is one
+    of the three clip movers and carries the same-token `padding-inline` longhand; each of the three exists."""
+    problems = []
+    seen = set()
+    for _media, block in walk(parse_blocks(strip_comments(css_text))):
+        if block.get("statement") or block["prelude"].startswith("@"):
+            continue
+        declarations = {name: normalize(value) for name, value in block["declarations"].items()}
+        selectors = raw_selectors_of(block)
+        if selectors == [PANE_SELECTOR]:
+            seen.add(PANE_SELECTOR)
+            if sorted(declarations) != ["margin-inline", "padding-inline"]:
+                problems.append(f"`{PANE_SELECTOR}` declares {sorted(declarations)}, expected only margin-inline and padding-inline")
+        negative = [name for name in INLINE_MARGIN_NAMES if name in declarations and NEGATIVE_INLINE_MARGIN.search(declarations[name])]
+        if not negative:
+            continue
+        if len(selectors) != 1 or selectors[0] not in CLIP_MOVERS:
+            problems.append(f"`{block['prelude']}` declares a negative inline margin but is not one of the clip movers")
+            continue
+        seen.add(selectors[0])
+        if declarations.get("margin-inline") != normalize(NEGATIVE_PAGE_PADDING):
+            problems.append(f"`{selectors[0]}` margin-inline is `{declarations.get('margin-inline')}`, expected `{NEGATIVE_PAGE_PADDING}`")
+        if declarations.get("padding-inline") != normalize(PAGE_PADDING):
+            problems.append(f"`{selectors[0]}` has no cancelling `padding-inline: {PAGE_PADDING}` longhand")
+    for selector in sorted(CLIP_MOVERS - seen):
+        problems.append(f"clip mover `{selector}` is missing")
+    return problems
+
+
+def test_the_pane_rule_declares_only_the_cancelling_inline_pair():
+    assert [p for p in pane_clip_problems(css_text()) if PANE_SELECTOR in p and "missing" not in p] == []
+    assert PANE_SELECTOR in css_text(), "the pane rule is missing"
+
+
+def test_every_negative_inline_margin_is_a_clip_mover_with_the_cancelling_padding():
+    """The pane, `.doctor-chat` and `.chat-messages` each move their clip edge out by the page padding (section 39)."""
+    assert pane_clip_problems(css_text()) == []
+
+
+def test_the_clip_mover_rules_catch_a_fourth_rule_and_a_dropped_padding():
+    """Mutation control on a scratch stylesheet that holds exactly the three movers."""
+    def rule(selector, margin="calc(var(--doctor-space-4) * -1)", padding="padding-inline: var(--doctor-space-4);"):
+        return f"{selector} {{ margin-inline: {margin}; {padding} }}\n"
+    movers = "".join(rule(selector) for selector in sorted(CLIP_MOVERS))
+    assert pane_clip_problems(movers) == []
+    assert any("not one of the clip movers" in p for p in pane_clip_problems(movers + rule(".doctor-surface .doctor-card", margin="-16px")))
+    assert any("padding-inline" in p for p in pane_clip_problems(movers.replace("padding-inline: var(--doctor-space-4);", "padding: 0 16px;", 1)))
+    assert any("is missing" in p for p in pane_clip_problems(movers.replace(".doctor-surface .doctor-chat .chat-messages", ".doctor-surface .doctor-chat .other", 1)))
+    assert any("not below" in p for p in surface_problems(css_text() + "\n.doctor-surface.doctor-other { color: red; }\n"))
+    assert any("not below" in p for p in surface_problems(css_text() + "\n.doctor-surface.doctor-tab-pane, .doctor-surface .doctor-x { color: red; }\n"))
