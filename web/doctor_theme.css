@@ -2008,3 +2008,348 @@
     transition: none !important;
   }
 }
+
+/* ── settings tab (F24) ────────────────────────────────────────────────────────────────────────────── */
+/* The pane `#doctor-tab-settings` is the surface owner and is the one scroll container (web/doctor.js sets its overflow);
+   `.doctor-settings` is its one child and the board's 16 px column.
+   GUARD: the 16 px page padding on the top, left and right (SH-06) belongs to `#doctor-tab-content` (web/doctor.js) and is
+   already there. Padding here as well stacks to 32 px: the cards become 496 px wide in the 560 px sidebar instead of the
+   board's 528 px. Only the space under the last block is added here, because the content area has none at the bottom.
+   The column is as tall as its content (`flex: none`); the pane scrolls, so a block is never squeezed. */
+.doctor-surface .doctor-settings {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: calc(var(--doctor-space-4) + var(--doctor-space-1));
+  min-width: 0;
+  padding: 0 0 var(--doctor-space-4);
+}
+.doctor-surface .doctor-settings-header {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--doctor-control-height);
+}
+.doctor-surface .doctor-settings-title {
+  margin: 0;
+  font: var(--doctor-font-page) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-settings-group__heading {
+  margin: 0 0 var(--doctor-space-2) var(--doctor-space-1);
+  font: var(--doctor-font-label) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+}
+/* GUARD: the card is a two-column grid of cells (label | control) with the rows as `display: contents` wrappers, so a row
+   divider is a top border on the cells of every row that has an earlier row. The primitive `.doctor-card` is a flex column
+   with a gap and a 16 px padding; the settings card replaces all three (padding 4/16, no row gap), so a hint can pull itself
+   up under its row with a negative margin. Full-width children (`hint`, `warning`, `actions`, `status`, `providers`) span
+   both columns. The legacy `.doctor-card` margin and border are already reset by the primitive's own guard. */
+.doctor-surface .doctor-settings-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-content: start;
+  gap: 0 var(--doctor-space-3);
+  padding: var(--doctor-space-1) var(--doctor-card-pad);
+}
+.doctor-surface .doctor-settings-row {
+  display: contents;
+}
+.doctor-surface .doctor-settings-label,
+.doctor-surface .doctor-settings-control {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--doctor-row-min-height);
+}
+.doctor-surface .doctor-settings-label {
+  gap: var(--doctor-space-2);
+  font: var(--doctor-font-label) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-settings-label__text {
+  min-width: 0;
+}
+.doctor-surface .doctor-settings-row ~ .doctor-settings-row > .doctor-settings-label,
+.doctor-surface .doctor-settings-row ~ .doctor-settings-row > .doctor-settings-control {
+  border-top: var(--doctor-row-divider);
+}
+.doctor-surface .doctor-settings-control > .doctor-switch {
+  margin-left: auto;
+}
+.doctor-surface .doctor-settings-hint {
+  grid-column: 1 / -1;
+  margin: -6px 0 10px;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-settings-hint--note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--doctor-space-1);
+}
+.doctor-surface .doctor-settings-hint--note .doctor-icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 1px;
+  color: var(--doctor-status-warn);
+}
+.doctor-surface .doctor-settings-select {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+.doctor-surface .doctor-settings-select .doctor-select {
+  display: block;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+}
+.doctor-surface .doctor-settings-select__chevron {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  margin-top: calc(var(--doctor-select-chevron) / -2);
+  pointer-events: none;
+}
+.doctor-surface .doctor-settings-field--mono {
+  font-family: var(--doctor-font-mono);
+}
+.doctor-surface .doctor-settings-model {
+  display: flex;
+  align-items: center;
+  gap: var(--doctor-space-2);
+  width: 100%;
+  min-width: 0;
+}
+.doctor-surface .doctor-settings-icon-btn {
+  flex: none;
+  width: var(--doctor-control-height);
+  padding: 0;
+}
+.doctor-surface .doctor-settings .doctor-btn .doctor-icon {
+  width: 16px;
+  height: 16px;
+}
+.doctor-surface .doctor-settings-save-row {
+  display: flex;
+  justify-content: flex-end;
+}
+/* GUARD: the save button is flush with the right edge of the column, and the pane clips horizontally (a vertical scroll
+   container clips both axes). The primitive draws its focus ring outside the box, which would be cut at that edge; drawing
+   it inside keeps the whole ring visible. */
+.doctor-surface .doctor-settings-save-row .doctor-btn {
+  min-width: 120px;
+}
+.doctor-surface .doctor-settings-save-row .doctor-btn:focus-visible {
+  outline-offset: calc(var(--doctor-focus-width) * -1);
+}
+.doctor-surface .doctor-settings-keystore > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--doctor-space-1);
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.doctor-surface .doctor-settings-keystore > summary::-webkit-details-marker {
+  display: none;
+}
+.doctor-surface .doctor-settings-keystore > summary:focus-visible {
+  outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
+  outline-offset: calc(var(--doctor-focus-width) * -1);
+}
+.doctor-surface .doctor-settings-keystore__chevron {
+  flex: none;
+  width: var(--doctor-select-chevron);
+  height: var(--doctor-select-chevron);
+  color: var(--doctor-text-tertiary);
+  transition: transform var(--doctor-motion-duration) var(--doctor-motion-ease);
+}
+.doctor-surface .doctor-settings-keystore[open] > summary .doctor-settings-keystore__chevron {
+  transform: rotate(180deg);
+}
+.doctor-surface .doctor-settings-warning {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--doctor-space-2);
+  margin: var(--doctor-space-3) 0;
+  padding: 10px var(--doctor-space-3);
+  border-radius: var(--doctor-radius-nested);
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+  background: var(--doctor-status-warn-tint);
+}
+.doctor-surface .doctor-settings-warning .doctor-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--doctor-status-warn);
+}
+.doctor-surface .doctor-settings-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--doctor-space-2);
+  margin: var(--doctor-space-3) 0;
+}
+.doctor-surface .doctor-settings-status {
+  grid-column: 1 / -1;
+  margin-bottom: var(--doctor-space-2);
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-settings-status:empty,
+.doctor-surface .doctor-settings-providers:empty {
+  display: none;
+}
+.doctor-surface .doctor-settings-status--ok span {
+  color: var(--doctor-status-ok);
+}
+.doctor-surface .doctor-settings-status--warn span {
+  color: var(--doctor-status-warn);
+}
+.doctor-surface .doctor-settings-status--error span {
+  color: var(--doctor-status-error-text);
+}
+.doctor-surface .doctor-settings-providers {
+  grid-column: 1 / -1;
+  margin-bottom: var(--doctor-space-3);
+}
+.doctor-surface .doctor-settings-providers__title {
+  margin-bottom: var(--doctor-space-1);
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-settings-providers__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--doctor-space-1) var(--doctor-space-3);
+}
+.doctor-surface .doctor-settings-provider-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--doctor-space-2);
+  height: 24px;
+  min-width: 0;
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-primary);
+}
+.doctor-surface .doctor-settings-provider-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doctor-surface .doctor-settings-meta {
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+}
+.doctor-surface .doctor-settings-meta--error {
+  color: var(--doctor-status-error-text);
+}
+/* GUARD: the banner's message element must stay a direct child of the banner (`#doctor-keystore-state-notice` holds the
+   message only; an earlier spec reads its text), so the icon, the title and the message share one wrapping flex row: the
+   message takes the full row and is indented to the title's edge. */
+.doctor-surface .doctor-settings-banner {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--doctor-space-1) var(--doctor-space-2);
+  margin-top: var(--doctor-space-3);
+  padding: var(--doctor-space-3) 14px;
+  border-radius: var(--doctor-radius-card);
+  background: var(--doctor-status-error-tint);
+}
+.doctor-surface .doctor-settings-banner > .doctor-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--doctor-status-error-text);
+}
+.doctor-surface .doctor-settings-banner__title {
+  flex: 1 1 0;
+  min-width: 0;
+  font: var(--doctor-font-label) var(--doctor-font-stack);
+  color: var(--doctor-status-error-text);
+}
+.doctor-surface .doctor-settings-banner__text {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  padding-left: calc(16px + var(--doctor-space-2));
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+}
+.doctor-surface .doctor-settings-banner--info {
+  margin-top: 0;
+  background: var(--doctor-status-info-tint);
+}
+.doctor-surface .doctor-settings-banner--info > .doctor-icon,
+.doctor-surface .doctor-settings-banner--info .doctor-settings-banner__title {
+  color: var(--doctor-status-info);
+}
+/* The API key tip: a round help button whose popover opens on hover and while the button (or anything inside) has focus. */
+.doctor-surface .doctor-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.doctor-surface .doctor-tip-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font: var(--doctor-font-label) var(--doctor-font-stack);
+  color: var(--doctor-text-tertiary);
+  background: var(--doctor-select-face);
+  box-shadow: var(--doctor-select-shadow);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.doctor-surface .doctor-tip-icon:focus-visible {
+  outline: var(--doctor-focus-width) solid var(--doctor-focus-ring);
+  outline-offset: var(--doctor-focus-offset);
+}
+.doctor-surface .doctor-tip-popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + var(--doctor-space-1));
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: 248px;
+  padding: 10px var(--doctor-space-3);
+  border-radius: var(--doctor-radius-nested);
+  font: var(--doctor-font-meta) var(--doctor-font-stack);
+  color: var(--doctor-text-secondary);
+  background: var(--doctor-surface-card);
+  box-shadow: var(--doctor-card-shadow);
+}
+.doctor-surface .doctor-tip:hover .doctor-tip-popover,
+.doctor-surface .doctor-tip:focus-within .doctor-tip-popover {
+  display: block;
+}
+.doctor-surface .doctor-tip-link {
+  display: block;
+  margin-top: var(--doctor-space-2);
+  overflow-wrap: anywhere;
+  color: var(--doctor-status-info);
+  text-decoration: underline;
+}

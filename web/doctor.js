@@ -379,8 +379,10 @@ app.registerExtension({
                             }
                             /* GUARD: the statistics pane is taller than the sidebar (about 1900 px) and the shared pane rule above
                                clips (overflow: hidden); the pane itself scrolls, so the column inside stays as tall as its content.
+                               The settings pane (F24) is the same: its column no longer scrolls or pads itself.
                                Scoped by id on purpose: the chat pane relies on the shared rule (its column does its own scrolling). */
-                            #doctor-tab-stats {
+                            #doctor-tab-stats,
+                            #doctor-tab-settings {
                                 overflow-y: auto;
                             }
                         `;

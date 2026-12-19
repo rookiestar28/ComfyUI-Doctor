@@ -2321,24 +2321,6 @@ export class DoctorUI {
                 display: inline-block;
             }
             .doctor-status-dot.active { background: #ff4444; box-shadow: 0 0 5px #ff4444; }
-
-            /* Settings section in sidebar */
-            .doctor-settings-row {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-bottom: 10px;
-                color: #ccc;
-                font-size: 13px;
-            }
-            .doctor-select {
-                background: #111;
-                color: #eee;
-                border: 1px solid #444;
-                padding: 4px;
-                border-radius: 3px;
-                width: 120px;
-            }
         `;
         document.head.appendChild(style);
     }
