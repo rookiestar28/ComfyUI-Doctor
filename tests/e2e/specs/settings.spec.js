@@ -708,19 +708,32 @@ test.describe('Settings Panel', () => {
     await expect(grid).toContainText('openai');
     await expect(grid).toContainText('ENV');
 
+    // The tone colours are the theme tokens' computed values (a probe element in the pane), and the two tones differ.
+    const toneColor = (token) => page.evaluate((name) => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${name})`;
+      document.querySelector('#doctor-tab-settings').appendChild(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    }, token);
+    const warnColor = await toneColor('--doctor-status-warn');
+    const okColor = await toneColor('--doctor-status-ok');
+    expect(warnColor).not.toBe(okColor);
+
     await page.locator('#doctor-keystore-save-btn').click();
     await expect(status).toContainText('required');
-    await expect(status.locator('span')).toHaveCSS('color', 'rgb(240, 173, 78)');
+    await expect(status.locator('span')).toHaveCSS('color', warnColor);
 
     await page.locator('#doctor-keystore-key').fill('fixture-value');
     await page.locator('#doctor-keystore-save-btn').click();
     await expect(status).toContainText('openai');
-    await expect(status.locator('span')).toHaveCSS('color', 'rgb(76, 175, 80)');
+    await expect(status.locator('span')).toHaveCSS('color', okColor);
     await expect(page.locator('#doctor-keystore-save-btn')).toBeEnabled();
 
     await page.locator('#doctor-keystore-delete-btn').click();
     await expect(status).toContainText('openai');
-    await expect(status.locator('span')).toHaveCSS('color', 'rgb(76, 175, 80)');
+    await expect(status.locator('span')).toHaveCSS('color', okColor);
     await expect(page.locator('#doctor-keystore-delete-btn')).toBeEnabled();
   });
 
