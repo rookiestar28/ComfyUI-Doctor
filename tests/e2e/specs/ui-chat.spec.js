@@ -438,9 +438,10 @@ for (const [theme, palette] of THEMES) {
         const box = await rect(page, '#doctor-provider-quick-switch');
         near(box.width, 168);
         near(box.height, 32);
-        // The select ends 2 px inside the row: a documented board deviation (see the GUARD at `.doctor-chat-select` in
-        // doctor_theme.css): the column clips, and the select's resting edge draws outside its box.
-        near((await rect(page, '.doctor-chat-privacy')).right - box.right, 2, 0.5);
+        // The select ends flush with the row, as on the board (owner ruling on decision B, plan section 41). Its resting edge and its focus
+        // ring are drawn outside its box; that is safe because the clip edge lies 16 px outside the column (plan section 39), pinned by the
+        // DB-containment test below and by CL-containment.
+        near((await rect(page, '.doctor-chat-privacy')).right - box.right, 0, 0.5);
         // The endpoint text stays in the DOM for assistive technology (visually hidden, not display: none).
         expect(await page.locator('#doctor-provider-quick-status').evaluate((el) => getComputedStyle(el).display)).not.toBe('none');
         // A found PII turns the second chip to the warning set.
