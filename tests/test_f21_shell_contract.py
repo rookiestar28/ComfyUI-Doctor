@@ -94,14 +94,81 @@ def test_only_the_shell_construction_adds_the_surface_class():
     `test_f23_stats_contract.py`.
     F24 is the third: `tabs/settings_tab.js` adds it to the settings pane (`#doctor-tab-settings`) only, see
     `test_f24_settings_contract.py`.
+    F25 is the fourth: `doctor_ui.js` adds it to the floating panel root (`#doctor-sidebar`) only, in `createSidebar`, see
+    the next-but-one test.
     """
-    allowed = {"doctor_theme.js", "doctor.js", "chat_tab.js", "stats_tab.js", "settings_tab.js"}
+    allowed = {"doctor_theme.js", "doctor.js", "chat_tab.js", "stats_tab.js", "settings_tab.js", "doctor_ui.js"}
     offenders = [
         path.relative_to(ROOT).as_posix()
         for path in js_files()
         if "doctor-surface" in path.read_text(encoding="utf-8", errors="ignore") and path.name not in allowed
     ]
     assert offenders == []
+
+
+SURFACE_TOKEN = r"doctor-surface(?![\w-])"  # `doctor-surface-base` (a custom property name) is not the class
+
+
+def strip_js_comments(text):
+    """Remove block comments and line comments (a `//` at the start of a line or after whitespace). A GUARD comment that names
+    the class must not count as an application of it. A string that holds ` // ` would lose the rest of its line, which can
+    only hide a match, never invent one."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"(^|\s)//[^\n]*", r"\1", text)
+
+
+def surface_class_applications(text):
+    """Every place the code applies the surface class: `x.classList.add(...)`, an assignment to `x.className`,
+    `setAttribute('class', ...)`, and a `class="..."` attribute inside a markup string. Returns (kind, target, start)."""
+    found = []
+    for match in re.finditer(r"([\w$.\[\]]+)\.classList\.add\(([^)]*)\)", text):
+        if re.search(SURFACE_TOKEN, match.group(2)):
+            found.append(("classList.add", match.group(1), match.start()))
+    for match in re.finditer(r"([\w$.\[\]]+)\.className\s*\+?=\s*([^;\n]*)", text):
+        if re.search(SURFACE_TOKEN, match.group(2)):
+            found.append(("className", match.group(1), match.start()))
+    for match in re.finditer(r"([\w$.\[\]]+)\.setAttribute\(\s*['\"]class['\"]\s*,([^)]*)\)", text):
+        if re.search(SURFACE_TOKEN, match.group(2)):
+            found.append(("setAttribute", match.group(1), match.start()))
+    for match in re.finditer(r"class\s*=\s*([\"'])([^\"']*)\1", text):
+        if re.search(SURFACE_TOKEN, match.group(2)):
+            found.append(("markup", None, match.start()))
+    return sorted(found, key=lambda item: item[2])
+
+
+def test_the_surface_application_finder_ignores_comments_and_counts_every_kind():
+    """The finder behind the floating-panel pin: a comment that names the class is not an application, a custom property
+    that starts with the class name is not one either, and each way of applying the class is found."""
+    sample = (
+        "// GUARD: this.panel.classList.add('doctor-surface') must stay in createSidebar\n"
+        "/* el.className = 'doctor-surface' */\n"
+        "const a = 'var(--doctor-surface-base)';\n"
+        "this.panel.classList.add('doctor-surface');\n"
+        "node.className = 'x doctor-surface';\n"
+        "node.setAttribute('class', 'doctor-surface y');\n"
+        "const m = '<div class=\"doctor-card doctor-surface\"></div>';\n"
+    )
+    kinds = [kind for kind, _target, _start in surface_class_applications(strip_js_comments(sample))]
+    assert kinds == ["classList.add", "className", "setAttribute", "markup"]
+
+
+def test_only_the_panel_root_gets_the_surface_class_in_doctor_ui():
+    """F25 (fourth slice): `doctor_ui.js` applies the surface class once, to the panel root, inside `createSidebar`.
+
+    A second application, in the card, header, content or button markup or on a child, would restyle that subtree with the
+    primitives a second time. Applications are counted, not tokens: the production code carries GUARD comments that name the
+    class, and a comment must never turn this pin red.
+    """
+    text = strip_js_comments((ROOT / "web" / "doctor_ui.js").read_text(encoding="utf-8"))
+    applications = surface_class_applications(text)
+    assert len(applications) == 1, applications
+    kind, target, start = applications[0]
+    assert kind in {"classList.add", "className", "setAttribute"} and target == "this.panel", applications
+    begin = re.search(r"\n    createSidebar\(\) \{", text)
+    assert begin, "createSidebar() not found"
+    following = re.search(r"\n    [A-Za-z_$][\w$]*\([^)]*\) \{", text[begin.end():])
+    end = begin.end() + following.start() if following else len(text)
+    assert begin.start() < start < end, "the surface class must be applied inside createSidebar()"
 
 
 def test_the_shell_construction_adds_the_surface_class():
