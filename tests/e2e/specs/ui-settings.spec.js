@@ -17,12 +17,14 @@
  *                                        .doctor-settings-card (warning box, three rows, #doctor-keystore-actions with delete then
  *                                        save, status line, provider status grid), then #doctor-keystore-banner > lock icon,
  *                                        .doctor-settings-banner__title and #doctor-keystore-state-notice (the message only)
- * Inside a card (.doctor-settings-card, a grid `minmax(0,1fr) 260px`, column gap 12, padding 4px 16px) the cells are flat
- * children, as on the board: `.doctor-settings-label[data-setting-label="<key>"]`, `.doctor-settings-control[data-setting="<key>"]`
- * and the full-width `p.doctor-settings-hint`. Keys: enable, language, provider, baseurl, apikey, model, manual-model,
+ * Inside a card (.doctor-settings-card, a grid `minmax(0,1fr) 260px`, column gap 12, padding 4px 16px) the cells are grid
+ * items, as on the board: `.doctor-settings-label[data-setting-label="<key>"]`, `.doctor-settings-control[data-setting="<key>"]`
+ * and the full-width `p.doctor-settings-hint` (a direct child of the card). A toggle row is wrapped in
+ * `label.doctor-settings-row` with `display: contents` (plan section 38: the unchanged settings.spec.js needs a native
+ * checkbox and a label ancestor), so its two cells are grid items through it. Keys: enable, language, provider, baseurl, apikey, model, manual-model,
  * privacy, auto-open, include-workflow, and in the key store ks-provider, ks-key, ks-admin. A select is a native `select.doctor-select` inside `.doctor-settings-select` with an
- * `svg.doctor-icon` chevron; a text field is `input.doctor-field`; a toggle is `button.doctor-switch[role=switch]
- * [aria-checked]` with a `.doctor-switch__knob`. The ids stay: #doctor-language-select, #doctor-provider-select,
+ * `svg.doctor-icon` chevron; a text field is `input.doctor-field`; a toggle is a native `input[type=checkbox][role=switch].doctor-switch`
+ * (the additive input variant of the F20 switch; the knob is drawn by `::before`), named by its label text. The ids stay: #doctor-language-select, #doctor-provider-select,
  * #doctor-baseurl-input, #doctor-apikey-input, #doctor-model-select, #doctor-refresh-models-btn, #doctor-manual-model-toggle,
  * #doctor-model-input-manual, #doctor-privacy-select, #doctor-auto-open-toggle, #doctor-include-workflow-toggle,
  * #doctor-save-settings-btn; new: #doctor-enable-toggle. Show and hide use the `hidden` attribute, never an inline style
@@ -106,6 +108,37 @@ const blocks = (page) => page.locator('#doctor-settings-panel').evaluate((panel)
     return { key: el.dataset.group || el.id, left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
   }));
 
+/** Metrics of a switch of either kind (the F23 button or the F24 input): box, faces, the knob and its travel, the focus ring. */
+async function switchMetrics(page, selector, on) {
+  const locator = page.locator(selector).first();
+  await locator.scrollIntoViewIfNeeded();
+  const isOn = () => locator.evaluate((el) => (el.tagName === 'INPUT' ? el.checked : el.getAttribute('aria-checked') === 'true'));
+  if ((await isOn()) !== on) await locator.click();
+  await expect.poll(isOn).toBe(on);
+  await waitIdle(page);
+  return locator.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const knobElement = el.querySelector('.doctor-switch__knob');
+    let knob;
+    if (knobElement) {
+      const k = knobElement.getBoundingClientRect();
+      const ks = getComputedStyle(knobElement);
+      knob = { width: k.width, height: k.height, offset: k.left - box.left, radius: ks.borderTopLeftRadius, face: ks.backgroundImage, shadow: ks.boxShadow };
+    } else {
+      const ks = getComputedStyle(el, '::before');
+      const translate = (ks.transform && ks.transform !== 'none') ? new DOMMatrixReadOnly(ks.transform).m41 : 0;
+      knob = {
+        width: parseFloat(ks.width), height: parseFloat(ks.height), radius: ks.borderTopLeftRadius, face: ks.backgroundImage, shadow: ks.boxShadow,
+        offset: parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth) + parseFloat(ks.marginLeft || '0') + translate,
+      };
+    }
+    return {
+      width: box.width, height: box.height, radius: style.borderTopLeftRadius, face: style.backgroundImage + '|' + style.backgroundColor, shadow: style.boxShadow, knob,
+    };
+  });
+}
+
 const ORDER = ['doctor-settings-header', ...GROUPS, 'doctor-settings-save-row', 'doctor-key-store-section'];
 
 for (const [theme, palette] of THEMES) {
@@ -178,7 +211,7 @@ for (const [theme, palette] of THEMES) {
         const card = `section[data-group="${group}"] > .doctor-settings-card`;
         expect(await styleOf(page, card, ['display', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-top-left-radius', 'column-gap', 'margin-top', 'border-top-width', 'background-color', 'box-shadow']), group)
           .toMatchObject({ display: 'grid', 'padding-top': '4px', 'padding-right': '16px', 'padding-bottom': '4px', 'padding-left': '16px', 'border-top-left-radius': '12px', 'column-gap': '12px', 'margin-top': '0px', 'border-top-width': '0px', 'background-color': surface, 'box-shadow': shadow });
-        const cells = await page.locator(`${card} > .doctor-settings-label, ${card} > .doctor-settings-control`).evaluateAll((els) => els.map((el) => {
+        const cells = await page.locator(`${card} .doctor-settings-label, ${card} .doctor-settings-control`).evaluateAll((els) => els.map((el) => {
           const box = el.getBoundingClientRect();
           return { label: el.classList.contains('doctor-settings-label'), width: box.width, height: box.height, border: getComputedStyle(el).borderTop, top: box.top };
         }));
@@ -228,8 +261,7 @@ for (const [theme, palette] of THEMES) {
       expect((await label.textContent()).trim()).toBe('Enable Doctor (requires restart)');
       const toggle = page.locator('#doctor-enable-toggle');
       await expect(toggle).toHaveAttribute('role', 'switch');
-      await expect(toggle).toHaveAttribute('aria-checked', 'true'); // Doctor.General.Enable defaults to on
-      expect(await toggle.getAttribute('aria-label')).toBe('Enable Doctor');
+      await expect(toggle).toBeChecked(); // Doctor.General.Enable defaults to on
       expect(await page.locator('[data-setting="enable"] #doctor-enable-toggle').count()).toBe(1);
       expect(await page.locator('[data-setting="language"] #doctor-language-select').count()).toBe(1);
       expect(await page.locator('#doctor-language-select option').count()).toBeGreaterThanOrEqual(9);
@@ -262,7 +294,7 @@ for (const [theme, palette] of THEMES) {
       near(refreshBox.left - modelBox.right, 8, 1);
       near(modelBox.width, 260 - 8 - 32, 1.5);
       await expect(page.locator('[data-setting-label="manual-model"]')).toHaveText(uiTextOf('en').enter_model_manually);
-      await expect(page.locator('#doctor-manual-model-toggle')).toHaveAttribute('aria-checked', 'false');
+      await expect(page.locator('#doctor-manual-model-toggle')).not.toBeChecked();
     });
 
     test('SE-06 the privacy group: the privacy select with its note, and two switches with their notes (no lock emoji)', async ({ page }) => {
@@ -274,13 +306,16 @@ for (const [theme, palette] of THEMES) {
       await expect(page.locator('[data-setting-label="auto-open"]')).toHaveText(text.auto_open_on_error_label);
       await expect(page.locator('[data-setting-label="include-workflow"]')).toHaveText(text.include_workflow_context_label);
       await expect(page.locator('#doctor-include-workflow-hint')).toHaveText(text.include_workflow_context_hint);
-      // Each switch is followed by its note, inside the same card.
+      // Each switch row is a label with display: contents, followed by its note inside the same card.
       for (const id of ['doctor-auto-open-toggle', 'doctor-include-workflow-toggle']) {
-        const followed = await page.locator(`#${id}`).evaluate((el) => el.closest('.doctor-settings-control')?.nextElementSibling?.matches('p.doctor-settings-hint'));
-        expect(followed, id).toBe(true);
+        const row = await page.locator(`#${id}`).evaluate((el) => {
+          const label = el.closest('label.doctor-settings-row');
+          return { isLabel: Boolean(label), display: label ? getComputedStyle(label).display : '', followedByHint: Boolean(label?.nextElementSibling?.matches('p.doctor-settings-hint')), inCard: Boolean(label?.parentElement?.classList.contains('doctor-settings-card')) };
+        });
+        expect(row, id).toEqual({ isLabel: true, display: 'contents', followedByHint: true, inCard: true });
       }
-      await expect(page.locator('#doctor-auto-open-toggle')).toHaveAttribute('aria-checked', 'true');
-      await expect(page.locator('#doctor-include-workflow-toggle')).toHaveAttribute('aria-checked', 'false');
+      await expect(page.locator('#doctor-auto-open-toggle')).toBeChecked();
+      await expect(page.locator('#doctor-include-workflow-toggle')).not.toBeChecked();
     });
 
     test('the selects are the select primitive: 32 px, radius 7, 12/16 medium, the select face, a chevron inside the wrapper, and the legacy width and padding lose', async ({ page }) => {
@@ -314,26 +349,91 @@ for (const [theme, palette] of THEMES) {
       }
     });
 
-    test('the switches are the switch primitive: 36 x 22 with an 18 px knob, toggled by pointer and by keyboard, the state in aria-checked', async ({ page }) => {
+    test('the switches are the F20 switch as a native checkbox: 36 x 22, an 18 px knob, role switch, toggled by pointer and by Space, state in the checked property (plan section 38)', async ({ page }) => {
       await openSettings(page, { palette });
       for (const id of SWITCHES) {
         const toggle = page.locator(`#${id}`);
         await expect(toggle, id).toHaveClass(/\bdoctor-switch\b/);
         await expect(toggle, id).toHaveAttribute('role', 'switch');
-        expect(await toggle.evaluate((el) => el.tagName), id).toBe('BUTTON');
-        expect(await toggle.getAttribute('type'), id).toBe('button');
-        expect((await toggle.getAttribute('aria-label')) || '', `${id} has an accessible name`).not.toBe('');
-        const box = await rectOf(page, `#${id}`);
-        near(box.width, 36, 0.5);
-        near(box.height, 22, 0.5);
-        near((await rectOf(page, `#${id} .doctor-switch__knob`)).width, 18, 0.5);
-        const before = await toggle.getAttribute('aria-checked');
+        await expect(toggle, id).toHaveAttribute('type', 'checkbox');
+        expect(await toggle.evaluate((el) => el.tagName), id).toBe('INPUT');
+        const metrics = await switchMetrics(page, `#${id}`, false);
+        near(metrics.width, 36, 0.5);
+        near(metrics.height, 22, 0.5);
+        near(metrics.knob.width, 18, 0.5);
+        const before = await toggle.isChecked();
         await toggle.click();
-        await expect(toggle, `${id} pointer`).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+        expect(await toggle.isChecked(), `${id} pointer`).toBe(!before);
         await toggle.focus();
         await page.keyboard.press('Space');
-        await expect(toggle, `${id} keyboard`).toHaveAttribute('aria-checked', before);
+        expect(await toggle.isChecked(), `${id} keyboard`).toBe(before);
+        // Clicking the label text toggles it too (the row is a label).
+        await page.locator(`label.doctor-settings-row:has(#${id}) .doctor-settings-label`).click();
+        expect(await toggle.isChecked(), `${id} label`).toBe(!before);
       }
+    });
+
+    test('each switch has its accessible name, found by role: the visible label text, even though the label is display: contents', async ({ page }) => {
+      await openSettings(page, { palette });
+      const names = {
+        'doctor-enable-toggle': 'Enable Doctor (requires restart)',
+        'doctor-manual-model-toggle': uiTextOf('en').enter_model_manually,
+        'doctor-auto-open-toggle': uiTextOf('en').auto_open_on_error_label,
+        'doctor-include-workflow-toggle': uiTextOf('en').include_workflow_context_label,
+      };
+      for (const [id, name] of Object.entries(names)) {
+        const found = page.getByRole('switch', { name, exact: true });
+        await expect(found, id).toHaveCount(1);
+        expect(await found.getAttribute('id'), id).toBe(id);
+      }
+      expect(await page.getByRole('switch').count()).toBe(4);
+    });
+
+    test('the native switch renders like the F23 button switch: the same box, radius, faces, shadows, knob size and travel, off and on, and the same focus ring', async ({ page }) => {
+      await openSettings(page, { palette });
+      await page.route('**/doctor/statistics', (route) => route.fulfill(json({ success: true, statistics: { total_errors: 0, pattern_frequency: {}, category_breakdown: {}, top_patterns: [], resolution_rate: { resolved: 0, unresolved: 0, ignored: 0 }, trend: { last_24h: 0, last_7d: 0, last_30d: 0 } } })));
+      await page.route('**/doctor/telemetry/status', (route) => route.fulfill(json({ success: true, enabled: false, stats: { count: 0 } })));
+      await page.route('**/doctor/telemetry/toggle', (route) => route.fulfill(json({ success: true, enabled: true })));
+      await page.click('.doctor-tab-button[data-tab-id="stats"]');
+      const reference = '#doctor-telemetry-panel [role="switch"]';
+      await expect(page.locator(reference).first()).toBeVisible();
+      await page.click('.doctor-tab-button[data-tab-id="settings"]');
+      const ring = async (selector) => {
+        await page.locator(selector).first().focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        return page.locator(selector).first().evaluate((el) => { const s = getComputedStyle(el); return { visible: el.matches(':focus-visible'), width: s.outlineWidth, style: s.outlineStyle, offset: s.outlineOffset, color: s.outlineColor }; });
+      };
+      for (const on of [false, true]) {
+        await page.click('.doctor-tab-button[data-tab-id="stats"]');
+        const expected = await switchMetrics(page, reference, on);
+        await page.click('.doctor-tab-button[data-tab-id="settings"]');
+        const actual = await switchMetrics(page, '#doctor-auto-open-toggle', on);
+        expect(actual, `state ${on ? 'on' : 'off'}`).toEqual(expected);
+      }
+      await page.click('.doctor-tab-button[data-tab-id="stats"]');
+      const expectedRing = await ring(reference);
+      await page.click('.doctor-tab-button[data-tab-id="settings"]');
+      const actualRing = await ring('#doctor-auto-open-toggle');
+      expect(expectedRing.visible).toBe(true);
+      expect(actualRing).toEqual(expectedRing);
+    });
+
+    test('the switch states are saved through the real handlers and read back (enable, auto-open, include-workflow, the manual model value)', async ({ page }) => {
+      await openSettings(page, { palette });
+      const read = (id) => page.evaluate((settingId) => window.app.extensionManager.setting.get(settingId), id);
+      await page.locator('#doctor-enable-toggle').focus();
+      await page.keyboard.press('Space');
+      await page.locator('#doctor-auto-open-toggle').click();
+      await page.locator('#doctor-include-workflow-toggle').click();
+      await page.locator('#doctor-manual-model-toggle').click();
+      await page.locator('#doctor-model-input-manual').fill('read-back-model');
+      await page.locator('#doctor-save-settings-btn').click();
+      await expect(page.locator('#doctor-save-settings-btn')).toContainText('Saved');
+      expect(await read('Doctor.General.Enable')).toBe(false);
+      expect(await read('Doctor.Behavior.AutoOpenOnError')).toBe(false);
+      expect(await read('Doctor.Behavior.IncludeWorkflowContext')).toBe(true);
+      expect(await read('Doctor.LLM.Model')).toBe('read-back-model');
     });
 
     test('SE-05 the manual-model switch swaps the select and the refresh button for the manual field by attribute, not by inline style', async ({ page }) => {
@@ -429,13 +529,12 @@ test.describe('settings tab, zh_TW copy against board 04', () => {
     await expect(page.locator('[data-setting-label="include-workflow"]')).toHaveText('聊天提問時一併傳送工作流程');
     await expect(page.locator('#doctor-save-settings-btn')).toHaveText('儲存設定');
     await expect(page.locator('#doctor-refresh-models-btn')).toHaveAttribute('aria-label', '重新整理模型清單');
-    await expect(page.locator('#doctor-enable-toggle')).toHaveAttribute('aria-label', '啟用 Doctor');
     expect((await page.locator('.doctor-settings-card > p.doctor-settings-hint').first().textContent()).trim())
       .toBe(uiTextOf('zh_TW').api_key_session_only_hint.replace(/^\u26A1\s*/u, ''));
   });
 });
 
-/** Tones of the key store status line and what the legacy code painted them: none of these literals may survive. */
+/** The literals the legacy code painted the status line with: none may survive (plan section 38: tones come from the tokens). */
 const LEGACY_STATUS_COLOURS = ['rgb(76, 175, 80)', 'rgb(229, 57, 53)', 'rgb(240, 173, 78)', 'rgb(136, 136, 136)'];
 
 /** Mock the key store write endpoints (POST /doctor/secrets, DELETE /doctor/secrets/<provider>); the status route stays. */
@@ -538,11 +637,15 @@ for (const [theme, palette] of THEMES) {
       const status = page.locator('#doctor-keystore-status');
       await page.locator('#doctor-keystore-save-btn').click();
       await expect(status).toHaveClass(/\bdoctor-settings-status--warn\b/);
+      const warn = (await styleOf(page, '#doctor-keystore-status span', ['color'])).color;
+      expect(warn, 'the warn tone is the warn token').toBe(await expectedValue(page, '#doctor-tab-settings', 'color', 'var(--doctor-status-warn)'));
       await page.locator('#doctor-keystore-key').fill('fixture-value');
       await page.locator('#doctor-keystore-save-btn').click();
       await expect(status).toHaveClass(/\bdoctor-settings-status--ok\b/);
       expect(await findForbiddenGlyphs(page, '#doctor-keystore-status')).toEqual([]);
-      const ok = (await styleOf(page, '#doctor-keystore-status', ['color'])).color;
+      const ok = (await styleOf(page, '#doctor-keystore-status span', ['color'])).color;
+      expect(ok, 'the ok tone is the ok token').toBe(await expectedValue(page, '#doctor-tab-settings', 'color', 'var(--doctor-status-ok)'));
+      expect(ok, 'warn and ok differ').not.toBe(warn);
       page.once('dialog', (dialog) => dialog.accept());
       await page.locator('#doctor-keystore-delete-btn').click();
       await expect(status).toHaveClass(/\bdoctor-settings-status--ok\b/);
@@ -553,9 +656,10 @@ for (const [theme, palette] of THEMES) {
       await page.locator('#doctor-keystore-save-btn').click();
       await expect(status).toHaveClass(/\bdoctor-settings-status--error\b/);
       expect(await findForbiddenGlyphs(page, '#doctor-keystore-status')).toEqual([]);
-      const error = (await styleOf(page, '#doctor-keystore-status', ['color'])).color;
-      expect(new Set([ok, error]).size).toBe(2);
-      for (const colour of [ok, error]) expect(LEGACY_STATUS_COLOURS, colour).not.toContain(colour);
+      const error = (await styleOf(page, '#doctor-keystore-status span', ['color'])).color;
+      expect(error, 'the error tone is the error token').toBe(await expectedValue(page, '#doctor-tab-settings', 'color', 'var(--doctor-status-error-text)'));
+      expect(new Set([warn, ok, error]).size).toBe(3);
+      for (const colour of [warn, ok, error]) expect(LEGACY_STATUS_COLOURS, colour).not.toContain(colour);
       expect(await inlineStyleOffenders(page, '#doctor-key-store-section')).toEqual([]);
       // The buttons come back with their plain labels (no glyph) after the call.
       await expect(page.locator('#doctor-keystore-save-btn')).toBeEnabled();

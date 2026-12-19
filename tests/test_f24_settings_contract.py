@@ -21,7 +21,7 @@ LANGUAGES = ("en", "zh_TW", "zh_CN", "ja", "de", "fr", "it", "es", "ko")
 SETTINGS_TAB = ("web", "tabs", "settings_tab.js")
 
 NEW_KEYS = (
-    "settings_group_general", "settings_group_ai", "settings_group_privacy", "enable_doctor_toggle_label", "api_key_tip_label",
+    "settings_group_general", "settings_group_ai", "settings_group_privacy", "api_key_tip_label",
     "keystore_state_title_locked", "keystore_state_title_corrupt",
     "keystore_source_env", "keystore_source_server", "keystore_source_none",
     "settings_models_need_base_url", "settings_saved_applying", "settings_save_error",
@@ -139,6 +139,8 @@ QUOTED = {
         "await expect(page.locator('#doctor-keystore-state-notice')).toHaveText('LOCALIZED-CORRUPT-NOTICE-TEXT');",
         "await expect(page.locator('#doctor-keystore-providers-grid')).toContainText('openai');",
         "await expect(grid).toContainText('ENV');",
+        "await expect(autoOpenToggle).toHaveAttribute('type', 'checkbox');",
+        "const labelText = page.locator('label:has(#doctor-auto-open-toggle)');",
     ),
 }
 
@@ -163,7 +165,6 @@ BOARD_COPY = {
         "settings_group_ai": "AI 連線",
         "settings_group_privacy": "隱私與行為",
         "enable_doctor_label": "啟用 Doctor（需要重啟）",
-        "enable_doctor_toggle_label": "啟用 Doctor",
         "keystore_admin_token_label": "管理員憑證（如有設定）",
         "keystore_source_env": "環境變數",
         "keystore_source_server": "伺服器",
@@ -175,7 +176,6 @@ BOARD_COPY = {
         "settings_group_ai": "AI connection",
         "settings_group_privacy": "Privacy and behavior",
         "enable_doctor_label": "Enable Doctor (requires restart)",
-        "enable_doctor_toggle_label": "Enable Doctor",
         "keystore_admin_token_label": "Admin Token (if configured)",
         "keystore_source_env": "ENV",
         "keystore_source_server": "Server",
@@ -202,3 +202,12 @@ def test_the_save_confirmation_keeps_the_word_saved_in_english_and_has_no_glyph(
     assert not GLYPH.search(value), (lang, value)
     if lang == "en":
         assert "Saved" in value
+
+
+def test_the_four_toggles_are_native_checkboxes_with_the_switch_role_in_label_rows():
+    """Plan section 38 (Q-F24-10): the unchanged settings.spec.js needs `type=checkbox` and a label ancestor."""
+    text = read(*SETTINGS_TAB)
+    assert len(re.findall(r"type=\"checkbox\"", text)) == 4
+    assert text.count('role="switch"') == 4
+    assert "doctor-switch__knob" not in text
+    assert text.count("doctor-settings-row") >= 4
