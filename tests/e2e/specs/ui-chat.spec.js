@@ -635,7 +635,10 @@ for (const [theme, palette] of THEMES) {
         const messages = await rect(page, '#doctor-messages');
         const user = await rect(page, bubble);
         near(user.right, messages.right - (await page.locator('#doctor-messages').evaluate((el) => parseFloat(getComputedStyle(el).paddingRight))));
-        expect(user.width).toBeLessThanOrEqual(0.8 * (messages.width - 32) + 1);
+        // Plan section 39: the list's box is 16 px wider on each side (its clip edge moved outward, with cancelling padding), so the bound is taken on the
+        // content width, exactly the 528 px it was measured on before.
+        const listPadding = await page.locator('#doctor-messages').evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft) + parseFloat(getComputedStyle(el).paddingRight));
+        expect(user.width).toBeLessThanOrEqual(0.8 * (messages.width - listPadding - 32) + 1);
 
         // CH-07: while the request is held the reply card has the info chip at the right of its header; Send keeps its label.
         const card = '#doctor-messages .doctor-chat-ai';
