@@ -31,7 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { waitForDoctorReady } from '../utils/helpers.js';
 import {
-  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport,
+  findForbiddenGlyphs, inlineStyleOffenders, near, rectOf, styleOf, expectedValue, waitIdle, ringReport, containmentReport, scrollChainTo,
 } from '../utils/doctor-pins.js';
 
 const REPO_ROOT = process.cwd();
@@ -188,6 +188,28 @@ for (const [theme, palette] of THEMES) {
           '#doctor-feedback-panel', '#doctor-trust-health-refresh-btn', '#doctor-health-output', '#doctor-plugins-output', '#doctor-telemetry-view-btn', '#doctor-telemetry-clear-btn', '#doctor-telemetry-export-btn', '#doctor-telemetry-stats']) {
           expect(await page.locator(selector).count(), selector).toBeGreaterThan(0);
         }
+      });
+
+      test('ST-containment the paint of every edge block stays inside the real clip region (plan section 39): rings and shadows are not cut at the column edge', async ({ page }) => {
+        await openStats(page, { palette, renderer });
+        await waitIdle(page);
+        // Left and right: every visible direct block of the column, and the header refresh button, which sits at the right edge. The clip region is computed
+        // in the page as the intersection of the padding boxes (scrollbar excluded) of every ancestor with a clipping overflow up to #doctor-tab-content.
+        const list = await blocks(page);
+        const selectors = [...list.map((block) => `[id="${block.id}"]`), '#doctor-stats-header [data-action="refresh"]'];
+        for (const entry of await containmentReport(page, selectors.map((selector) => ({ selector, sides: ['left', 'right'] })))) {
+          expect(entry.missing, `${entry.selector} exists`).toBeUndefined();
+          for (const [side, margin] of Object.entries(entry.margins)) expect(margin, `${entry.selector}: paint clear of the clip on the ${side}`).toBeGreaterThanOrEqual(-0.01);
+        }
+        // Top: only the first block, every scroll container in its chain at its start. Bottom: only the last block, every container at its end.
+        const firstSelector = `[id="${list[0].id}"]`;
+        const lastSelector = `[id="${list[list.length - 1].id}"]`;
+        await scrollChainTo(page, firstSelector, 'start');
+        const [first] = await containmentReport(page, [{ selector: firstSelector, sides: ['top'] }]);
+        expect(first.margins.top, 'the first block: paint clear of the clip on the top').toBeGreaterThanOrEqual(-0.01);
+        await scrollChainTo(page, lastSelector, 'end');
+        const [last] = await containmentReport(page, [{ selector: lastSelector, sides: ['bottom'] }]);
+        expect(last.margins.bottom, 'the last block: paint clear of the clip on the bottom').toBeGreaterThanOrEqual(-0.01);
       });
 
       test('SH-06 the column is the board width: 528 px blocks in the 560 px sidebar, no stacked padding, 16 px between blocks and under the last', async ({ page }) => {
