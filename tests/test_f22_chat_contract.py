@@ -108,7 +108,10 @@ def test_only_the_chat_tab_adds_the_surface_class_and_only_to_the_chat_pane():
     assert re.search(r"container\.classList\.add\(\s*['\"]doctor-surface['\"]\s*\)", chat_tab)
     assert "doctor-surface" not in read("web", "doctor_tabs.js")
     assert "doctor-surface" not in read("web", "chat-island.js")
-    assert "doctor-surface" not in read("web", "doctor_ui.js")
+    # F25 applies the class once, to the floating panel root inside `createSidebar()` of doctor_ui.js (pinned by
+    # test_f21_shell_contract.py). Nothing else in that file may name it, so no pane is restyled from there.
+    ui = read("web", "doctor_ui.js")
+    assert "doctor-surface" not in ui.replace(function_body(ui, "    createSidebar() {"), "")
 
 
 def test_the_stylesheet_hides_hidden_primitives_with_a_guard_comment():

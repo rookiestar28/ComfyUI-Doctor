@@ -111,7 +111,10 @@ def test_only_the_statistics_tab_adds_the_surface_class_and_only_to_the_statisti
     assert re.search(r"classList\.add\(\s*['\"]doctor-surface['\"]\s*\)", stats_tab)
     assert "doctor-surface" not in read("web", "doctor_tabs.js")
     assert "doctor-surface" not in read("web", "statistics-island.js")
-    assert "doctor-surface" not in read("web", "doctor_ui.js")
+    # F25 applies the class once, to the floating panel root inside `createSidebar()` of doctor_ui.js (pinned by
+    # test_f21_shell_contract.py). Nothing else in that file may name it, so no pane is restyled from there.
+    ui = read("web", "doctor_ui.js")
+    assert "doctor-surface" not in ui.replace(function_body(ui, "    createSidebar() {"), "")
 
 
 def test_the_legacy_statistics_rules_are_gone_from_the_injected_stylesheet():

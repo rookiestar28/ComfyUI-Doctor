@@ -54,6 +54,20 @@ def read(*parts):
     return ROOT.joinpath(*parts).read_text(encoding="utf-8")
 
 
+def function_body(text, signature):
+    """The text of a class method from its signature to the matching closing brace (raises when the signature is missing)."""
+    start = text.index(signature)
+    depth = 0
+    for index in range(text.index("{", start), len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:index + 1]
+    raise AssertionError(signature)
+
+
 def code_lines(text):
     """Source lines that are not comment-only lines (a comment may name a removed glyph or selector)."""
     return [line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/*"))]
@@ -99,9 +113,12 @@ def test_the_tab_source_carries_no_removed_glyph_in_code():
 def test_only_the_settings_tab_adds_the_surface_class_and_only_to_the_settings_pane():
     settings_tab = read(*SETTINGS_TAB)
     assert re.search(r"classList\.add\(\s*['\"]doctor-surface['\"]\s*\)", settings_tab)
-    # The chat tab (F22) and the statistics tab (F23) add it to their own panes; the shared files never do.
-    for relative in (("web", "doctor_tabs.js"), ("web", "doctor_ui.js")):
-        assert "doctor-surface" not in read(*relative), relative
+    # The chat tab (F22) and the statistics tab (F23) add it to their own panes; the pane factory never does.
+    assert "doctor-surface" not in read("web", "doctor_tabs.js")
+    # F25 applies the class once, to the floating panel root inside `createSidebar()` of doctor_ui.js (pinned by
+    # test_f21_shell_contract.py). Nothing else in that file may name it, so no pane is restyled from there.
+    ui = read("web", "doctor_ui.js")
+    assert "doctor-surface" not in ui.replace(function_body(ui, "    createSidebar() {"), "")
 
 
 def test_the_legacy_settings_rules_are_gone_from_the_injected_stylesheet():
