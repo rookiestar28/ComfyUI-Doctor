@@ -168,9 +168,11 @@ for (const [theme, palette] of THEMES) {
       const pane = await rectOf(page, '#doctor-tab-settings');
       const panel = await rectOf(page, '#doctor-settings-panel');
       near(content.width, 560, 0.5);
-      near(pane.width, 528, 0.5);
-      near(pane.left - content.left, 16, 0.5);
-      near(panel.left, pane.left, 0.5);
+      // Plan section 39: the pane reaches into the 16 px page padding so that its clip edge lies outside the column's paint; the column is still 528 px
+      // at 16 px from the content edge, and is pinned here in absolute terms (it used to be pinned through the pane).
+      near(pane.width, 560, 0.5);
+      near(pane.left - content.left, 0, 0.5);
+      near(panel.left - content.left, 16, 0.5);
       near(panel.width, 528, 0.5);
       const list = await blocks(page);
       for (const block of list) {
