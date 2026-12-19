@@ -402,6 +402,11 @@ for (const [theme, palette] of THEMES) {
           expect(result.hasRing, `${selector} has a ring`).toBe(true);
           expect(result.inside.left, `${selector}: ring clear of the left clip edge`).toBeGreaterThanOrEqual(-0.5);
           expect(result.inside.right, `${selector}: ring clear of the right clip edge`).toBeGreaterThanOrEqual(-0.5);
+          // Plan section 39 (additive): the same control against the real clip region (every clipping ancestor up to the content area), because
+          // `.doctor-chat` is no longer the outermost clip once its border box is widened.
+          const [real] = await containmentReport(page, [{ selector, sides: ['left', 'right'] }]);
+          expect(real.margins.left, `${selector}: ring clear of the real clip region on the left`).toBeGreaterThanOrEqual(-0.5);
+          expect(real.margins.right, `${selector}: ring clear of the real clip region on the right`).toBeGreaterThanOrEqual(-0.5);
         }
       });
 
