@@ -14,6 +14,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { waitForDoctorReady } from '../utils/helpers.js';
+import { containmentReport, scrollChainTo, waitIdle } from '../utils/doctor-pins.js';
 
 const REPO_ROOT = process.cwd();
 const THEMES = [['dark', 'inline-dark'], ['light', 'inline-light']];
@@ -163,6 +164,32 @@ for (const [theme, palette] of THEMES) {
         for (const selector of ['#doctor-messages', '#doctor-input', '#doctor-send-btn', '#doctor-clear-btn', '#doctor-error-context', '#doctor-sanitization-status', '#doctor-provider-quick-switch', '#doctor-provider-quick-status', '#doctor-analyze-btn']) {
           expect(await page.locator(selector).count(), selector).toBe(1);
         }
+      });
+
+      test('CL-containment the paint of every edge block stays inside the real clip region (plan section 39): rings and shadows are not cut at the column edge', async ({ page }) => {
+        await openChat(page, { palette, renderer });
+        await raise(page);
+        await showPrivacyChips(page, renderer);
+        await ask(page, 'Can I use a different encoder?');
+        await expect(page.locator('#doctor-messages .doctor-chat-message.user')).toHaveText('Can I use a different encoder?');
+        await expect(page.locator('#doctor-messages .doctor-chat-ai')).toBeVisible();
+        await waitIdle(page);
+        // Left and right: every block that touches the column edge: the privacy row, the error card, a question bubble, an answer card, the composer and the
+        // Send button. The clip region is computed in the page as the intersection of the padding boxes (scrollbar excluded) of every ancestor with a
+        // clipping overflow up to #doctor-tab-content (.chat-messages, .doctor-chat, the pane, the content area), so a check against the pane alone cannot pass.
+        const edge = ['.doctor-chat-privacy', '#doctor-error-context .doctor-chat-error', '#doctor-messages .doctor-chat-message.user', '#doctor-messages .doctor-chat-ai',
+          '.doctor-chat-composer', '#doctor-send-btn'];
+        for (const entry of await containmentReport(page, edge.map((selector) => ({ selector, sides: ['left', 'right'] })))) {
+          expect(entry.missing, `${entry.selector} exists`).toBeUndefined();
+          for (const [side, margin] of Object.entries(entry.margins)) expect(margin, `${entry.selector}: paint clear of the clip on the ${side}`).toBeGreaterThanOrEqual(-0.01);
+        }
+        // Top: only the first block, every scroll container in its chain at its start. Bottom: only the last block, every container at its end.
+        await scrollChainTo(page, '.doctor-chat-privacy', 'start');
+        const [first] = await containmentReport(page, [{ selector: '.doctor-chat-privacy', sides: ['top'] }]);
+        expect(first.margins.top, 'the first block: paint clear of the clip on the top').toBeGreaterThanOrEqual(-0.01);
+        await scrollChainTo(page, '.doctor-chat-composer', 'end');
+        const [last] = await containmentReport(page, [{ selector: '.doctor-chat-composer', sides: ['bottom'] }]);
+        expect(last.margins.bottom, 'the last block: paint clear of the clip on the bottom').toBeGreaterThanOrEqual(-0.01);
       });
 
       test('SH-06 the column is the board width: 528 px cards in the 560 px sidebar, flush with the pane (no stacked padding)', async ({ page }) => {
