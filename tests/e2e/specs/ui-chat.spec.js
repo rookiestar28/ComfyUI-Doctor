@@ -151,10 +151,12 @@ for (const [theme, palette] of THEMES) {
         await openChat(page, { palette, renderer });
         await raise(page);
         await expect(page.locator('#doctor-tab-chat')).toHaveClass(/\bdoctor-surface\b/);
-        const column = await styleOf(page, '#doctor-tab-chat > .doctor-chat', ['display', 'flex-direction', 'row-gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left']);
+        const column = await styleOf(page, '#doctor-tab-chat > .doctor-chat', ['display', 'flex-direction', 'row-gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-left', 'margin-right']);
         // The page padding (16 px top, left and right, SH-06) is supplied once by `#doctor-tab-content`; the column adds
         // only the 16 px under the composer. Padding here too would stack to 32 px (cards 496 px instead of the board's 528).
-        expect(column).toMatchObject({ display: 'flex', 'flex-direction': 'column', 'row-gap': '16px', 'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '16px', 'padding-left': '0px' });
+        // Plan section 39: the column's box reaches 16 px into the page padding on each side (negative margin) and pads itself back by the same
+        // amount, so its clip edge lies outside what the edge blocks paint while its content box is still the 528 px column (pinned by SH-06).
+        expect(column).toMatchObject({ display: 'flex', 'flex-direction': 'column', 'row-gap': '16px', 'padding-top': '0px', 'padding-right': '16px', 'padding-bottom': '16px', 'padding-left': '16px', 'margin-left': '-16px', 'margin-right': '-16px' });
         expect(await styleOf(page, '#doctor-tab-chat', ['font-size', 'line-height'])).toEqual({ 'font-size': '13px', 'line-height': '18px' });
         // G-5: no inline style on the chat markup. Rendered markdown (copy buttons of the shared renderer) is not chat markup.
         const inline = await page.evaluate(() => [...document.querySelectorAll('#doctor-tab-chat [style]')]
