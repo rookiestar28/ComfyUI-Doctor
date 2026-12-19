@@ -221,9 +221,14 @@ export const scrollChainTo = (page, selector, where) => page.locator(selector).f
  * A negative margin is paint that the clip cuts. Left and right apply to every edge block; `top` only to the first block
  * at scrollTop 0 and `bottom` only to the last block at the maximum scroll (the caller scrolls first with `scrollChainTo`,
  * or states that nothing scrolls). Returns `{ selector, margins: { side: px } }` per item, in order.
+ *
+ * `stop` (optional, default `'#doctor-tab-content'`, the chain of the tab panes) names the outermost ancestor whose clip counts
+ * (a fixed overlay such as the error report panel uses `'#doctor-sidebar'`). A `stop` that matches no element throws: the walk
+ * would otherwise run to the document root and silently widen the region, so a mistyped selector could pass a pin it should fail.
  */
-export const containmentReport = (page, items) => page.evaluate(inPage(['arg'], `
+export const containmentReport = (page, items, stop = '#doctor-tab-content') => page.evaluate(inPage(['arg'], `
   const { items, stop } = arg;
+  if (!document.querySelector(stop)) throw new Error('containmentReport: the stop selector matches no element: ' + stop);
   return items.map(({ selector, sides }) => {
     const el = document.querySelector(selector);
     if (!el) return { selector, missing: true, margins: {} };
@@ -236,4 +241,4 @@ export const containmentReport = (page, items) => page.evaluate(inPage(['arg'], 
     };
     return { selector, margins: Object.fromEntries(sides.map((side) => [side, all[side]])) };
   });
-`), { items, stop: '#doctor-tab-content' });
+`), { items, stop });
