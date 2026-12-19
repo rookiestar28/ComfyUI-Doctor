@@ -92,8 +92,10 @@ def test_only_the_shell_construction_adds_the_surface_class():
     creates every pane (`doctor_tabs.js`) never does, see the next test and `test_f22_chat_contract.py`.
     F23 is the second: `tabs/stats_tab.js` adds it to the statistics pane (`#doctor-tab-stats`) only, see
     `test_f23_stats_contract.py`.
+    F24 is the third: `tabs/settings_tab.js` adds it to the settings pane (`#doctor-tab-settings`) only, see
+    `test_f24_settings_contract.py`.
     """
-    allowed = {"doctor_theme.js", "doctor.js", "chat_tab.js", "stats_tab.js"}
+    allowed = {"doctor_theme.js", "doctor.js", "chat_tab.js", "stats_tab.js", "settings_tab.js"}
     offenders = [
         path.relative_to(ROOT).as_posix()
         for path in js_files()
