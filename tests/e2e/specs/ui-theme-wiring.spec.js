@@ -95,14 +95,31 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
   // sits on the base surface. F22 adds the chat pane `#doctor-tab-chat`, F24 adds the settings pane `#doctor-tab-settings`. Those are
   // the declared differences below; everything else stays equal. No pane is legacy any more, so the settings pane is measured with its
   // declared differences removed from the comparison (the base font and colour of a surface, and the width and padding that plan
-  // section 39 gives every surface pane), and those differences are asserted positively; the floating panel and the probes stay the
-  // legacy references.
+  // section 39 gives every surface pane), and those differences are asserted positively. The floating panel is no longer a legacy
+  // reference (F25): it leaves the equality loop, the primitives it now receives are asserted against the same primitives in a
+  // restyled pane, and the removed legacy names are proved gone by probes outside any surface.
   // What a surface pane legitimately changes: its base font and colour, and (plan section 39) its box, which reaches 16 px into the page padding.
   const SURFACE_PANE_DECLARED = ['font-size', 'line-height', 'font-family', 'color', 'width', 'padding-left'];
   const PROPS = [
     'font-size', 'line-height', 'font-family', 'font-weight', 'color', 'background-color', 'background-image',
     'padding-top', 'padding-left', 'border-top-width', 'border-top-left-radius', 'row-gap', 'display',
     'box-shadow', 'width', 'transition-duration', 'overscroll-behavior-y',
+  ];
+  // F25: the primitives a surface root gives its descendants. `width` is left out: it follows the container (the panel is 372 px, a pane 528 px).
+  const PRIMITIVE_PROPS = PROPS.filter((prop) => prop !== 'width');
+  // F25: the panel's PN-01 box, asserted with the link (the geometry itself is pinned per element in ui-panel.spec.js).
+  const PANEL_BOX_PROPS = ['width', 'border-top-left-radius', 'padding-top', 'padding-left', 'row-gap'];
+  // F25: the legacy names that the panel's old style block declared, with the tag each was used on. Derived from the removed rules
+  // (`.doctor-header`, `.doctor-title`, `.doctor-close`, `.doctor-content`, `.doctor-card` and `.doctor-card.error`, `.doctor-card-title`,
+  // `.doctor-card-body`, `.doctor-action-btn`, `.doctor-status-dot` and `.doctor-status-dot.active`); the property list covers what those rules declared.
+  const LEGACY_NAMES = [
+    ['div', 'doctor-header'], ['div', 'doctor-title'], ['button', 'doctor-close'], ['div', 'doctor-content'], ['div', 'doctor-card'],
+    ['div', 'doctor-card error'], ['div', 'doctor-card-title'], ['div', 'doctor-card-body'], ['button', 'doctor-action-btn'],
+    ['span', 'doctor-status-dot'], ['span', 'doctor-status-dot active'],
+  ];
+  const LEGACY_PROPS = [
+    ...PROPS, 'margin-top', 'margin-bottom', 'border-top-style', 'border-top-color', 'border-left-width', 'border-left-color', 'border-bottom-width',
+    'cursor', 'text-transform', 'letter-spacing', 'justify-content', 'align-items', 'column-gap', 'flex-grow', 'overflow-y', 'text-align', 'height',
   ];
 
   test('computed styles of the roots and of legacy elements are equal with and without the link', async ({ page }) => {
@@ -114,7 +131,7 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     await page.click('.doctor-tab-button[data-tab-id="settings"]');
     await page.locator('#doctor-tab-settings').waitFor();
 
-    const result = await page.evaluate(async (props) => {
+    const result = await page.evaluate(async ({ props, primitiveProps, boxProps, legacyProps, LEGACY_NAMES_IN }) => {
       // Probes for legacy names that no element uses today, placed where the legacy styles would reach them.
       const sidebar = document.querySelector('.doctor-sidebar-content');
       const panel = document.querySelector('#doctor-sidebar');
@@ -128,28 +145,54 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
       };
       mark(sidebar, 'div', 'doctor-card', 'probe-sidebar-card');
       mark(sidebar, 'select', 'doctor-select', 'probe-sidebar-select');
-      mark(panel, 'div', 'doctor-card', 'probe-panel-card');
-      mark(panel, 'select', 'doctor-select', 'probe-panel-select');
-      mark(panel, 'button', 'doctor-btn', 'probe-panel-btn');
+      // F25: the same three primitives inside the panel root and inside the chat pane (a restyled surface), and one element per removed
+      // legacy name on the body (outside every surface) beside a plain element of each tag.
+      const chatForProbes = sidebar.querySelector('#doctor-tab-chat');
+      // The three probes of each side sit inside a plain block wrapper: a direct child of the panel root (a flex or grid container, it has a
+      // row gap) would be blockified into a flex item and compute a different `display` than the same primitive in the block-level chat pane,
+      // for a reason that has nothing to do with the theme. The wrappers are asserted to be blocks below.
+      const panelWrap = mark(panel, 'div', '', 'probe-panel-wrap');
+      const chatWrap = mark(chatForProbes, 'div', '', 'probe-chat-wrap');
+      mark(panelWrap, 'div', 'doctor-card', 'probe-panel-card');
+      mark(panelWrap, 'select', 'doctor-select', 'probe-panel-select');
+      mark(panelWrap, 'button', 'doctor-btn', 'probe-panel-btn');
+      mark(chatWrap, 'div', 'doctor-card', 'probe-chat-card');
+      mark(chatWrap, 'select', 'doctor-select', 'probe-chat-select');
+      mark(chatWrap, 'button', 'doctor-btn', 'probe-chat-btn');
+      LEGACY_NAMES_IN.forEach(([tag, className], index) => mark(document.body, tag, className, `probe-legacy-${index}`));
+      ['div', 'button', 'span'].forEach((tag) => mark(document.body, tag, '', `probe-plain-${tag}`));
       const targets = {
         sidebarRoot: sidebar,
-        panelRoot: panel,
-        legacyCard: panel.querySelector('.doctor-card:not(#probe-panel-card)'),
-        legacyCardBody: panel.querySelector('.doctor-card-body'),
         probeSidebarCard: document.getElementById('probe-sidebar-card'),
         probeSidebarSelect: document.getElementById('probe-sidebar-select'),
-        probePanelCard: document.getElementById('probe-panel-card'),
-        probePanelSelect: document.getElementById('probe-panel-select'),
-        probePanelBtn: document.getElementById('probe-panel-btn'),
         settingsPane: sidebar.querySelector('#doctor-tab-settings'),
         chatPane: sidebar.querySelector('#doctor-tab-chat'),
         sidebarContent: sidebar.querySelector('#doctor-tab-content'),
       };
-      const missing = Object.entries(targets).filter(([, el]) => !el).map(([name]) => name);
+      const byId = (id) => document.getElementById(id);
+      const primitives = (prefix) => ({ card: byId(`probe-${prefix}-card`), select: byId(`probe-${prefix}-select`), btn: byId(`probe-${prefix}-btn`) });
+      const legacyElements = Object.fromEntries(LEGACY_NAMES_IN.map(([tag, className], index) => [`${tag}.${className}`, byId(`probe-legacy-${index}`)]));
+      const plainElements = { div: byId('probe-plain-div'), button: byId('probe-plain-button'), span: byId('probe-plain-span') };
+      const missing = [
+        ...Object.entries(targets), ...Object.entries(primitives('panel')), ...Object.entries(primitives('chat')),
+        ...Object.entries(legacyElements), ...Object.entries(plainElements),
+      ].filter(([, el]) => !el).map(([name]) => name);
       const read = () => Object.fromEntries(Object.entries(targets).filter(([, el]) => el).map(([name, el]) => {
         const computed = getComputedStyle(el);
         return [name, Object.fromEntries(props.map((prop) => [prop, computed.getPropertyValue(prop)]))];
       }));
+      const readSet = (elements, list) => Object.fromEntries(Object.entries(elements).map(([name, el]) => {
+        const computed = getComputedStyle(el);
+        return [name, Object.fromEntries(list.map((prop) => [prop, computed.getPropertyValue(prop)]))];
+      }));
+      const readF25 = () => ({
+        panelBox: readSet({ panelRoot: panel }, boxProps).panelRoot,
+        wrapperDisplay: { panel: getComputedStyle(panelWrap).display, chat: getComputedStyle(chatWrap).display },
+        panelPrimitives: readSet(primitives('panel'), primitiveProps),
+        chatPrimitives: readSet(primitives('chat'), primitiveProps),
+        legacy: readSet(legacyElements, legacyProps),
+        plain: readSet(plainElements, legacyProps),
+      });
       const shell = document.querySelector('#doctor-shell');
       const readShell = () => ({ fontSize: getComputedStyle(shell).fontSize, lineHeight: getComputedStyle(shell).lineHeight });
       const chat = document.querySelector('#doctor-tab-chat');
@@ -160,14 +203,15 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
       const readFaces = () => ({
         settings: { fontFamily: getComputedStyle(settings).fontFamily, color: getComputedStyle(settings).color },
         chat: { fontFamily: getComputedStyle(chat).fontFamily, color: getComputedStyle(chat).color },
+        panel: { fontFamily: getComputedStyle(panel).fontFamily, color: getComputedStyle(panel).color, fontSize: getComputedStyle(panel).fontSize, lineHeight: getComputedStyle(panel).lineHeight },
       });
       const link = document.getElementById('doctor-theme-styles');
-      const withSheet = { loaded: Boolean(link?.sheet), values: read(), shell: readShell(), chat: readChat(), settings: readSettings(), faces: readFaces() };
+      const withSheet = { loaded: Boolean(link?.sheet), values: read(), shell: readShell(), chat: readChat(), settings: readSettings(), faces: readFaces(), f25: readF25() };
       link.remove();
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read(), shell: readShell(), chat: readChat(), settings: readSettings(), faces: readFaces() };
+      const withoutSheet = { loaded: Boolean(document.getElementById('doctor-theme-styles')), values: read(), shell: readShell(), chat: readChat(), settings: readSettings(), faces: readFaces(), f25: readF25() };
       return { missing, withSheet, withoutSheet };
-    }, PROPS);
+    }, { props: PROPS, primitiveProps: PRIMITIVE_PROPS, boxProps: PANEL_BOX_PROPS, legacyProps: LEGACY_PROPS, LEGACY_NAMES_IN: LEGACY_NAMES });
 
     expect(result.missing).toEqual([]);
     expect(result.withSheet.loaded).toBe(true);
@@ -212,6 +256,31 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     expect(result.withSheet.values.settingsPane['padding-left']).toBe('16px');
     expect(result.withoutSheet.values.settingsPane.width).not.toBe('560px');
     expect(result.withoutSheet.values.settingsPane['padding-left']).toBe('0px');
+    // F25: the floating panel is a surface. With the link its root shows the PN-01 box and the same base face as the chat pane; without
+    // the link it shows neither the face nor that box (the plain panel). The face is the declared difference of every surface root.
+    expect(result.withSheet.f25.panelBox).toEqual({
+      width: '372px', 'border-top-left-radius': '16px', 'padding-top': '8px', 'padding-left': '8px', 'row-gap': '8px',
+    });
+    expect(result.withSheet.faces.panel).toEqual({ ...result.withSheet.faces.chat, fontSize: '13px', lineHeight: '18px' });
+    expect(result.withoutSheet.faces.panel.fontSize).not.toBe('13px');
+    expect(result.withoutSheet.faces.panel.fontFamily).not.toBe(result.withSheet.faces.panel.fontFamily);
+    expect(result.withoutSheet.faces.panel.color).not.toBe(result.withSheet.faces.panel.color);
+    // With the link each primitive inside the panel computes exactly what the same primitive computes in the chat pane, and that is not
+    // what the plain element computes without the link: the comparison cannot pass by both sides being unstyled.
+    expect(result.withSheet.f25.wrapperDisplay, 'the probe wrappers are plain blocks, so no probe is a flex item').toEqual({ panel: 'block', chat: 'block' });
+    expect(result.withoutSheet.f25.wrapperDisplay).toEqual({ panel: 'block', chat: 'block' });
+    for (const name of ['card', 'select', 'btn']) {
+      expect(result.withSheet.f25.panelPrimitives[name], `panel ${name} with the link vs the chat pane's`).toEqual(result.withSheet.f25.chatPrimitives[name]);
+      expect(result.withoutSheet.f25.panelPrimitives[name], `panel ${name} without the link`).not.toEqual(result.withSheet.f25.panelPrimitives[name]);
+    }
+    // The removed legacy names are gone: outside every surface each one computes what a plain element of its tag computes, with the link and
+    // without it (the old rules were unscoped, so a surviving rule would show here). The panel source guard (test_f25_panel_contract.py)
+    // proves the same from the source.
+    for (const [key, values] of Object.entries(result.withSheet.f25.legacy)) {
+      const tag = key.split('.')[0];
+      expect(values, `legacy ${key} with the link vs a plain ${tag}`).toEqual(result.withSheet.f25.plain[tag]);
+      expect(result.withoutSheet.f25.legacy[key], `legacy ${key} without the link vs a plain ${tag}`).toEqual(result.withoutSheet.f25.plain[tag]);
+    }
     // Only the shell wrapper, the chat pane and the settings pane carry the surface class (the floating panel has none yet, and the statistics pane
     // is not created before its tab is opened), and the roots keep the token class.
     expect(await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).toEqual(['doctor-shell', 'doctor-tab-chat', 'doctor-tab-settings']);
