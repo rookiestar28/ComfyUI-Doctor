@@ -787,6 +787,11 @@
   flex: 1 1 auto;
   min-height: 0;
   padding: 0 0 var(--doctor-space-4);
+  /* GUARD: this is the first clip edge of the column (see the page-edge block at the end of this file). Its box is widened by the
+     page padding on each side and padded back, so the content box stays the board's 528 px while the clip edge lies outside
+     everything an edge block paints. */
+  margin-inline: calc(var(--doctor-space-4) * -1);
+  padding-inline: var(--doctor-space-4);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -810,6 +815,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--doctor-space-4);
+  /* GUARD: the message list clips on its own (overflow), so its clip edge moves outward like the column's (page-edge block at the
+     end of this file); the cancelling padding keeps the cards and bubbles at 528 px. */
+  margin-inline: calc(var(--doctor-space-4) * -1);
+  padding-inline: var(--doctor-space-4);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -2362,4 +2371,19 @@
   overflow-wrap: anywhere;
   color: var(--doctor-status-info);
   text-decoration: underline;
+}
+
+/* ── page edge: the clip edge of every surface pane lies outside the column's paint ──────────────────────────────────────── */
+/* GUARD: the 16 px page padding belongs to `#doctor-tab-content` (web/doctor.js), outside the pane, so a pane's own box is the 528 px
+   column and its overflow clip cuts what an edge block paints outside its box: the 1 px ring and the drop shadow of a card, the
+   resting edge of a flush button (measured: a 1 px hairline missing on both sides of every card, 4-5 px of the Save button's
+   shadow). The pane therefore reaches into the page padding by 16 px on each side and pads itself back by the same amount, so its
+   content box (and every block, 528 px at 16 px from the content edge) does not move while its clip edge lies at the content
+   area's edge. The chat's two inner clip containers do the same in their own rules above (`.doctor-chat`, `.chat-messages`): a
+   clip left at 528 px inside a widened pane would still cut the paint. Do not pad the column instead: that stacks to 496 px
+   cards (the page padding is already supplied once), and do not widen only the pane: the chat clips twice more. The F20 contract
+   test allows exactly this compound selector, only with this pair. */
+.doctor-surface.doctor-tab-pane {
+  margin-inline: calc(var(--doctor-space-4) * -1);
+  padding-inline: var(--doctor-space-4);
 }
