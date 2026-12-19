@@ -47,6 +47,9 @@ async function openHarness(page, { palette = 'inline-dark', lang = 'en', width =
   await page.goto(`test-harness.html?palette=${palette}`);
   await waitForDoctorReady(page, { timeout: 30000 });
   await page.locator(ASIDE).waitFor({ state: 'attached' });
+  // The harness draws a fixed "Ready for Testing" badge at the top right (z-index 10000). It is test-page chrome, not a Doctor element, and it
+  // covers the panel's close control (a click on it is intercepted), so it is removed once the page is ready.
+  await page.evaluate(() => document.getElementById('test-status')?.remove());
   await waitIdle(page);
 }
 
@@ -124,6 +127,11 @@ async function openWithError(page, data = ERROR, options = {}) {
 async function expandTraceback(page) {
   await page.locator(`${SECTION} :is(.doctor-panel__disclosure, summary)`).first().click();
   await waitIdle(page);
+}
+
+/** Each hook must exist exactly once: a missing one fails here by name, not after a 10 s wait inside a style read. */
+async function needHooks(page, selectors) {
+  for (const selector of selectors) await expect(page.locator(selector), `the hook ${selector}`).toHaveCount(1);
 }
 
 const textOf = (page, selector) => page.locator(selector).first().evaluate((el) => el.textContent.replace(/\s+/g, ' ').trim());
@@ -424,6 +432,7 @@ for (const [theme, palette] of THEMES) {
     test(`E2 the title row, the chip, the node name and the meta line (${theme})`, async ({ page }) => {
       await openWithError(page, ERROR, { palette });
       const heading = SECTION + ' :is(h2, h3, h4)';
+      await needHooks(page, [heading, '.doctor-panel__chip', '.doctor-panel__node', '.doctor-panel__node-meta']);
       expect(await style(page, heading, ['font-size', 'line-height', 'font-weight'])).toEqual({ 'font-size': '14px', 'line-height': '20px', 'font-weight': '600' });
       expect(await style(page, '.doctor-panel__chip', ['height', 'border-top-left-radius', 'font-size', 'line-height', 'font-weight']))
         .toEqual({ height: '20px', 'border-top-left-radius': '10px', 'font-size': '11px', 'line-height': '20px', 'font-weight': '500' });
@@ -442,6 +451,7 @@ for (const [theme, palette] of THEMES) {
 
     test(`E3 the error summary is a mono error well on the chat's error-well tokens, set as text (${theme})`, async ({ page }) => {
       await openWithError(page, ERROR, { palette });
+      await needHooks(page, ['.doctor-panel__well']);
       const well = await style(page, '.doctor-panel__well', ['background-color', 'box-shadow', 'border-top-left-radius', 'color', 'font-family', 'font-size', 'line-height', 'padding-top', 'padding-left']);
       expect(well).toMatchObject({ 'font-size': '12px', 'line-height': '16px', 'padding-top': '8px', 'padding-left': '12px' });
       expect(well['background-color']).toBe(await expectedValue(page, ASIDE, 'background-color', 'var(--doctor-field-face)'));
@@ -461,6 +471,7 @@ for (const [theme, palette] of THEMES) {
         suggestion: `\uD83D\uDCA1 SUGGESTION: ${PAYLOAD}`,
         node_context: { node_id: '99', node_name: PAYLOAD, node_class: 'X' },
       }, { palette });
+      await needHooks(page, ['.doctor-panel__well', '.doctor-panel__node', '.doctor-panel__suggestion']);
       expect(await textOf(page, '.doctor-panel__well')).toBe(PAYLOAD);
       expect(await textOf(page, '.doctor-panel__node')).toBe(PAYLOAD);
       expect(await textOf(page, '.doctor-panel__suggestion')).toContain(PAYLOAD);
@@ -470,6 +481,7 @@ for (const [theme, palette] of THEMES) {
 
     test(`E4 the suggestion box is a nested surface with a lightbulb, the label and the whole suggestion (${theme})`, async ({ page }) => {
       await openWithError(page, ERROR, { palette });
+      await needHooks(page, ['.doctor-panel__suggestion']);
       const box = await style(page, '.doctor-panel__suggestion', ['background-color', 'border-top-left-radius', 'padding-top', 'padding-left']);
       expect(box['background-color']).toBe(await expectedValue(page, ASIDE, 'background-color', 'var(--doctor-surface-nested)'));
       expect(box['border-top-left-radius']).toBe(await expectedValue(page, ASIDE, 'border-top-left-radius', 'var(--doctor-radius-nested)'));
@@ -511,6 +523,7 @@ for (const [theme, palette] of THEMES) {
 
     test(`E6 the expanded traceback is the one code block: dark in both themes, mono 11/15, text only (${theme})`, async ({ page }) => {
       await openWithError(page, LONG_ERROR, { palette });
+      await needHooks(page, ['.doctor-panel__disclosure', 'pre.doctor-panel__traceback']);
       await page.locator('.doctor-panel__disclosure').click();
       const pre = page.locator('pre.doctor-panel__traceback');
       await expect(pre).toBeVisible();

@@ -256,40 +256,40 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
     expect(result.withSheet.values.settingsPane['padding-left']).toBe('16px');
     expect(result.withoutSheet.values.settingsPane.width).not.toBe('560px');
     expect(result.withoutSheet.values.settingsPane['padding-left']).toBe('0px');
-    // F25: the floating panel is a surface. With the link its root shows the PN-01 box and the same base face as the chat pane; without
+    // F25 (soft assertions: one RED log names every failing assertion of this block, and a failure still fails the test): the floating panel is a surface. With the link its root shows the PN-01 box and the same base face as the chat pane; without
     // the link it shows neither the face nor that box (the plain panel). The face is the declared difference of every surface root.
-    expect(result.withSheet.f25.panelBox).toEqual({
+    expect.soft(result.withSheet.f25.panelBox).toEqual({
       width: '372px', 'border-top-left-radius': '16px', 'padding-top': '8px', 'padding-left': '8px', 'row-gap': '8px',
     });
-    expect(result.withSheet.faces.panel).toEqual({ ...result.withSheet.faces.chat, fontSize: '13px', lineHeight: '18px' });
-    expect(result.withoutSheet.faces.panel.fontSize).not.toBe('13px');
-    expect(result.withoutSheet.faces.panel.fontFamily).not.toBe(result.withSheet.faces.panel.fontFamily);
-    expect(result.withoutSheet.faces.panel.color).not.toBe(result.withSheet.faces.panel.color);
+    expect.soft(result.withSheet.faces.panel).toEqual({ ...result.withSheet.faces.chat, fontSize: '13px', lineHeight: '18px' });
+    expect.soft(result.withoutSheet.faces.panel.fontSize).not.toBe('13px');
+    expect.soft(result.withoutSheet.faces.panel.fontFamily).not.toBe(result.withSheet.faces.panel.fontFamily);
+    expect.soft(result.withoutSheet.faces.panel.color).not.toBe(result.withSheet.faces.panel.color);
     // With the link each primitive inside the panel computes exactly what the same primitive computes in the chat pane, and that is not
     // what the plain element computes without the link: the comparison cannot pass by both sides being unstyled.
-    expect(result.withSheet.f25.wrapperDisplay, 'the probe wrappers are plain blocks, so no probe is a flex item').toEqual({ panel: 'block', chat: 'block' });
-    expect(result.withoutSheet.f25.wrapperDisplay).toEqual({ panel: 'block', chat: 'block' });
+    expect.soft(result.withSheet.f25.wrapperDisplay, 'the probe wrappers are plain blocks, so no probe is a flex item').toEqual({ panel: 'block', chat: 'block' });
+    expect.soft(result.withoutSheet.f25.wrapperDisplay).toEqual({ panel: 'block', chat: 'block' });
     for (const name of ['card', 'select', 'btn']) {
-      expect(result.withSheet.f25.panelPrimitives[name], `panel ${name} with the link vs the chat pane's`).toEqual(result.withSheet.f25.chatPrimitives[name]);
-      expect(result.withoutSheet.f25.panelPrimitives[name], `panel ${name} without the link`).not.toEqual(result.withSheet.f25.panelPrimitives[name]);
+      expect.soft(result.withSheet.f25.panelPrimitives[name], `panel ${name} with the link vs the chat pane's`).toEqual(result.withSheet.f25.chatPrimitives[name]);
+      expect.soft(result.withoutSheet.f25.panelPrimitives[name], `panel ${name} without the link`).not.toEqual(result.withSheet.f25.panelPrimitives[name]);
     }
     // The removed legacy names are gone: outside every surface each one computes what a plain element of its tag computes, with the link and
     // without it (the old rules were unscoped, so a surviving rule would show here). The panel source guard (test_f25_panel_contract.py)
     // proves the same from the source.
     for (const [key, values] of Object.entries(result.withSheet.f25.legacy)) {
       const tag = key.split('.')[0];
-      expect(values, `legacy ${key} with the link vs a plain ${tag}`).toEqual(result.withSheet.f25.plain[tag]);
-      expect(result.withoutSheet.f25.legacy[key], `legacy ${key} without the link vs a plain ${tag}`).toEqual(result.withoutSheet.f25.plain[tag]);
+      expect.soft(values, `legacy ${key} with the link vs a plain ${tag}`).toEqual(result.withSheet.f25.plain[tag]);
+      expect.soft(result.withoutSheet.f25.legacy[key], `legacy ${key} without the link vs a plain ${tag}`).toEqual(result.withoutSheet.f25.plain[tag]);
     }
     // Only the shell wrapper, the chat pane, the settings pane and (F25) the floating panel root carry the surface class (the statistics pane is
     // not created before its tab is opened), and the roots keep the token class. The ids are compared as a set (sorted), because the order of the
     // two mount points in the document is not what this pins; the count and the exact members are.
-    expect((await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).sort())
+    expect.soft((await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).sort())
       .toEqual(['doctor-shell', 'doctor-sidebar', 'doctor-tab-chat', 'doctor-tab-settings']);
     // The panel root carries the class itself and none of its descendants does: the primitives reach the panel's children through the root.
-    expect(await page.locator('#doctor-sidebar.doctor-surface').count()).toBe(1);
-    expect(await page.locator('#doctor-sidebar .doctor-surface').count()).toBe(0);
-    expect(await page.locator('.doctor-sidebar-content.doctor-ui, #doctor-sidebar.doctor-ui').count()).toBe(2);
+    expect.soft(await page.locator('#doctor-sidebar.doctor-surface').count()).toBe(1);
+    expect.soft(await page.locator('#doctor-sidebar .doctor-surface').count()).toBe(0);
+    expect.soft(await page.locator('.doctor-sidebar-content.doctor-ui, #doctor-sidebar.doctor-ui').count()).toBe(2);
   });
 });
 
