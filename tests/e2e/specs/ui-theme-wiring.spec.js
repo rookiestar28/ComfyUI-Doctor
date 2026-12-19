@@ -281,10 +281,14 @@ test.describe('the stylesheet changes nothing visible until a surface opts in', 
       expect(values, `legacy ${key} with the link vs a plain ${tag}`).toEqual(result.withSheet.f25.plain[tag]);
       expect(result.withoutSheet.f25.legacy[key], `legacy ${key} without the link vs a plain ${tag}`).toEqual(result.withoutSheet.f25.plain[tag]);
     }
-    // Only the shell wrapper, the chat pane and the settings pane carry the surface class (the floating panel has none yet, and the statistics pane
-    // is not created before its tab is opened), and the roots keep the token class.
-    expect(await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).toEqual(['doctor-shell', 'doctor-tab-chat', 'doctor-tab-settings']);
-    expect(await page.locator('#doctor-sidebar.doctor-surface, #doctor-sidebar .doctor-surface').count()).toBe(0);
+    // Only the shell wrapper, the chat pane, the settings pane and (F25) the floating panel root carry the surface class (the statistics pane is
+    // not created before its tab is opened), and the roots keep the token class. The ids are compared as a set (sorted), because the order of the
+    // two mount points in the document is not what this pins; the count and the exact members are.
+    expect((await page.locator('.doctor-surface').evaluateAll((els) => els.map((el) => el.id))).sort())
+      .toEqual(['doctor-shell', 'doctor-sidebar', 'doctor-tab-chat', 'doctor-tab-settings']);
+    // The panel root carries the class itself and none of its descendants does: the primitives reach the panel's children through the root.
+    expect(await page.locator('#doctor-sidebar.doctor-surface').count()).toBe(1);
+    expect(await page.locator('#doctor-sidebar .doctor-surface').count()).toBe(0);
     expect(await page.locator('.doctor-sidebar-content.doctor-ui, #doctor-sidebar.doctor-ui').count()).toBe(2);
   });
 });
