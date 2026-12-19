@@ -199,16 +199,20 @@ for (const [theme, palette] of THEMES) {
         const content = await rect(page, '#doctor-tab-content');
         const pane = await rect(page, '#doctor-tab-chat');
         near(content.width, 560, 0.5);
-        near(pane.width, 528, 0.5);
-        near(pane.left - content.left, 16, 0.5);
+        // Plan section 39: the pane reaches into the 16 px page padding so that its clip edge lies outside the column's paint; the column is still 528 px
+        // at 16 px from the content edge, and is pinned here in absolute terms (it used to be pinned through the pane).
+        near(pane.width, 560, 0.5);
+        near(pane.left - content.left, 0, 0.5);
+        const columnLeft = content.left + 16;
+        const columnRight = columnLeft + 528;
         const card = await rect(page, '#doctor-error-context .doctor-chat-error');
         near(card.width, 528, 0.5);
-        near(card.left, pane.left, 0.5);
+        near(card.left, columnLeft, 0.5);
         const composer = await rect(page, '.doctor-chat-composer');
         near(composer.width, 528, 0.5);
-        near(composer.left, pane.left, 0.5);
-        near((await rect(page, '.doctor-chat-privacy')).left, pane.left, 0.5);
-        near((await rect(page, '.doctor-chat-privacy')).right, pane.right, 0.5);
+        near(composer.left, columnLeft, 0.5);
+        near((await rect(page, '.doctor-chat-privacy')).left, columnLeft, 0.5);
+        near((await rect(page, '.doctor-chat-privacy')).right, columnRight, 0.5);
         // 16 px under the composer (the board), and the first block starts at the top of the pane (the 16 px gap below
         // the title bar is the content padding).
         near(pane.bottom - composer.bottom, 16, 1);
