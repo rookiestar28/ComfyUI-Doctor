@@ -2036,7 +2036,11 @@
   font: var(--doctor-font-page) var(--doctor-font-stack);
   color: var(--doctor-text-primary);
 }
+/* GUARD: the sidebar stylesheet in `web/doctor.js` styles every `.doctor-sidebar-content h3` as a flex row (`display: flex`,
+   `align-items`, `gap`) with an 18 px font. The group heading is a plain block of text, so it declares its own `display`;
+   otherwise the legacy flex layout wins for the one property this rule leaves out (margin and font are declared below). */
 .doctor-surface .doctor-settings-group__heading {
+  display: block;
   margin: 0 0 var(--doctor-space-2) var(--doctor-space-1);
   font: var(--doctor-font-label) var(--doctor-font-stack);
   color: var(--doctor-text-secondary);
