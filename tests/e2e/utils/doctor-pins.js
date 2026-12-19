@@ -83,6 +83,69 @@ export function expectedValue(page, rootSelector, property, expression) {
 export const waitIdle = (page) => page.waitForFunction(() => document.getAnimations().length === 0);
 
 /**
+ * In-page helpers, kept as source text so that the ring report and the containment report run the same arithmetic in the
+ * page (a function passed to `evaluate` is serialised and cannot close over module scope).
+ *
+ * `paintExtentOf(el)`: how far the element paints outside its border box on each side, from the computed `outline`
+ * (width plus offset, an inward ring has a reach of 0) and the outer `box-shadow` entries (spread plus blur, shifted by the
+ * offsets; `inset` entries do not reach outside). `hasRing` is true for an outline or a shadow with blur or spread.
+ *
+ * `clipRegionOf(el, stopSelector)`: the region in which the element can be seen. It is the intersection of the padding
+ * boxes, scrollbar excluded (rect plus `clientLeft`/`clientTop`, with `clientWidth`/`clientHeight`), of every ancestor up to
+ * and including the element matching `stopSelector` whose computed overflow is not `visible` on that axis. An axis that is
+ * `visible` does not narrow the region.
+ */
+const IN_PAGE_HELPERS = `
+function paintExtentOf(el) {
+  const style = getComputedStyle(el);
+  let outset = { left: 0, right: 0, top: 0, bottom: 0 };
+  const grow = (next) => {
+    outset = {
+      left: Math.max(outset.left, next.left), right: Math.max(outset.right, next.right),
+      top: Math.max(outset.top, next.top), bottom: Math.max(outset.bottom, next.bottom),
+    };
+  };
+  const hasOutline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+  if (hasOutline) {
+    const reach = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset || '0'));
+    grow({ left: reach, right: reach, top: reach, bottom: reach });
+  }
+  let hasShadowRing = false;
+  for (const shadow of style.boxShadow.split(/,(?![^(]*\\))/)) {
+    if (!shadow.trim() || shadow.trim() === 'none' || /inset/.test(shadow)) continue;
+    const [ox = 0, oy = 0, blur = 0, spread = 0] = [...shadow.matchAll(/(-?[\\d.]+)px/g)].map((m) => parseFloat(m[1]));
+    if (blur > 0 || spread > 0) hasShadowRing = true;
+    grow({
+      left: Math.max(0, spread + blur - ox), right: Math.max(0, spread + blur + ox),
+      top: Math.max(0, spread + blur - oy), bottom: Math.max(0, spread + blur + oy),
+    });
+  }
+  return { outset, hasRing: hasOutline || hasShadowRing };
+}
+function clipRegionOf(el, stopSelector) {
+  const stop = document.querySelector(stopSelector);
+  const region = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
+  for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    const style = getComputedStyle(ancestor);
+    const clipX = style.overflowX !== 'visible';
+    const clipY = style.overflowY !== 'visible';
+    if (clipX || clipY) {
+      const rect = ancestor.getBoundingClientRect();
+      const left = rect.left + ancestor.clientLeft;
+      const top = rect.top + ancestor.clientTop;
+      if (clipX) { region.left = Math.max(region.left, left); region.right = Math.min(region.right, left + ancestor.clientWidth); }
+      if (clipY) { region.top = Math.max(region.top, top); region.bottom = Math.min(region.bottom, top + ancestor.clientHeight); }
+    }
+    if (ancestor === stop) break;
+  }
+  return region;
+}
+`;
+
+/** Build a function for `evaluate` whose body can call the in-page helpers above. */
+const inPage = (args, body) => new Function(...args, `${IN_PAGE_HELPERS}\n${body}`);
+
+/**
  * Focus `locator` by keyboard (so `:focus-visible` matches) and report what ring it draws and whether it stays inside the
  * clip box of `clipSelector` (a tab pane clips with overflow hidden, so a ring or resting edge drawn outside the box of
  * an edge-flush control would be cut). The resting `box-shadow` counts as drawn extent. A ring drawn inward (negative
@@ -98,36 +161,51 @@ export async function ringReport(page, locator, clipSelector, prepare = null) {
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
   }
-  return locator.evaluate((el, clip) => {
+  return locator.evaluate(inPage(['el', 'clip'], `
     const clipBox = el.closest(clip).getBoundingClientRect();
     const box = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    let outset = { left: 0, right: 0, top: 0, bottom: 0 };
-    const grow = (next) => {
-      outset = {
-        left: Math.max(outset.left, next.left), right: Math.max(outset.right, next.right),
-        top: Math.max(outset.top, next.top), bottom: Math.max(outset.bottom, next.bottom),
-      };
-    };
-    const hasOutline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
-    if (hasOutline) {
-      const reach = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset || '0'));
-      grow({ left: reach, right: reach, top: reach, bottom: reach });
-    }
-    let hasShadowRing = false;
-    for (const shadow of style.boxShadow.split(/,(?![^(]*\))/)) {
-      if (!shadow.trim() || shadow.trim() === 'none' || /inset/.test(shadow)) continue;
-      const [ox = 0, oy = 0, blur = 0, spread = 0] = [...shadow.matchAll(/(-?[\d.]+)px/g)].map((m) => parseFloat(m[1]));
-      if (blur > 0 || spread > 0) hasShadowRing = true;
-      grow({
-        left: Math.max(0, spread + blur - ox), right: Math.max(0, spread + blur + ox),
-        top: Math.max(0, spread + blur - oy), bottom: Math.max(0, spread + blur + oy),
-      });
-    }
+    const { outset, hasRing } = paintExtentOf(el);
     return {
       focusVisible: el.matches(':focus-visible'),
-      hasRing: hasOutline || hasShadowRing,
+      hasRing,
       inside: { left: box.left - outset.left - clipBox.left, right: clipBox.right - (box.right + outset.right) },
     };
-  }, clipSelector);
+  `), clipSelector);
 }
+
+/**
+ * Scroll every user-scrollable ancestor of `selector` (up to `#doctor-tab-content`) to its start or its end, so that a vertical
+ * containment check sees the first block at scrollTop 0 or the last block at the maximum. Only a node whose computed `overflow-y`
+ * is `auto` or `scroll` is scrolled: an `overflow: hidden` box (the content area, a pane that does not scroll) can have a larger
+ * `scrollHeight`, but a user cannot scroll it, so the test must not create that state.
+ */
+export const scrollChainTo = (page, selector, where) => page.locator(selector).first().evaluate(inPage(['el', 'where'], `
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) node.scrollTop = where === 'end' ? node.scrollHeight : 0;
+    if (node.id === 'doctor-tab-content') break;
+  }
+`), where);
+
+/**
+ * Containment of the paint of edge blocks (plan section 39): for each `{ selector, sides }` the margin, in px, between the
+ * block's border box grown by its paint extent and the real clip region (see `clipRegionOf`), for the requested sides only.
+ * A negative margin is paint that the clip cuts. Left and right apply to every edge block; `top` only to the first block
+ * at scrollTop 0 and `bottom` only to the last block at the maximum scroll (the caller scrolls first with `scrollChainTo`,
+ * or states that nothing scrolls). Returns `{ selector, margins: { side: px } }` per item, in order.
+ */
+export const containmentReport = (page, items) => page.evaluate(inPage(['arg'], `
+  const { items, stop } = arg;
+  return items.map(({ selector, sides }) => {
+    const el = document.querySelector(selector);
+    if (!el) return { selector, missing: true, margins: {} };
+    const box = el.getBoundingClientRect();
+    const { outset } = paintExtentOf(el);
+    const region = clipRegionOf(el, stop);
+    const all = {
+      left: (box.left - outset.left) - region.left, right: region.right - (box.right + outset.right),
+      top: (box.top - outset.top) - region.top, bottom: region.bottom - (box.bottom + outset.bottom),
+    };
+    return { selector, margins: Object.fromEntries(sides.map((side) => [side, all[side]])) };
+  });
+`), { items, stop: '#doctor-tab-content' });
