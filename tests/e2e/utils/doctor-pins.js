@@ -206,14 +206,20 @@ export async function edgeControlReport(page, locator, edgeSelector, prepare = n
  * containment check sees the first block at scrollTop 0 or the last block at the maximum. Only a node whose computed `overflow-y`
  * is `auto` or `scroll` is scrolled: an `overflow: hidden` box (the content area, a pane that does not scroll) can have a larger
  * `scrollHeight`, but a user cannot scroll it, so the test must not create that state.
+ *
+ * `stop` (optional, default `'#doctor-tab-content'`, the chain of the tab panes) is the outermost ancestor that is scrolled; the walk ends
+ * there (a fixed overlay such as the error report panel uses `'#doctor-sidebar'`). A `stop` that matches no element throws: the walk would
+ * otherwise run to the document root and scroll the page itself, so a mistyped selector could not fail a pin it should fail.
  */
-export const scrollChainTo = (page, selector, where) => page.locator(selector).first().evaluate(inPage(['el', 'where'], `
+export const scrollChainTo = (page, selector, where, stop = '#doctor-tab-content') => page.locator(selector).first().evaluate(inPage(['el', 'arg'], `
+  const { where, stop } = arg;
+  if (!document.querySelector(stop)) throw new Error('scrollChainTo: the stop selector matches no element: ' + stop);
   for (let node = el.parentElement; node; node = node.parentElement) {
     const overflowY = getComputedStyle(node).overflowY;
     if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) node.scrollTop = where === 'end' ? node.scrollHeight : 0;
-    if (node.id === 'doctor-tab-content') break;
+    if (node.matches(stop)) break;
   }
-`), where);
+`), { where, stop });
 
 /**
  * Containment of the paint of edge blocks (plan section 39): for each `{ selector, sides }` the margin, in px, between the
