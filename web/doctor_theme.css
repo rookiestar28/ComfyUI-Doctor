@@ -584,6 +584,38 @@
   opacity: 0.5;
   cursor: default;
 }
+/* GUARD: the native-checkbox form of the switch (F24, plan section 38). The settings tab keeps real checkboxes because the
+   specs that existed before the restyle read `type="checkbox"` and a label ancestor; an input cannot hold the knob element
+   of the button form, so the knob is its `::before`, drawn from the same tokens and the same geometry (the knob's offset from
+   the switch edge is the pad, positioned from the padding edge so no layout mode of the input matters) and the state is
+   `:checked` instead of `aria-checked`. The box, faces, focus ring and disabled look come from the `.doctor-switch` rules above
+   unchanged. Additive only: nothing above is edited, and the button form is untouched. Keep this block identical in
+   geometry to the button form (pinned by the identical-rendering test in ui-settings.spec.js) and under `.doctor-surface`
+   with tokens only (token contract test). */
+.doctor-surface input.doctor-switch {
+  position: relative;
+}
+.doctor-surface input.doctor-switch::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--doctor-switch-pad) - var(--doctor-edge));
+  left: calc(var(--doctor-switch-pad) - var(--doctor-edge));
+  width: var(--doctor-switch-knob);
+  height: var(--doctor-switch-knob);
+  border-radius: calc(var(--doctor-switch-knob) / 2);
+  background: var(--doctor-switch-knob-off-face);
+  box-shadow: var(--doctor-switch-knob-off-shadow);
+  transition: transform var(--doctor-motion-duration) var(--doctor-motion-ease);
+}
+.doctor-surface input.doctor-switch:checked {
+  background: var(--doctor-switch-on-face);
+  box-shadow: var(--doctor-switch-on-shadow);
+}
+.doctor-surface input.doctor-switch:checked::before {
+  background: var(--doctor-switch-knob-on-face);
+  box-shadow: var(--doctor-switch-knob-on-shadow);
+  transform: translateX(calc(var(--doctor-switch-width) - var(--doctor-switch-knob) - 2 * var(--doctor-switch-pad)));
+}
 
 /* ── surfaces ──────────────────────────────────────────────────────────────────────────────────────── */
 /* GUARD: the card primitive owns its box. The legacy sidebar stylesheet that doctor_ui.js injects without any scope
