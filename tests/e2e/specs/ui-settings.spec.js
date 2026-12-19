@@ -1,9 +1,8 @@
 /**
- * Settings tab restyle, part 1 (rows SE-01 to SE-07 of the redesign, board 04 for dark; light follows board 05's rules).
+ * Settings tab restyle (rows SE-01 to SE-09 of the redesign, board 04 for dark; light follows board 05's rules).
  *
  * Written before the markup exists (pins first), against the board's numbers and not against the current CSS. Every value
- * is a computed style or a box measured in the browser, in both themes, at the sidebar's 560 px minimum width. Part 2 (the
- * key store SE-08, the locked and corrupt banner SE-09, the API key tip, the language sweep) follows in its own commit.
+ * is a computed style or a box measured in the browser, in both themes, at the sidebar's 560 px minimum width.
  *
  * HOOK CONTRACT (the markup the production commit must provide; every existing id that another spec uses stays):
  *   pane     #doctor-tab-settings        gets class doctor-surface
@@ -14,17 +13,21 @@
  *     section[data-group="ai"]           SE-05
  *     section[data-group="privacy"]      SE-06
  *     #doctor-settings-save-row          SE-07  #doctor-save-settings-btn.doctor-btn--primary at the right (D-10: no chip)
- *     details#doctor-key-store-section   SE-08/09  (part 2)
+ *     details#doctor-key-store-section   SE-08/09  closed by default: summary.doctor-settings-group__heading (chevron icon),
+ *                                        .doctor-settings-card (warning box, three rows, #doctor-keystore-actions with delete then
+ *                                        save, status line, provider status grid), then #doctor-keystore-banner > lock icon,
+ *                                        .doctor-settings-banner__title and #doctor-keystore-state-notice (the message only)
  * Inside a card (.doctor-settings-card, a grid `minmax(0,1fr) 260px`, column gap 12, padding 4px 16px) the cells are flat
  * children, as on the board: `.doctor-settings-label[data-setting-label="<key>"]`, `.doctor-settings-control[data-setting="<key>"]`
  * and the full-width `p.doctor-settings-hint`. Keys: enable, language, provider, baseurl, apikey, model, manual-model,
- * privacy, auto-open, include-workflow. A select is a native `select.doctor-select` inside `.doctor-settings-select` with an
+ * privacy, auto-open, include-workflow, and in the key store ks-provider, ks-key, ks-admin. A select is a native `select.doctor-select` inside `.doctor-settings-select` with an
  * `svg.doctor-icon` chevron; a text field is `input.doctor-field`; a toggle is `button.doctor-switch[role=switch]
  * [aria-checked]` with a `.doctor-switch__knob`. The ids stay: #doctor-language-select, #doctor-provider-select,
  * #doctor-baseurl-input, #doctor-apikey-input, #doctor-model-select, #doctor-refresh-models-btn, #doctor-manual-model-toggle,
  * #doctor-model-input-manual, #doctor-privacy-select, #doctor-auto-open-toggle, #doctor-include-workflow-toggle,
  * #doctor-save-settings-btn; new: #doctor-enable-toggle. Show and hide use the `hidden` attribute, never an inline style
- * (G-5); the tab carries no inline style at all (the plan's section 36.1, F-F24-14).
+ * (G-5); the tab carries no inline style at all (the plan's section 36.1, F-F24-14). The key store status line takes a tone
+ * (`doctor-settings-status--ok|error|warn`), never a colour; a provider chip is `.doctor-chip--ok|info|neutral` by source.
  */
 
 import { test, expect } from '@playwright/test';
@@ -430,4 +433,218 @@ test.describe('settings tab, zh_TW copy against board 04', () => {
     expect((await page.locator('.doctor-settings-card > p.doctor-settings-hint').first().textContent()).trim())
       .toBe(uiTextOf('zh_TW').api_key_session_only_hint.replace(/^\u26A1\s*/u, ''));
   });
+});
+
+/** Tones of the key store status line and what the legacy code painted them: none of these literals may survive. */
+const LEGACY_STATUS_COLOURS = ['rgb(76, 175, 80)', 'rgb(229, 57, 53)', 'rgb(240, 173, 78)', 'rgb(136, 136, 136)'];
+
+/** Mock the key store write endpoints (POST /doctor/secrets, DELETE /doctor/secrets/<provider>); the status route stays. */
+async function mockSecretWrites(page, body = { success: true }) {
+  await page.route('**/doctor/secrets/**', (route, request) => (new URL(request.url()).pathname.endsWith('/status') ? route.fallback() : route.fulfill(json(body))));
+  await page.route('**/doctor/secrets', (route) => route.fulfill(json(body)));
+}
+
+const openKeyStore = async (page) => {
+  await page.locator('#doctor-key-store-section > summary').click();
+  await expect(page.locator('#doctor-keystore-providers-grid')).toContainText('openai');
+  await waitIdle(page);
+};
+
+for (const [theme, palette] of THEMES) {
+  test.describe(`settings tab key store, ${theme} theme`, () => {
+    test('SE-08 the key store is closed by default; its summary is a group heading with a chevron; opening shows the card and loads the status', async ({ page }) => {
+      const state = await openSettings(page, { palette });
+      const details = page.locator('#doctor-key-store-section');
+      await expect(details).toHaveJSProperty('open', false);
+      await expect(page.locator('#doctor-key-store-section > .doctor-settings-card')).toBeHidden();
+      expect(state.calls).not.toContain('GET /doctor/secrets/status');
+      const summary = page.locator('#doctor-key-store-section > summary');
+      await expect(summary).toHaveClass(/\bdoctor-settings-group__heading\b/);
+      expect(await summary.locator('svg.doctor-icon').count()).toBe(1);
+      expect((await summary.textContent()).trim()).toBe(uiTextOf('en').keystore_title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''));
+      const secondary = await expectedValue(page, '#doctor-tab-settings', 'color', 'var(--doctor-text-secondary)');
+      expect(await styleOf(page, '#doctor-key-store-section > summary', ['font-size', 'line-height', 'font-weight', 'color', 'margin-bottom', 'margin-left']))
+        .toEqual({ 'font-size': '12px', 'line-height': '16px', 'font-weight': '500', color: secondary, 'margin-bottom': '8px', 'margin-left': '4px' });
+      await summary.click();
+      await expect(details).toHaveJSProperty('open', true);
+      await expect(page.locator('#doctor-key-store-section > .doctor-settings-card')).toBeVisible();
+      await expect.poll(() => state.calls.includes('GET /doctor/secrets/status')).toBe(true);
+    });
+
+    test('SE-08 the card: a warning box with an icon, three labelled rows, an equal two-button row (delete, then save) and no glyph in the labels', async ({ page }) => {
+      await openSettings(page, { palette });
+      await openKeyStore(page);
+      const card = '#doctor-key-store-section > .doctor-settings-card';
+      const tint = await expectedValue(page, '#doctor-tab-settings', 'background-color', 'var(--doctor-status-warn-tint)');
+      const box = page.locator(`${card} > .doctor-settings-warning`);
+      await expect(box).toHaveCount(1);
+      expect(await box.locator('svg.doctor-icon').count()).toBe(1);
+      expect(await styleOf(page, `${card} > .doctor-settings-warning`, ['background-color', 'border-top-left-radius', 'padding-top', 'padding-left', 'margin-top', 'margin-bottom', 'display']))
+        .toMatchObject({ 'background-color': tint, 'border-top-left-radius': '9px', 'padding-top': '10px', 'padding-left': '12px', 'margin-top': '12px', 'margin-bottom': '12px', display: 'flex' });
+      const warningBox = await rectOf(page, `${card} > .doctor-settings-warning`);
+      near(warningBox.width, 496, 0.5); // full width of the card's inner box
+      const warningText = await box.innerText();
+      expect(warningText).toContain('plaintext JSON');
+      expect(warningText).not.toMatch(/\u26A0|\uFE0F/u);
+      const text = uiTextOf('en');
+      await expect(page.locator('[data-setting-label="ks-provider"]')).toHaveText(text.keystore_provider_label);
+      await expect(page.locator('[data-setting-label="ks-key"]')).toHaveText(text.keystore_api_key_label);
+      await expect(page.locator('[data-setting-label="ks-admin"]')).toHaveText(text.keystore_admin_token_label);
+      for (const id of ['doctor-keystore-provider', 'doctor-keystore-key', 'doctor-keystore-admin']) {
+        expect(await page.locator(`[data-setting^="ks-"] #${id}`).count(), id).toBe(1);
+      }
+      expect(await page.locator('#doctor-keystore-provider option').count()).toBe(8);
+      const actions = page.locator(`${card} > #doctor-keystore-actions`);
+      await expect(actions).toHaveCount(1);
+      const buttons = await actions.locator('button').evaluateAll((els) => els.map((el) => ({ id: el.id, className: el.className, icons: el.querySelectorAll('svg.doctor-icon').length, text: el.textContent.trim(), width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height })));
+      expect(buttons.map((button) => button.id)).toEqual(['doctor-keystore-delete-btn', 'doctor-keystore-save-btn']);
+      expect(buttons[0].className).toContain('doctor-btn--danger');
+      expect(buttons[0].icons).toBe(1);
+      expect(buttons[1].className).toContain('doctor-btn--primary');
+      expect(buttons[0].text).toBe(text.keystore_delete_btn.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''));
+      expect(buttons[1].text).toBe(text.keystore_save_btn.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''));
+      near(buttons[0].width, buttons[1].width, 0.5);
+      near(buttons[0].height, 32, 0.5);
+      near(buttons[1].height, 32, 0.5);
+      near(buttons[1].width * 2 + 8, 496, 1);
+    });
+
+    test('SE-08 the provider status grid: two columns, 24 px rows with the id and a chip by source (environment ok, server info, not set neutral)', async ({ page }) => {
+      await openSettings(page, { palette, providerStatus: { success: true, providers: { openai: { source: 'env' }, anthropic: { source: 'server_store' }, deepseek: { source: 'none' }, mystery: { source: 'surprise' }, generic: { source: 'none' } }, store: { state: 'ok' } } });
+      await openKeyStore(page);
+      const grid = page.locator('#doctor-keystore-providers-grid');
+      const rows = grid.locator('.doctor-settings-provider-row');
+      await expect(rows).toHaveCount(5);
+      const expected = { openai: ['ok', 'ENV'], anthropic: ['info', 'Server'], deepseek: ['neutral', 'None'], mystery: ['neutral', 'None'] };
+      for (const [id, [tone, label]] of Object.entries(expected)) {
+        const row = grid.locator(`.doctor-settings-provider-row:has(.doctor-settings-provider-name:text-is("${id}"))`);
+        await expect(row, id).toHaveCount(1);
+        const chip = row.locator('.doctor-chip');
+        await expect(chip, id).toHaveClass(new RegExp(`\\bdoctor-chip--${tone}\\b`));
+        expect((await chip.textContent()).trim(), id).toBe(label);
+        near((await rectOf(page, `.doctor-settings-provider-row:has(.doctor-settings-provider-name:text-is("${id}"))`)).height, 24, 0.5);
+      }
+      // The generic provider id is shown with the existing localized option text; the other ids stay raw text.
+      await expect(grid.locator('.doctor-settings-provider-name').last()).toHaveText(uiTextOf('en').keystore_provider_generic_option);
+      const lefts = await rows.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+      expect(new Set(lefts).size).toBe(2);
+      expect(await inlineStyleOffenders(page, '#doctor-key-store-section')).toEqual([]);
+    });
+
+    test('SE-08 the status line takes a tone class, not a colour: ok after a save and a delete, error after a refusal, warn for a missing field', async ({ page }) => {
+      await openSettings(page, { palette });
+      await mockSecretWrites(page);
+      await openKeyStore(page);
+      const status = page.locator('#doctor-keystore-status');
+      await page.locator('#doctor-keystore-save-btn').click();
+      await expect(status).toHaveClass(/\bdoctor-settings-status--warn\b/);
+      await page.locator('#doctor-keystore-key').fill('fixture-value');
+      await page.locator('#doctor-keystore-save-btn').click();
+      await expect(status).toHaveClass(/\bdoctor-settings-status--ok\b/);
+      expect(await findForbiddenGlyphs(page, '#doctor-keystore-status')).toEqual([]);
+      const ok = (await styleOf(page, '#doctor-keystore-status', ['color'])).color;
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.locator('#doctor-keystore-delete-btn').click();
+      await expect(status).toHaveClass(/\bdoctor-settings-status--ok\b/);
+      await page.unroute('**/doctor/secrets/**');
+      await page.unroute('**/doctor/secrets');
+      await mockSecretWrites(page, { success: false, error: 'refused by the server' });
+      await page.locator('#doctor-keystore-key').fill('fixture-value');
+      await page.locator('#doctor-keystore-save-btn').click();
+      await expect(status).toHaveClass(/\bdoctor-settings-status--error\b/);
+      expect(await findForbiddenGlyphs(page, '#doctor-keystore-status')).toEqual([]);
+      const error = (await styleOf(page, '#doctor-keystore-status', ['color'])).color;
+      expect(new Set([ok, error]).size).toBe(2);
+      for (const colour of [ok, error]) expect(LEGACY_STATUS_COLOURS, colour).not.toContain(colour);
+      expect(await inlineStyleOffenders(page, '#doctor-key-store-section')).toEqual([]);
+      // The buttons come back with their plain labels (no glyph) after the call.
+      await expect(page.locator('#doctor-keystore-save-btn')).toBeEnabled();
+      expect(await findForbiddenGlyphs(page, '#doctor-keystore-actions')).toEqual([]);
+    });
+
+    for (const [state, title] of [
+      ['locked_key_required', 'Key store locked'], ['locked_key_mismatch', 'Key store locked'], ['corrupt', 'Key store was reset'],
+    ]) {
+      test(`SE-09 the ${state} banner: an error-tinted box with a lock icon, a title and the existing message (the message element holds the message only)`, async ({ page }) => {
+        await openSettings(page, { palette, providerStatus: { success: true, providers: { openai: { source: 'env' } }, store: { state } } });
+        const banner = page.locator('#doctor-key-store-section > #doctor-keystore-banner');
+        await expect(banner).toHaveCount(1);
+        await expect(banner).toBeHidden();
+        await openKeyStore(page);
+        await expect(banner).toBeVisible();
+        const notice = page.locator('#doctor-keystore-banner > #doctor-keystore-state-notice');
+        await expect(notice).toHaveCount(1);
+        await expect(notice).toHaveAttribute('data-store-state', state);
+        await expect(notice).toHaveText(uiTextOf('en')[`keystore_state_${state}`]);
+        expect(await banner.locator('svg.doctor-icon').count()).toBe(1);
+        await expect(banner.locator('.doctor-settings-banner__title')).toHaveText(title);
+        const tint = await expectedValue(page, '#doctor-tab-settings', 'background-color', 'var(--doctor-status-error-tint)');
+        expect(await styleOf(page, '#doctor-keystore-banner', ['background-color', 'border-top-left-radius', 'padding-top', 'padding-left', 'display']))
+          .toMatchObject({ 'background-color': tint, 'border-top-left-radius': '12px', 'padding-top': '12px', 'padding-left': '14px', display: 'flex' });
+        expect(await inlineStyleOffenders(page, '#doctor-key-store-section')).toEqual([]);
+        expect(await findForbiddenGlyphs(page, '#doctor-keystore-banner')).toEqual([]);
+      });
+    }
+
+    test('SE-09 the banner follows the notice: hidden for a healthy store, by the hidden attribute', async ({ page }) => {
+      await openSettings(page, { palette });
+      await openKeyStore(page);
+      await expect(page.locator('#doctor-keystore-banner')).toBeHidden();
+      await expect(page.locator('#doctor-keystore-state-notice')).toBeHidden();
+      expect(await page.locator('#doctor-keystore-banner').evaluate((el) => el.hidden)).toBe(true);
+    });
+
+    test('the API key tip keeps its behaviour and is restyled with the primitives: a localized label, a card-surface popover that follows keyboard focus, no legacy colours', async ({ page }) => {
+      await openSettings(page, { palette });
+      expect(await page.locator('#doctor-settings-tip-styles').count()).toBe(0);
+      const tip = page.locator('[data-setting-label="apikey"] .doctor-tip');
+      await expect(tip).toHaveCount(1);
+      const button = tip.locator('button');
+      await expect(button).toHaveAttribute('aria-label', uiTextOf('en').api_key_tip_label);
+      const popover = tip.locator('.doctor-tip-popover');
+      await expect(popover).toBeHidden();
+      await button.focus();
+      await expect(popover).toBeVisible();
+      await expect(popover).toContainText(uiTextOf('en').api_key_tip);
+      await expect(popover.locator('a')).toHaveAttribute('href', 'https://github.com/rookiestar28/ComfyUI-Doctor');
+      const surface = await expectedValue(page, '#doctor-tab-settings', 'background-color', 'var(--doctor-surface-card)');
+      expect((await styleOf(page, '#doctor-tab-settings .doctor-tip-popover', ['background-color']))['background-color']).toBe(surface);
+      const link = (await styleOf(page, '#doctor-tab-settings .doctor-tip-popover a', ['color'])).color;
+      expect(link).not.toBe('rgb(125, 183, 255)');
+      await page.keyboard.press('Tab');
+      await page.locator('#doctor-baseurl-input').focus();
+      await expect(popover).toBeHidden();
+    });
+
+    test('a language change from the select and a save leaves the keyboard focus on the Save button', async ({ page }) => {
+      await openSettings(page, { palette });
+      await page.locator('#doctor-language-select').selectOption('zh_TW');
+      await page.locator('#doctor-save-settings-btn').focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => page.evaluate(() => window.app?.Doctor?.language)).toBe('zh_TW');
+      await expect(page.locator('#doctor-save-settings-btn')).toBeVisible();
+      await waitIdle(page);
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('doctor-save-settings-btn');
+    });
+  });
+}
+
+test.describe('settings tab width', () => {
+  for (const lang of ['en', 'de', 'ja', 'zh_TW']) {
+    test(`the pane has no horizontal overflow in ${lang}, with every group, the key store open and a banner shown`, async ({ page }) => {
+      await openSettings(page, { lang, providerStatus: { success: true, providers: { openai: { source: 'env' }, anthropic: { source: 'server_store' }, generic: { source: 'none' } }, store: { state: 'locked_key_mismatch' } } });
+      await openKeyStore(page);
+      await expect(page.locator('#doctor-keystore-banner')).toBeVisible();
+      const overflow = await page.locator('#doctor-tab-settings').evaluate((pane) => {
+        const paneBox = pane.getBoundingClientRect();
+        const wide = [...pane.querySelectorAll('*')].filter((el) => {
+          const box = el.getBoundingClientRect();
+          return box.width > 0 && (box.right > paneBox.right + 0.5 || box.left < paneBox.left - 0.5);
+        }).map((el) => `${el.tagName.toLowerCase()}#${el.id}.${typeof el.className === 'string' ? el.className : ''}`);
+        return { scroll: pane.scrollWidth - pane.clientWidth, wide };
+      });
+      expect(overflow.scroll, lang).toBeLessThanOrEqual(0);
+      expect(overflow.wide, lang).toEqual([]);
+    });
+  }
 });
