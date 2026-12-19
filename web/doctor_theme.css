@@ -880,6 +880,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* GUARD: the provider select is flush with the right edge of its row, and it draws the primitive's own focus ring (2 px at a
+   1 px offset) and resting edge outside its box. That is safe only because the clip edge of the chat pane lies 16 px outside
+   the column (the tab pane, `.doctor-chat` and `.chat-messages` each widen by the page padding and cancel it with padding; see
+   `.doctor-surface.doctor-tab-pane`).
+   If the clip edge ever moves back to the column edge, the ring and the right hairline are cut (the containment pins show it
+   as a negative margin). Fix that by moving the clip edge, never by giving the select an inset (`margin-inline-end`) or an
+   inward `outline-offset` here: both were removed on purpose, and the board draws the select flush with an outer ring. */
 .doctor-surface .doctor-chat-select {
   position: relative;
   flex: none;
@@ -891,19 +898,6 @@
   display: block;
   padding-right: 30px;
   text-overflow: ellipsis;
-}
-/* GUARD: the provider select is flush with the right edge of the column, and the column clips horizontally
-   (`overflow-x: hidden`). The primitive draws its focus ring outside the box (width + offset = 3 px), which is cut at that
-   edge; drawing it inside keeps the whole ring visible. `overflow-x: clip` would not help: with `overflow-y: auto`
-   it computes to `hidden`. */
-.doctor-surface .doctor-chat-select .doctor-select:focus-visible {
-  outline-offset: calc(var(--doctor-focus-width) * -1);
-}
-/* GUARD: the column clips horizontally, and the select's resting edge (a 1 px ring plus a 2 px blur, the primitive's
-   shadow) is drawn outside its box. Flush at the clipped edge, its right hairline would be cut while the other three
-   show. Keep the 2 px inset; it is a documented deviation from the board (which does not clip). */
-.doctor-surface .doctor-chat-select {
-  margin-inline-end: 2px;
 }
 .doctor-surface .doctor-chat-select__chevron {
   position: absolute;
@@ -1299,19 +1293,11 @@
   margin: 0;
   font: var(--doctor-font-title) var(--doctor-font-stack);
 }
-/* GUARD: the refresh and reset buttons sit flush with the right edge of the clipped pane. The primitive's resting edge is a
-   1 px ring plus a 4 px blur (`0 2px 4px`) drawn OUTSIDE the box, so its reach is 4 px; flush at the clip edge the right
-   hairline and the blur would be cut while the other sides show, and the focus ring (width 2 + offset 1) would be cut as
-   well. Keep the 4 px inset (a 2 px one still leaves the blur 2 px outside the pane) and the inward ring; they are a
-   documented deviation from the board (which does not clip). */
-.doctor-surface .doctor-stats-header .doctor-btn,
-.doctor-surface .doctor-stats-reset-row .doctor-btn {
-  margin-inline-end: 4px;
-}
-.doctor-surface .doctor-stats-header .doctor-btn:focus-visible,
-.doctor-surface .doctor-stats-reset-row .doctor-btn:focus-visible {
-  outline-offset: calc(var(--doctor-focus-width) * -1);
-}
+/* GUARD: the header refresh button and the reset row's button are flush with the right edge of the column and use the
+   primitive's own resting edge (a 1 px ring plus a 4 px blur, reach 4 px) and outer focus ring (reach 3 px). Both lie inside
+   the clip because the pane's clip edge is 16 px outside the column (see `.doctor-surface.doctor-tab-pane`). Do not give
+   these buttons an inset or an inward `outline-offset` to "fix" a clipped edge: move the clip edge instead. Both were
+   removed on purpose, and the board draws them flush. */
 .doctor-surface .doctor-stats-card-head {
   box-sizing: border-box;
   display: flex;
@@ -2152,14 +2138,12 @@
   display: flex;
   justify-content: flex-end;
 }
-/* GUARD: the save button is flush with the right edge of the column, and the pane clips horizontally (a vertical scroll
-   container clips both axes). The primitive draws its focus ring outside the box, which would be cut at that edge; drawing
-   it inside keeps the whole ring visible. */
+/* GUARD: the save button is flush with the right edge of the column and draws the primitive's own outer focus ring. The ring
+   (reach 3 px) and the resting edge (reach 4 px) lie inside the clip because the pane's clip edge is 16 px outside the
+   column (see `.doctor-surface.doctor-tab-pane`). Do not give it an inward `outline-offset` or an inset to "fix" a cut
+   ring: move the clip edge instead. The inward ring was removed on purpose; the board draws the ring outside. */
 .doctor-surface .doctor-settings-save-row .doctor-btn {
   min-width: 120px;
-}
-.doctor-surface .doctor-settings-save-row .doctor-btn:focus-visible {
-  outline-offset: calc(var(--doctor-focus-width) * -1);
 }
 .doctor-surface .doctor-settings-keystore > summary {
   display: flex;
