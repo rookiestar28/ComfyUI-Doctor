@@ -130,7 +130,11 @@ async function switchMetrics(page, selector, on) {
       const translate = (ks.transform && ks.transform !== 'none') ? new DOMMatrixReadOnly(ks.transform).m41 : 0;
       knob = {
         width: parseFloat(ks.width), height: parseFloat(ks.height), radius: ks.borderTopLeftRadius, face: ks.backgroundImage, shadow: ks.boxShadow,
-        offset: parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth) + parseFloat(ks.marginLeft || '0') + translate,
+        // The knob of an input is a pseudo-element, so its box cannot be measured: take its resting offset from the computed styles,
+        // whether it is laid out in the flow (padding + margin) or positioned (left, measured from the padding edge).
+        offset: parseFloat(style.borderLeftWidth) + (ks.position === 'absolute'
+          ? parseFloat(ks.left || '0')
+          : parseFloat(style.paddingLeft) + parseFloat(ks.marginLeft || '0')) + translate,
       };
     }
     return {
