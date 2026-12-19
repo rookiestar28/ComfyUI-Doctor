@@ -616,6 +616,14 @@
   box-shadow: var(--doctor-switch-knob-on-shadow);
   transform: translateX(calc(var(--doctor-switch-width) - var(--doctor-switch-knob) - 2 * var(--doctor-switch-pad)));
 }
+/* GUARD: the reduced-motion block further down is `.doctor-surface * { transition: none !important }`, and `*` does not match
+   pseudo-elements, so the input form's knob (a `::before`) would keep its transition where the button form's knob (a real
+   element) loses it. This rule is the pseudo-element's own opt-out; keep it next to the variant. */
+@media (prefers-reduced-motion: reduce) {
+  .doctor-surface input.doctor-switch::before {
+    transition: none;
+  }
+}
 
 /* ── surfaces ──────────────────────────────────────────────────────────────────────────────────────── */
 /* GUARD: the card primitive owns its box. The legacy sidebar stylesheet that doctor_ui.js injects without any scope
