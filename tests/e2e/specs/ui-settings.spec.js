@@ -756,3 +756,22 @@ test.describe('settings tab width', () => {
     });
   }
 });
+
+test.describe('settings tab reduced motion', () => {
+  test('under prefers-reduced-motion the input switch knob has no transition, like the knob of the button switch', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openSettings(page);
+    await page.route('**/doctor/statistics', (route) => route.fulfill(json({ success: true, statistics: { total_errors: 0, pattern_frequency: {}, category_breakdown: {}, top_patterns: [], resolution_rate: { resolved: 0, unresolved: 0, ignored: 0 }, trend: { last_24h: 0, last_7d: 0, last_30d: 0 } } })));
+    await page.route('**/doctor/telemetry/status', (route) => route.fulfill(json({ success: true, enabled: false, stats: { count: 0 } })));
+    await page.click('.doctor-tab-button[data-tab-id="stats"]');
+    const reference = page.locator('#doctor-telemetry-panel [role="switch"]').first();
+    await expect(reference).toBeVisible();
+    const buttonKnob = await reference.evaluate((el) => getComputedStyle(el.querySelector('.doctor-switch__knob')).transitionDuration);
+    expect(buttonKnob).toBe('0s');
+    await page.click('.doctor-tab-button[data-tab-id="settings"]');
+    for (const id of SWITCHES) {
+      const inputKnob = await page.locator(`#${id}`).evaluate((el) => getComputedStyle(el, '::before').transitionDuration);
+      expect(inputKnob, id).toBe(buttonKnob);
+    }
+  });
+});
