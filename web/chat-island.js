@@ -36,7 +36,7 @@ import { describeLlmError } from './utils/llm_error_text.js';
 import { t } from './utils/i18n_fallback.js';
 import { iconSvg } from './utils/doctor_icons.js';
 import {
-    aiHeaderInnerHtml, emptyStateInnerHtml, errorCardHtml, formatClock, privacyChipsHtml,
+    aiHeaderInnerHtml, chatEmptyStateKind, emptyStateInnerHtml, errorCardHtml, formatClock, privacyChipsHtml,
     providerSelectInnerHtml, summarizeError, wireErrorCard,
 } from './utils/doctor_chat_markup.js';
 
@@ -277,6 +277,10 @@ function ChatIsland({ uiText }) {
     const [isProcessing, setIsProcessing] = useState(false);
     const [workflowContext, setWorkflowContext] = useState(null);
     const [sanitizationMetadata, setSanitizationMetadata] = useState(null);
+    // True after a confirmed Clear while an error is shown: the empty state then reads "cleared" instead of "start".
+    const [cleared, setCleared] = useState(false);
+    const hasError = Boolean(workflowContext?.last_error);
+    const errorIdentity = hasError ? `${workflowContext.timestamp}|${workflowContext.last_error}` : '';
     const [providerSwitchState, setProviderSwitchState] = useState(getProviderQuickSwitchState());
     const [includeWorkflow, setIncludeWorkflow] = useState(() => getDoctorBooleanSetting("Doctor.Behavior.IncludeWorkflowContext", false, app));
 
@@ -302,10 +306,15 @@ function ChatIsland({ uiText }) {
             setIsProcessing(current.isProcessing || false);
             setMessages(current.messages || []);
             setProviderSwitchState(getProviderQuickSwitchState());
-            if (current.workflowContext !== workflowContext) {
-                setWorkflowContext(current.workflowContext);
-                setSanitizationMetadata(current.workflowContext?.analysis_metadata?.sanitization);
-            }
+            // IMPORTANT: this effect has `[]` deps, so every variable it reads from the render scope is the FIRST render's
+            // value (`workflowContext` here is the initial `null`). Comparing the incoming context with it lets a new error
+            // through but never a withdrawn one (`null`), so the old error card stayed on screen and the empty state kept
+            // following it. Set unconditionally instead: Preact skips the render when the value is identical. Do not
+            // bring back a comparison of the incoming context with that render-scope variable, and do not read
+            // `cleared`, `messages` or `workflowContext` here to decide a reset: the resets live in the keyed effects
+            // below.
+            setWorkflowContext(current.workflowContext ?? null);
+            setSanitizationMetadata(current.workflowContext?.analysis_metadata?.sanitization ?? null);
         });
 
         return () => {
@@ -435,12 +444,25 @@ function ChatIsland({ uiText }) {
         await runChat(text);
     }, [inputValue, isProcessing, runChat]);
 
+    // `cleared` ends when a new or changed error arrives (effect A) and when the error is gone or a message arrives
+    // (effect B). IMPORTANT: B must not reset on an EMPTY message list: a confirmed Clear takes the length from N to 0 and
+    // would undo the `cleared` it just set. Both effects are keyed on derived values; resetting inside the `[]`
+    // subscription would read stale render-scope state (see the subscription comment).
+    useEffect(() => { setCleared(false); }, [errorIdentity]);
+    useEffect(() => {
+        if (!hasError || messages.length > 0) setCleared(false);
+    }, [hasError, messages.length]);
+
     const handleClear = useCallback(() => {
         if (confirm(uiText?.confirm_clear || 'Clear history?')) {
             // 5C.2: Use selector action
             clearMessages();
+            // A Clear without an error leaves the idle state (no Analyze button is shown to click again).
+            setCleared(hasError);
         }
-    }, [uiText]);
+        // IMPORTANT: `hasError` must stay in these deps. This callback is memoized; without it `hasError` stays the
+        // first render's `false` and a confirmed Clear under an error would show "start" instead of "cleared".
+    }, [uiText, hasError]);
 
     const handleProviderSwitch = useCallback((provider) => {
         applyProviderQuickSwitch(provider);
@@ -493,7 +515,7 @@ function ChatIsland({ uiText }) {
 
             <div id="doctor-messages" class="chat-messages">
                 ${messages.length === 0 && html`
-                    <div class="doctor-chat-empty" dangerouslySetInnerHTML=${{ __html: emptyStateInnerHtml(uiText, 'idle') }}></div>
+                    <div class="doctor-chat-empty" dangerouslySetInnerHTML=${{ __html: emptyStateInnerHtml(uiText, chatEmptyStateKind({ hasError, cleared })) }}></div>
                 `}
 
                 ${messages.map((msg, i) => html`

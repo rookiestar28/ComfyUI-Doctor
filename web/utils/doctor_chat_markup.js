@@ -98,6 +98,17 @@ export function privacyChipsHtml(metadata, uiText) {
 }
 
 /**
+ * Which empty state the message list shows: 'idle' without an error, otherwise 'cleared' after a confirmed Clear under that
+ * error and 'start' while the error waits to be analyzed. Pure: the caller derives `hasError` and `cleared` from its state.
+ * IMPORTANT: the state follows the error state. Drawing 'idle' ("No errors detected") while an error card is on screen
+ * contradicts the card and the red status dot; the fallback renderer (`doctor_ui.js`) keeps its own three inline calls.
+ */
+export function chatEmptyStateKind({ hasError = false, cleared = false } = {}) {
+    if (!hasError) return 'idle';
+    return cleared ? 'cleared' : 'start';
+}
+
+/**
  * The inside of the empty-state block of the message list (the caller supplies `<div class="doctor-chat-empty">`):
  * an icon and one or two lines of text. `kind` is 'idle' (no error), 'cleared' (after Clear) or 'start' (an error
  * waits to be analyzed).
