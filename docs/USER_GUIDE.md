@@ -26,9 +26,15 @@ input provenance, and ambiguous topology stays on the source node.
 
 Open the **Doctor** entry from ComfyUI's left sidebar.
 
+The title bar shows a status dot (**Status: error detected** or **Status: no errors**), the **Doctor** title, the Doctor version when it is known, a **GitHub** link, and the page switch with **Chat**, **Statistics** and **Settings**. Doctor follows the light or dark theme of ComfyUI.
+
 ### Chat Tab
 
-The Chat tab shows the latest error context and supports optional LLM-assisted debugging.
+The **Chat** tab shows the latest error as a card and supports optional LLM-assisted debugging.
+
+With no error, the tab says **No errors detected** and **System running smoothly**. When an error is captured, the card shows the failing node's name (or **Unknown Error** when the error names no node), an **Error** chip, the time and category when known, the error text, the **Built-in suggestion:**, and **Show full error details**, which holds the whole error text and stays collapsed until you open it. Two buttons follow: **Locate Node on Canvas** (when the error names a node) and **Analyze with AI**. Until you analyze, the message list reads **Click "Analyze with AI" to start debugging**; after you clear the conversation it reads **Chat cleared. Click "Analyze with AI" to start again**.
+
+A row of chips holds the AI provider, which you can switch there, and, once an analysis is available, the privacy mode (for example **Privacy: Basic**) and whether personal information was removed (**PII removed** or **No PII detected**). Each answer is a card labeled **AI Analysis** with its time.
 
 Use it when:
 
@@ -39,22 +45,24 @@ Use it when:
 Cloud providers require a credential. Local providers such as Ollama and LMStudio can be used without a cloud credential.
 Provider-specific request and response formats are normalized by Doctor's backend for chat, single-shot analysis, model listing, and connectivity checks.
 
-Chat also works before any error has been captured. While a reply is being generated, a **Stop** button cancels it; a failed request is shown as an error message in the conversation. Long workflow and traceback context is trimmed to the configured token budget before it is sent.
-By default a chat question carries the latest error context but not your workflow. To let the assistant see the nodes around the failure, turn on **Send the workflow with chat questions** in the Settings tab: the workflow graph (node types, connections and widget values such as prompts and file names) is then sent with your questions to the selected AI provider, after the privacy mode has been applied. It is off by default, and a graph that is too large to send whole is left out.
+Chat also works before any error has been captured. Type in the box (**Ask AI about this error...**) and press **Send**; **Clear** empties the conversation, and **Regenerate Last** below the last answer asks again. While a reply is being generated, a **Stop Generating** button cancels it; a failed request is shown as an error message in the conversation. Long workflow and traceback context is trimmed to the configured token budget before it is sent.
+By default a chat question carries the latest error context but not your workflow. While it is off, a line under the box says so (**Questions send only the error content. To send the workflow too, turn it on in Settings.**). To let the assistant see the nodes around the failure, turn on **Send the workflow with chat questions** in the Settings tab: the workflow graph (node types, connections and widget values such as prompts and file names) is then sent with your questions to the selected AI provider, after the privacy mode has been applied. It is off by default, and a graph that is too large to send whole is left out.
 Replies are rendered as markdown with code highlighting from Doctor's own bundled files; if those files are unavailable, replies are shown as plain text.
-Fix suggestions appear as buttons on assistant replies only. Applying one changes only the exact node the suggestion names, and values that do not fit the input are rejected.
+Fix suggestions appear as a **Suggested fix** box with an **Apply** button on assistant replies only. Applying one changes only the exact node the suggestion names, and values that do not fit the input are rejected.
 
 ### Statistics Tab
 
-The Statistics tab groups operational views:
+The **Statistics** tab (**Error Statistics**) groups operational views as cards:
 
-- Recent error counts and trend windows.
-- Top matched patterns and category breakdown.
-- Resolution status controls for the latest error.
-- Local diagnostics and intent signature checks.
-- Trust and health report for Doctor runtime, plugin state, and supported nonfatal host fallback guidance.
-- Optional local telemetry controls.
-- Quick Community Feedback preview and submit tools.
+- The header, with **Last updated** and a **Refresh** button.
+- Recent error counts: **Total (30d)** and **Last 24h**.
+- **Resolution Rate**, with the counts of **Resolved**, **Unresolved** and **Ignored** errors, and the **Mark as** controls for the latest error.
+- **Top Error Patterns** and **Categories** (**Memory**, **Model Loading**, **Workflow**, **Framework** and **Generic**).
+- **Diagnostics**: **Run Diagnostics** checks the open workflow and shows its **Health** score, the **Issues** found with their **Recommendation**, and the **Likely intent** signature checks.
+- **Trust & Health**: a report for the Doctor runtime, plugin state, and supported nonfatal host fallback guidance.
+- **Anonymous Telemetry**: optional local telemetry controls.
+- **Quick Community Feedback (GitHub PR)**: preview and submit tools.
+- **Reset statistics**, which clears all error history and cannot be undone.
 
 When current ComfyUI reports that automatic DynamicVRAM fell back to the
 legacy model patcher, Trust & Health can show fixed local guidance. Automatic
@@ -65,16 +73,12 @@ into a runtime error or send the raw host message to an LLM/provider.
 
 ### Settings Tab
 
-Use Settings for routine configuration:
+Use **Settings** for routine configuration. The settings are grouped, and **Save Settings** stores them; Doctor then asks you to refresh the interface to apply the changes:
 
-- UI and suggestion language.
-- AI provider and base URL.
-- Session-only credential input.
-- Model selection or manual model entry.
-- Privacy mode.
-- Right-side latest-diagnosis auto-open behavior.
-- Whether chat questions also carry your workflow (off by default).
-- Optional Advanced Key Store for server-side credential storage. If the store is encrypted and the configured key is missing or different, it stays locked: saved keys are not used and saving or deleting is refused until the original key is restored (see [Server-Side Credential Store](CONFIGURATION_SECURITY.md#server-side-credential-store)).
+- **General**: **Language** (the UI and suggestion language) and the **Enable Doctor (requires restart)** switch.
+- **AI connection**: **AI Provider**, **Base URL**, a session-only **API Key** (cleared on reload), and **Model Name**, picked from a list that has a refresh button or typed in after **Enter model name manually**.
+- **Privacy and behavior**: **Privacy Mode**, **Auto-open error report panel on new errors**, and whether chat questions also carry your workflow (**Send the workflow with chat questions**, off by default).
+- **Advanced Key Store (Server-side)**, below the groups: optional server-side credential storage, with **Provider**, **API Key**, **Admin Token (if configured)**, **Save to Server** and **Delete**, and a **Provider Status:** list that shows whether each provider's key comes from the environment (**ENV**), the server store (**Server**) or nowhere (**None**). If the store is encrypted and the configured key is missing or different, it stays locked: saved keys are not used and saving or deleting is refused until the original key is restored (see [Server-Side Credential Store](CONFIGURATION_SECURITY.md#server-side-credential-store)).
 
 Doctor also registers compatibility defaults through the current ComfyUI frontend settings API so modern frontend builds retain expected defaults. The sidebar Settings tab remains the recommended surface for normal use.
 All Doctor-owned frontend settings explicitly disable the host frontend's
@@ -83,16 +87,16 @@ telemetry controls in the Statistics tab.
 
 ## Right-Side Latest Diagnosis Panel
 
-Doctor can show a compact right-side panel when a new error is detected. It displays:
+Doctor can show a compact right-side panel, **Error report**, when a new error is detected. Under **Latest diagnosis** it displays:
 
-- Current health indicator.
-- Latest error summary.
-- Local suggestion.
-- Timestamp.
-- Node context when available.
-- A locate action when the related node can be found on the canvas.
+- A status dot (**Status: error detected** or **Status: no errors**) and an **Error** chip.
+- The failing node's name, with its node number, the time and the category when known.
+- The latest error summary.
+- The **Suggestion**.
+- **Show full error details**, only when the error text is longer than 500 characters; it opens the whole traceback.
+- **Locate Node on Canvas** when the error names a node.
 
-The auto-open behavior is controlled in **Doctor -> Settings**.
+With no error, the panel says **No active errors detected.** The close control (**Close error report**) closes it. The auto-open behavior is the **Auto-open error report panel on new errors** switch under **Doctor -> Settings -> Privacy and behavior**.
 When host canvas APIs are available, locate actions focus the resolved node
 bounds and can switch into the relevant graph or real subgraph for nested
 execution IDs. Executable group IDs continue to focus their group host rather
