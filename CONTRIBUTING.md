@@ -24,8 +24,9 @@ Use `npm ci` rather than `npm install` so `package-lock.json` is installed as pi
 
 Use one Python interpreter consistently for setup, tests, and validation. On Windows, the repository full-test script uses `.venv` as the project-local environment.
 
-Use Node.js 24 for the current Vitest unit-test dependency stack. The broader Node.js 18 through 25
-range above describes the frontend E2E harness; it is not a compatibility claim for every dev tool.
+Use Node.js 24 for the current Vitest unit-test dependency stack (`npm run test:unit`, a separate lane that the
+full-gate scripts do not run). The broader Node.js 18 through 25 range above describes the frontend E2E harness; it is
+not a compatibility claim for every dev tool.
 
 ## Repository Orientation
 

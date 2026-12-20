@@ -127,20 +127,24 @@ Scanning: /path/to/ComfyUI-Doctor
 
 Checking 42 Python files...
 
-❌ 1 violation(s) detected:
+FAIL 1 violation(s) detected:
 
-  File: tests/fixtures/outbound_violations.py:12:8
+  File: /path/to/ComfyUI-Doctor/services/example.py:11:8
   Rule: DANGEROUS_FALLBACK
   Message: Dangerous fallback: context.sanitized_traceback or context.traceback
 
-   10:     payload = {
-   11:         "traceback": context.sanitized_traceback or context.traceback,
-   12:     }
+   9:     payload = {
+  10:         "error": text,
+  11:         "traceback": context.sanitized_traceback or context.traceback,
+  12:     }
+  13:     return payload
 
 --------------------------------------------------------------------------------
 
-🚫 1 outbound safety violation(s) found
+ABORT: 1 outbound safety violation(s) found
 ```
+
+A clean run prints `PASS All checks passed! No outbound safety violations detected.` The file path is printed as the script read it, and each snippet line carries its line number.
 
 ## CI Integration
 
@@ -148,16 +152,16 @@ This check runs automatically on all Python file changes via `.github/workflows/
 
 **Exit Codes**:
 - `0` = All checks passed
-- `1` = Violations detected (fails CI)
-- `2` = Script error
+- `1` = Violations detected (fails CI). A file that cannot be read or parsed, and a failure inside the checker itself, are reported as violations (`PARSE_ERROR`, `CHECKER_ERROR`), so they exit with `1` too.
 
 ## Whitelisted Files
 
-The following files are excluded from checking:
+The following are excluded from checking:
 - `tests/` - Tests need to verify behavior
 - `outbound.py` - Sanitization module itself
 - `sanitizer.py` - PII sanitization module
 - `pipeline/stages/sanitizer.py` - Stage that reads raw fields
+- Local-only and generated directories (`.tmp`, `.venv`, `venv`, `node_modules`, `__pycache__`) and the folders that hold local checkouts of third-party references
 
 ## Detection Rules
 
@@ -167,6 +171,15 @@ The following files are excluded from checking:
 | `DANGEROUS_FALLBACK` | Fallback to raw field if sanitized missing | `context.sanitized_traceback or context.traceback` |
 | `POST_WITHOUT_SANITIZATION` | POST without prior `sanitize_outbound_payload()` | `await session.post(url, json=payload)` |
 | `JSON_DUMPS_RAW_FIELD` | `json.dumps()` on raw context field | `json.dumps(context.system_info)` |
+| `CLIENT_SESSION_OUTSIDE_POLICY` | `aiohttp.ClientSession()` or `aiohttp.TCPConnector()` outside the allowed session files | `aiohttp.ClientSession()` |
+| `CONNECTOR_WITHOUT_POLICY_RESOLVER` | `TCPConnector()` in `session_manager.py` without the destination policy resolver | `aiohttp.TCPConnector()` |
+| `SESSION_WITHOUT_POLICY_CONNECTOR` | `ClientSession()` in `session_manager.py` without a policy connector | `aiohttp.ClientSession()` |
+| `REDIRECT_NOT_DISABLED` | HTTP client call without `allow_redirects=False` | `await session.get(url)` |
+| `RAW_HTTP_CLIENT_IMPORT` | Import of a raw HTTP client module (`requests`, `httpx`, `urllib3`, `urllib.request`, `http.client`) | `import requests` |
+| `PARSE_ERROR` | A scanned file cannot be read or parsed (the check fails closed) | A file with a syntax error |
+| `CHECKER_ERROR` | The checker itself failed on a file (the check fails closed) | An internal checker failure |
+
+The five rules from `CLIENT_SESSION_OUTSIDE_POLICY` to `RAW_HTTP_CLIENT_IMPORT` cannot be suppressed with the `nosec` marker.
 
 ## Resources
 

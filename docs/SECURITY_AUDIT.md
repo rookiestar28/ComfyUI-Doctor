@@ -40,7 +40,7 @@ Each quarterly audit should include public-safe summaries for these scenarios:
 - XSS attempts through chat inputs, rendered model responses, settings fields,
   tab-render failures, credential-store/backend status strings, exception
   messages, and diagnostic text. Plain status data must remain literal text.
-- Path traversal attempts through any path-like input or report/history access path.
+- Path traversal attempts through any path-like input or report/history access path, including job ids and checkpoint files (a job id must match `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, and a checkpoint must resolve inside `<data dir>/checkpoints` and match its id).
 - Model-asset traversal, absolute external path, cross-drive, null-byte, and
   symlink-escape attempts; verify no rejected candidate is opened or returned
   as evidence.

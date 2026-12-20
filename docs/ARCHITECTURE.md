@@ -75,7 +75,8 @@ Doctor-owned docs use canonical `/doctor/...` route paths. Current ComfyUI hosts
 2. The analyzer and pattern pipeline classify the error.
 3. Node/workflow context is collected and pruned. The sidebar sends the stored error context only; it adds the
    serialized workflow graph to a chat request when the user turns on "Send the workflow with chat questions"
-   (setting `Doctor.Behavior.IncludeWorkflowContext`, off by default). The backend then prunes the graph around
+   (setting `Doctor.Behavior.IncludeWorkflowContext`, off by default). The graph is not attached when the error
+   came from a workflow other than the open one. The backend then prunes the graph around
    the failed node and sanitizes it with the rest of the request.
 4. Prompt helpers build a provider-neutral request payload.
 5. LLM calls go through approved-destination matching, adapter, retry, rate-limit, proxy, connect-time address checks, and outbound-sanitization layers.
@@ -119,6 +120,13 @@ without a target, so Locate and fixes cannot reach another node, and each group 
 reported once as a `Duplicate Node ID` warning. Workflow lint exempts only the proven
 optional Switch and canonical Branch input families; host-selected branch execution checks remain
 owned by ComfyUI.
+
+A node ID is meaningful only inside the workflow that raised the error. The sidebar records the
+workflow of each prompt from the execution events and stores it with the error as a separate
+ownership field. `web/utils/workflow_ownership.js` compares it with the open workflow before any ID
+lookup: Locate and Fix refuse when the error came from another workflow, and Fix also checks the node
+class when the fix names the failing node. An unknown source never refuses by itself, so only the
+class check applies. The ownership field is removed from every chat request and never leaves the machine.
 
 Model asset checks use ComfyUI's live `folder_names_and_paths` registry as the
 authoritative source when available, including custom roots and registered

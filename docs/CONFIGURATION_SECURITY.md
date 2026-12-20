@@ -44,6 +44,8 @@ Common provider-specific variables:
 - `DOCTOR_OPENROUTER_API_KEY`
 - `DOCTOR_LLM_API_KEY`
 
+For each official provider Doctor also reads that provider's usual unprefixed variable, and uses the first one that is set and not empty, with the `DOCTOR_` name first: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `GOOGLE_API_KEY` (for Gemini), `XAI_API_KEY` and `OPENROUTER_API_KEY`. `DOCTOR_LLM_API_KEY` has no unprefixed form.
+
 Local endpoint overrides:
 
 - `OLLAMA_BASE_URL`
@@ -123,7 +125,7 @@ Write-sensitive endpoints are admin-gated.
 Admin modes:
 
 - Desktop loopback convenience mode: if no admin token is configured, local loopback requests are allowed for single-user desktop convenience.
-- Token mode: set `DOCTOR_ADMIN_TOKEN` and pass it through an accepted admin-token channel.
+- Token mode: set `DOCTOR_ADMIN_TOKEN` and pass it through an accepted admin-token channel: the `admin_token` field of a JSON body, the `X-Doctor-Admin-Token` header, the `X-Admin-Token` header, or an `Authorization: Bearer` header. Doctor reads them in that order and uses the first non-empty one. The comparison takes constant time, and a token that is not a string counts as absent, so the request is refused with HTTP 401.
 - Shared-server strict mode: set `DOCTOR_REQUIRE_ADMIN_TOKEN=1` together with `DOCTOR_ADMIN_TOKEN` to fail closed when token auth is missing.
 - Remote opt-in without token is only available when explicitly enabled and strict mode is not enabled.
 
@@ -156,7 +158,7 @@ While locked, the store file is never rewritten, downgraded to plaintext, or mov
 
 To recover, restore the original `DOCTOR_SECRET_STORE_ENCRYPTION_KEY` and restart ComfyUI. To deliberately start over instead, move the store file aside and save the credentials again. A store file that is structurally unreadable (not valid JSON or invalid encoding) is still moved aside as `<name>.corrupt-<timestamp>` so a new store can be created.
 
-Doctor's settings panel shows a notice in its key store section for the `locked_key_required`, `locked_key_mismatch` and `corrupt` states, in the interface language. It says what happened and what to do, that nothing was changed or sent, and it names the environment variable for the two locked states. It shows only that fixed text, never a file path, a key or a server message, and it has no reset action: moving the store file aside stays a manual decision.
+Doctor's settings panel shows a notice in its key store section for the `locked_key_required`, `locked_key_mismatch` and `corrupt` states, in the interface language. For the two locked states it says what happened and what to do, that nothing was changed or sent, and it names the environment variable. For the `corrupt` state it says that the unreadable store file was moved aside and a new, empty store was started, that saved server keys must be entered again, and that nothing was sent anywhere. It shows only that fixed text, never a file path, a key or a server message, and it has no reset action: moving the store file aside stays a manual decision.
 
 ## Runtime State Location
 
@@ -217,6 +219,7 @@ Optional external enrichment uses a fail-closed provider policy model:
 - Submit/upload actions are blocked by default and require explicit provider capability and policy enablement.
 - Submit/upload actions require confirmation.
 - Long-running work uses checkpointed job state with status, resume, and cancel APIs.
+- A job id must match `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. A checkpoint file must resolve to a file directly inside `<data dir>/checkpoints` and must be named after its own job id; any other file is skipped and left untouched, and every read, write and delete of a checkpoint applies the same checks.
 - Audit records are redacted and avoid raw payload content.
 
 ## Telemetry

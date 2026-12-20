@@ -142,7 +142,7 @@ Privacy mode controls how much sensitive context is removed before sending an LL
 | `basic` | Default cloud-provider use | Removes common local paths, credential-looking values, emails, private IPs, and URL credentials. |
 | `strict` | Shared or compliance-sensitive use | Applies stronger masking for additional network and identity-like values. |
 
-Error messages, node names, model names, and workflow structure may remain because they are often required to diagnose the issue. The workflow itself is not sent with chat questions unless you turn on **Send the workflow with chat questions** in the Settings tab.
+Error messages, node names, model names, and workflow structure may remain because they are often required to diagnose the issue. The workflow itself is not sent with chat questions unless you turn on **Send the workflow with chat questions** in the Settings tab, and even then it is left out when the error came from a different workflow than the one that is open.
 
 ## Diagnostics and Signature Packs
 
@@ -186,6 +186,7 @@ A node whose ID is malformed or shared with another node keeps its findings, but
 Locate or fix target, and each group of nodes that share an ID is reported once as a
 `Duplicate Node ID` warning. After upgrading from an older version, an acknowledged issue for a
 numeric-string node ID may appear once again because issue identifiers now preserve the original ID type.
+Issue statuses that you set on the latent-size and batch-size findings of the workflow lint, which the performance check now reports alone, and on the earlier VRAM findings, whose identifiers changed, do not carry over to the new findings.
 
 Frontend error and credential-store status messages are displayed as literal
 text. Backend or exception strings are not treated as trusted markup.
