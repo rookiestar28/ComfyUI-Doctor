@@ -190,7 +190,16 @@
           "403": {
             "$ref": "#/components/responses/DestinationNotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
           "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
             "$ref": "#/components/responses/Error"
           }
         }
@@ -239,6 +248,9 @@
           },
           "403": {
             "$ref": "#/components/responses/DestinationNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
           },
           "503": {
             "$ref": "#/components/responses/Error"
@@ -1006,6 +1018,9 @@
           "403": {
             "$ref": "#/components/responses/AdminDenied"
           },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
           "500": {
             "$ref": "#/components/responses/Error"
           }
@@ -1019,7 +1034,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-Doctor-Admin-Token",
-        "description": "Doctor admin token. Some existing handlers also accept an admin_token field in JSON payloads for UI compatibility."
+        "description": "Doctor admin token. The server reads the admin_token field of the JSON payload first, then the X-Doctor-Admin-Token header, the X-Admin-Token header and an Authorization: Bearer header, and uses the first one that holds a non-empty string. The token is compared in constant time. A token that is not a string counts as absent and the request is refused with HTTP 401."
       }
     },
     "parameters": {
@@ -1159,8 +1174,15 @@
             "additionalProperties": true
           },
           "workflow": {
-            "type": "object",
-            "additionalProperties": true
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": true
+              }
+            ]
           },
           "api_key": {
             "type": "string",
@@ -1182,7 +1204,7 @@
           "privacy_mode": {
             "type": "string",
             "enum": [
-              "off",
+              "none",
               "basic",
               "strict"
             ]
@@ -1191,27 +1213,83 @@
         "additionalProperties": true
       },
       "ChatRequest": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/AnalyzeRequest"
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "description": "An empty or missing list is refused with HTTP 400 and the error code missing_messages.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
           },
-          {
+          "error_context": {
             "type": "object",
             "properties": {
-              "messages": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
+              "error": {
+                "type": "string"
               },
-              "stream": {
-                "type": "boolean"
+              "node_context": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "workflow": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                ]
               }
             },
             "additionalProperties": true
+          },
+          "intent": {
+            "type": "string",
+            "default": "chat"
+          },
+          "selected_nodes": {
+            "type": "array",
+            "items": {}
+          },
+          "api_key": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "privacy_mode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "basic",
+              "strict"
+            ]
+          },
+          "stream": {
+            "type": "boolean",
+            "default": true
           }
-        ]
+        },
+        "additionalProperties": true
       },
       "ErrorEnvelope": {
         "type": "object",
@@ -1238,8 +1316,7 @@
         "type": "object",
         "required": [
           "report_id",
-          "issue_id",
-          "status"
+          "issue_id"
         ],
         "properties": {
           "report_id": {
@@ -1250,7 +1327,9 @@
           },
           "status": {
             "type": "string",
+            "description": "A missing status means acknowledged. A value outside this list is refused with HTTP 400 and the error code invalid_status.",
             "enum": [
+              "open",
               "acknowledged",
               "ignored",
               "resolved"

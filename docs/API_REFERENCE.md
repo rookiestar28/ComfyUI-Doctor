@@ -10,6 +10,8 @@ The canonical Doctor route form is `/doctor/...`. Current ComfyUI hosts may also
 
 Doctor documentation and examples use canonical `/doctor/...` paths. Clients running inside a current ComfyUI host may use `/api/doctor/...` when their integration layer expects the host API prefix, but Doctor does not own ComfyUI's global alias behavior.
 
+The shipped sidebar sends every backend call through the host's own API module, so it requests the host-prefixed form `<base>/api/doctor/...` (and `<base>/api/debugger/...`), where `<base>` is the path under which ComfyUI is served. A reverse proxy that serves ComfyUI under a sub-path must therefore forward `<base>/api/...` to ComfyUI.
+
 ## Prompt Usage-Source Policy
 
 Doctor does not currently queue host prompts directly. If a future Doctor feature queues a host prompt, it should identify itself only with a non-secret source string such as `comfyui-doctor`.
@@ -73,7 +75,8 @@ The shipped sidebar sends no workflow with `/doctor/chat` by default. When the u
 "Send the workflow with chat questions" (off by default) it adds the serialized root graph as
 `error_context.workflow`, a JSON string; a graph longer than 256,000 characters is left out whole rather than cut.
 The workflow text is sanitized with the rest of the request according to the request's privacy mode, like any
-other outbound text.
+other outbound text. The graph is not attached when the error came from a workflow other than the one that is open:
+the request then carries the error text only, with a one-line note at its start, even when the setting is on.
 
 ### Chat stream events
 
@@ -84,6 +87,7 @@ A streaming `/doctor/chat` reply is a Server-Sent Events stream. Every event is 
 | Content | `{"delta": "<text>", "done": false}` | A fragment of the reply, in order. |
 | End | `{"delta": "", "done": true}` | The provider finished the reply. |
 | Error | `{"error": "<message>", "code": "<code>", "done": true}` | The stream failed; this is the terminal event. |
+| Usage metadata | `{"type": "usage_metadata", "data": {...}}` | Optional, at most once, sent before the first content fragment when the token budget produced metadata. |
 | Fix suggestion | `{"type": "fix_suggestion", "data": {"fixes": [...]}}` | Optional, at most once, after the `done` event. |
 
 When the complete reply contains a fenced `json` block with a `fixes` list in which every entry is an object with the keys `node_id`, `widget`, `from`, `to` and `reason`, the route writes one `fix_suggestion` event after the `done` event. Its `data` is that block's parsed JSON; only the first matching block is used. Nothing is written when the block is missing, is not valid JSON, or fails that check. The event has neither `delta` nor `done`, so a client that stops reading at `done` never sees it. The shipped sidebar reads only `delta`, `done` and `error` and ignores it. Non-streaming replies never carry it.
@@ -153,6 +157,8 @@ activation from a version or device name alone, or replace
 | `GET` | `/doctor/health_history` | Return diagnostics history. |
 | `POST` | `/doctor/health_ack` | Acknowledge, ignore, or resolve diagnostics issues. |
 
+`POST /doctor/health_check` reads these fields of its JSON body: `workflow` (an object), `scope` (`manual`, `schedule`, `pre_exec` or `workflow_change`; any other value counts as `manual`) and `options` with `include_intent` (default `true`) and `max_paths` (default `50`). The privacy and key checks read the settings that the sidebar puts in `workflow.extra.doctor_metadata` (for example `privacy_mode`, `base_url` and `has_session_key`). Without that object they are skipped and the report carries an informational `Privacy Settings Not Provided` finding.
+
 Diagnostics reports are produced by concrete local checks such as workflow linting, dependency checks, model asset checks, privacy/security checks, runtime performance checks, and signature-pack checks.
 
 Checks run on a bounded worker pool, never on the host's event loop, with a per-check budget (2 s) and a
@@ -171,6 +177,8 @@ in each status. A `resolved` issue that a later run detects again re-opens; `ign
 `POST /doctor/health_ack` accepts those four values (`open` re-opens an issue); a missing `status` means
 `acknowledged`, and any other value returns HTTP `400` with the error code `invalid_status` and changes nothing.
 Statuses are kept only while a retained report still contains the issue.
+
+`GET /doctor/health_report` answers with the last report of this run, or, after a restart, with the newest stored report and `"source": "history"`. When no report exists it answers `"report": null`. `GET /doctor/health_history` takes `limit` (1 to 100, default 50; other values are clamped) and `offset` (0 or more, default 0), and every row carries `report_id`, `timestamp`, `scope`, `workflow_hash`, `health_score`, `counts` and `status_counts`.
 
 A report without the completeness fields (stored by an earlier version) reads as complete. Only one diagnostics run executes at a time:
 `POST /doctor/health_check` waits for a running one up to the global budget and then returns HTTP `409` with the error code `diagnostics_busy`.
