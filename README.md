@@ -722,6 +722,7 @@ Recommended defaults:
 ## Documentation
 
 - [User Guide](docs/USER_GUIDE.md): UI walkthrough, diagnostics, privacy modes, LLM setup, and feedback flow.
+- [2.3.0 Release Notes](docs/releases/v2.3.0.md): improvements since v2.2.0 and upgrade notes.
 - [2.2.0 Release Notes](docs/releases/v2.2.0.md): improvements since v2.1.0 and upgrade notes.
 - [2.1.0 Release Notes](docs/releases/v2.1.0.md): improvements since v1.9.0 and upgrade notes.
 - [Architecture](docs/ARCHITECTURE.md): host startup, backend/frontend boundaries, data flows, security/storage boundaries, and test lanes.
