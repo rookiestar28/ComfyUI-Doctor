@@ -14,6 +14,24 @@ Contributor guide: [CONTRIBUTING.md](CONTRIBUTING.md) | Architecture: [docs/ARCH
 <summary><h2>Latest Updates - Click to expand</h2></summary>
 
 <details>
+<summary><strong>Redesigned sidebar and error report panel, workflow-safe Locate and Fix, and translated interface text</strong></summary>
+
+- Redesigned the sidebar title bar: a status dot, the **Doctor** title, the Doctor version when it is known, a GitHub link and a page switch for **Chat**, **Statistics** and **Settings**.
+- Restyled the **Chat**, **Statistics** and **Settings** pages and the right-side **Error report** panel with one shared design stylesheet. Doctor now follows ComfyUI's light or dark theme.
+- **Chat**: the error card holds the node name, the error text, the built-in suggestion and the **Locate Node on Canvas** and **Analyze with AI** buttons; chips show the AI provider (switchable in place), the privacy mode and whether personal information was removed; code blocks got a dark surface and a copy button; emoji were removed from chat labels.
+- **Statistics**: header, score box, **Trust & Health** rows, telemetry line and reset row were redrawn as cards. **Settings** are grouped as **General**, **AI connection** and **Privacy and behavior**, with native switches and a clearer **Advanced Key Store (Server-side)** section.
+- Kept **Locate Node on Canvas** and the chat fix buttons on the workflow an error came from, so two open workflows that share a node ID can no longer select or change the wrong node. A node class mismatch is no longer reported when the error is shown on a subgraph that contains the failing node.
+- Fixed Doctor behind a reverse proxy that serves ComfyUI under a sub-path (the extension never loaded and backend calls returned 404), and settings refresh on hosts that offer only the modern settings API.
+- Gave the plain fallback chat the conversation history, a **Stop Generating** button, a single request at a time and a safe hand-over when the main chat loads late.
+- Compared the admin token in constant time (hostile token input is treated as unauthorized), and kept job store reads and writes inside the checkpoint directory with the schema version saved correctly.
+- Ran diagnostics checks off the main event loop with time limits and reported runs that stopped early as incomplete. Ignored and resolved issues are no longer scored, statuses stay consistent across reruns, and reports saved by earlier versions are still read.
+- Made the privacy diagnostic judge providers and keys the way chat does: Gemini, OpenRouter and xAI are recognized, keys held in `DOCTOR_*` variables or the server key store no longer raise a false warning, and look-alike hosts are no longer taken for known providers.
+- Showed the chat empty state that matches the error state (no more **No errors detected** under an error card), let the statistics label columns fit their labels in every language, and translated the chat start sentences and the error detail text in German, Spanish, French, Italian and Korean.
+- Retook the README screenshots from the redesigned interface.
+
+</details>
+
+<details>
 <summary><strong>Safer reply rendering, opt-in workflow context, and more resilient diagnostics</strong></summary>
 
 - Rebuilt rendered chat replies from an element and attribute allowlist so entity-encoded or whitespace-split `javascript:` addresses can no longer run. Images in replies are never displayed (an image becomes a plain link with its alt text), and the statistics, settings, and chat panels keep response and stored values inert.
