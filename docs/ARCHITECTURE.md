@@ -149,11 +149,17 @@ ComfyUI loads frontend assets from `web/`.
 | State and API | `web/doctor_state.js`, `web/doctor_api.js`, `web/doctor_actions.js` | UI state, backend requests, user actions |
 | Shell UI | `web/doctor_ui.js`, `web/doctor_right_panel.js`, `web/doctor_rendering.js`, `web/doctor_selectors.js` | Sidebar shell, right panel, rendering helpers, selectors |
 | Chat | `web/chat-island.js`, `web/tabs/chat_tab.js`, `web/llm_provider_quick_switch.js` | Chat UI, Preact island, vanilla fallback, provider switch |
+| Chat shared parts | `web/utils/doctor_chat_markup.js`, `web/utils/doctor_suggestion.js`, `web/utils/chat_history.js`, `web/utils/vanilla_chat_state.js` | The privacy chips, error card, empty state and AI card header built once as escaped markup for both renderers; the built-in suggestion text; the conversation history sent with a request (user and assistant turns only); the request state of the vanilla chat (history, the one in-flight request, Stop and Clear) |
 | Statistics and diagnostics | `web/statistics-island.js`, `web/tabs/stats_tab.js`, `web/utils/health_summary.js` | Stats dashboard, shared health/trust formatting, feedback, telemetry |
+| Statistics shared parts | `web/utils/doctor_stats_markup.js`, `web/utils/doctor_stats_blocks.js`, `web/utils/doctor_stats_dom.js` | The data-only statistics rows built once as escaped markup for both renderers; the step that turns a statistics response and a text table into those rows; the step that rewires a mounted row (bar geometry, delegated actions, keyboard focus) |
 | Settings | `web/tabs/settings_tab.js`, `web/llm_key_store.js`, `web/privacy_utils.js` | Provider settings, credential handling, privacy mode |
+| Design system | `web/doctor_theme.css`, `web/utils/doctor_theme.js`, `web/utils/doctor_icons.js` | Design tokens (dark and light sets) and primitives, with every rule scoped below a Doctor surface so nothing reaches a host element; detection of the host's light or dark theme and loading of the stylesheet; inline stroke icons that follow the text colour |
+| Workflow ownership | `web/utils/workflow_ownership.js` | Which workflow an error belongs to, and whether Locate and Fix may act on the workflow that is open |
 | Resilience | `web/preact-loader.js`, `web/island_registry.js`, `web/ErrorBoundary.js`, `web/global_error_handler.js` | Local Preact loading, island fallback, error boundaries |
 
 Preact islands improve the Chat and Statistics surfaces, but each island has a vanilla fallback so the sidebar remains usable if the island loader fails.
+The two renderers of the Chat and Statistics tabs draw the same structure: the parts with the most structure are built once in the shared modules above and each renderer only mounts them, so a change to one of those parts cannot reach one renderer only.
+The design stylesheet is requested once by `web/doctor.js` whether or not error boundaries are enabled, and is awaited (for at most two seconds) just before the sidebar is registered so the first paint is styled; if it fails to load or times out, the sidebar still renders without it. Doctor surfaces follow the host's palette rather than the operating system's.
 Tab activation receives the exact owned pane. Chat island activation and
 unmount operate on that concrete container, while late async render cleanup is
 discarded safely after tab-manager destruction rather than acting on detached
