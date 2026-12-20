@@ -198,8 +198,10 @@ export function updateRightErrorPanel({
     }
 
     if (hasNode) {
+        // The attribute set of this button is pinned (sidebar.spec.js, "inert node target": exactly class, data-node and id, the node id is
+        // set as data later and never interpolated here), so it carries no `type` attribute. It sits in no form, so the default is harmless.
         html += `<div class="doctor-btn-row doctor-btn-row--end">`
-            + `<button type="button" class="doctor-btn doctor-panel__locate" id="doctor-locate-btn">`
+            + `<button class="doctor-btn doctor-panel__locate" id="doctor-locate-btn">`
             + `${iconSvg("locate", { size: 16 })}<span>${text("locate_node_btn")}</span></button></div>`
             + `<div id="doctor-locate-notice" class="doctor-panel__notice" role="status" hidden></div>`;
     }
