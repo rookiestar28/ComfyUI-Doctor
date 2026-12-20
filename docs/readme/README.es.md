@@ -21,16 +21,16 @@ Las últimas actualizaciones se mantienen en el README en inglés. Consulta [Lat
 - Los model asset diagnostics usan preferentemente el live model registry de ComfyUI y analizan subgraphs anidados y extensiones personalizadas con límites definidos.
 - Las rutas de modelos se protegen con real-path containment; los valores `Authorization` y `X-API-Key` siempre se ocultan.
 - Los Doctor settings desactivan la host setting-change telemetry; Desktop runtime identity y private state storage source se determinan por separado.
-- Sidebar Doctor con pestañas Chat, Statistics y Settings.
+- Sidebar de Doctor con las páginas **Chat**, **Estadísticas** y **Configuración**; como el panel **Informe de errores**, sigue el tema claro u oscuro de ComfyUI.
 - Análisis LLM opcional mediante OpenAI-compatible services, Anthropic, Gemini, xAI, OpenRouter, Ollama y LMStudio, con manejo unificado de provider request/response.
 - Privacy controls para solicitudes LLM salientes, incluidos modos de sanitization para rutas, claves, correos e IP.
 - Credential store opcional del lado del servidor con admin guarding y soporte encryption-at-rest.
 - Diagnostics locales, statistics, plugin trust report, telemetry controls y herramientas community feedback preview/submit.
 - JSON error envelopes consistentes para fallos de la API Doctor.
-- Soporte completo de UI y sugerencias en inglés, chino tradicional, chino simplificado, japonés, coreano, alemán, francés, italiano y español.
+- Soporte de UI y sugerencias en inglés, chino tradicional, chino simplificado, japonés, coreano, alemán, francés, italiano y español.
 - Se conservan los ID numéricos y las cadenas opacas de los nodos, incluidos los dos puntos y caracteres especiales. Locate y las correcciones permitidas resuelven el destino exacto; se rechazan las correcciones de destinos ambiguos.
 - Se reconocen las entradas opcionales de los nodos Switch/Branch del núcleo y se mantienen los diagnósticos de entradas obligatorias ausentes y enlaces rotos.
-- Las preguntas del chat no incluyen el workflow por defecto; solo se envía si «Enviar el workflow con las preguntas del chat» está activado en Settings (desactivado por defecto). Las respuestas del chat se muestran con un sanitizador basado en lista de permitidos y nunca se muestran las imágenes de las respuestas.
+- Las preguntas del chat no incluyen el workflow por defecto; solo se envía si «Enviar el workflow con las preguntas del chat» está activado en Settings (desactivado por defecto). Las respuestas del chat se muestran con un sanitizador basado en lista de permitidos y nunca se muestran las imágenes de las respuestas. Tampoco se envía cuando el error proviene de un workflow distinto del que está abierto.
 - Los nodos con ID mal formado o duplicado conservan sus hallazgos (sin destino de Locate ni de corrección); un solo campo anómalo ya no interrumpe todo el lint del workflow.
 
 ## Capturas de pantalla
@@ -68,6 +68,8 @@ Reinicia ComfyUI después de clonar. Doctor debería imprimir sus diagnostics de
 Después de la instalación, Doctor registra pasivamente la salida runtime de ComfyUI, detecta tracebacks, compara patrones de error conocidos y muestra el diagnóstico más reciente en la sidebar y en el panel de informe derecho opcional.
 Cuando se usa el análisis LLM opcional, Doctor construye el prompt context desde la misma pipeline estructurada que maneja sanitization, node context, execution logs, workflow pruning e información del sistema.
 
+El panel derecho **Informe de errores** muestra el **Último diagnóstico** con su **Sugerencia** y **Localizar nodo en lienzo**; la tarjeta de error correspondiente en la pestaña **Chat** añade **Analizar con IA**.
+
 <div align="center">
 <img src="../../assets/error-report.png" alt="Doctor error report panel">
 </div>
@@ -78,12 +80,15 @@ Cuando se usa el análisis LLM opcional, Doctor construye el prompt context desd
 
 ### Sidebar Doctor
 
-Abre **Doctor** en la sidebar izquierda de ComfyUI:
+Abre **Doctor** en la sidebar izquierda de ComfyUI. La barra de título muestra un indicador de estado, la versión de Doctor y un enlace a **GitHub**, y cambias de página con **Chat**, **Estadísticas** y **Configuración**. La sidebar y el panel **Informe de errores** siguen el tema claro u oscuro de ComfyUI.
 
-- **Chat**: revisa el contexto del error más reciente y haz preguntas de depuración de seguimiento.
-- **Statistics**: inspecciona tendencias recientes de errores, diagnostics, trust/health information, telemetry controls y feedback tools.
-- **Settings**: elige idioma, LLM provider, base URL, model, privacy mode, comportamiento auto-open y credential storage opcional del lado del servidor.
+- **Chat**: revisa el contexto del error más reciente, usa **Localizar nodo en lienzo** o **Analizar con IA**, haz preguntas de depuración de seguimiento, aplica una corrección sugerida con **Aplicar** en el cuadro **Corrección sugerida**, detén una respuesta en curso con **Detener generación** y usa **Regenerar el último** bajo la respuesta más reciente.
+- **Estadísticas**: inspecciona tendencias recientes de errores (**Estadísticas de errores**), **Diagnósticos**, **Confianza y Salud**, telemetry controls y feedback tools (**Comentarios Rápidos de la Comunidad (GitHub PR)**). **Ejecutar diagnóstico** nombra cualquier comprobación que se detuvo antes de tiempo o no pudo ejecutarse, y su puntuación solo abarca las comprobaciones completadas. Se rechaza una segunda ejecución mientras hay una en curso. **Confirmar** e **Ignorar** se conservan entre ejecuciones.
+- **Configuración**: elige idioma, LLM provider, base URL, model, privacy mode, comportamiento auto-open y credential storage opcional del lado del servidor.
+  La configuración está agrupada en **Generales** (idioma y **Habilitar Doctor (requiere reinicio)**), **Conexión de IA** y **Privacidad y comportamiento**. **Guardar configuración** guarda los cambios; la mayoría se aplica tras actualizar la interfaz y habilitar Doctor requiere reinicio. **Almacenamiento Avanzado de Claves (Servidor)** es una sección plegada debajo de **Guardar configuración**.
   La base URL debe ser un destino LLM aprobado en el servidor de ComfyUI: los providers oficiales integrados, Ollama/LM Studio en local o las URL que el operador del servidor incluya en `DOCTOR_LLM_ALLOWED_BASE_URLS` (consulta [Configuration and Security](../CONFIGURATION_SECURITY.md#llm-destinations)). Las claves guardadas en el servidor solo se envían a su destino correspondiente.
+
+**Localizar nodo en lienzo** y **Aplicar** actúan solo sobre el workflow del que proviene el error. Con otro workflow abierto se niegan y muestran un aviso («Este error proviene de un flujo de trabajo distinto al abierto ahora» o «Esta corrección es de un flujo de trabajo distinto al abierto ahora»). Si se desconoce el workflow de origen, solo se aplica la comprobación de la clase del nodo.
 
 <div align="center">
 <img src="../../assets/statistics_panel.png" alt="Doctor statistics tab">
@@ -109,6 +114,7 @@ Haz clic derecho en el canvas, agrega **Smart Debug Node** y colócalo inline pa
 
 Los cloud providers requieren un credential proporcionado mediante session-only UI field, variables de entorno o el server store opcional protegido por admin. Providers locales como Ollama y LMStudio pueden ejecutarse sin cloud credential.
 Doctor normaliza los formatos provider-specific request/response para OpenAI-compatible APIs, Anthropic y Ollama, de modo que chat, single-shot analysis, model listing y connectivity checks compartan el mismo comportamiento backend.
+El almacén opcional del servidor es **Almacenamiento Avanzado de Claves (Servidor)** en Configuración; al abrirlo muestra de dónde procede la clave de cada provider (**Entorno**, **Servidor** o **Ninguna**).
 
 <div align="center">
 <img src="../../assets/key_store.png" alt="Doctor advanced key store">
@@ -116,10 +122,10 @@ Doctor normaliza los formatos provider-specific request/response para OpenAI-com
 
 Valores recomendados:
 
-- Usa **Privacy Mode: Basic** o **Strict** para cloud providers.
+- Establece el **Modo de privacidad** en **Básico (Recomendado)** o **Estricto (Privacidad máxima)** para cloud providers.
 - Usa variables de entorno para entornos compartidos o similares a producción.
 - Configura `DOCTOR_ADMIN_TOKEN` y `DOCTOR_REQUIRE_ADMIN_TOKEN=1` en servidores compartidos.
-- Mantén el local-only loopback convenience mode solo para uso desktop de un único usuario.
+- Mantén el local-only loopback convenience mode solo para uso desktop de un único usuario. Confía en la dirección de la conexión entrante, por lo que un reverse proxy en la misma máquina hace que las solicitudes remotas parezcan locales, y los intentos fallidos de administrador no tienen límite de frecuencia.
 
 ## Documentación
 
@@ -167,6 +173,7 @@ El full gate cubre supply-chain checks, secrets detection, pre-commit hooks, hos
 - Python 3.10 o más reciente.
 - Node.js `>=18 <26` solo para frontend E2E validation.
 - No se requiere runtime Python package dependency adicional más allá del bundled environment de ComfyUI y la Python standard library.
+- Doctor funciona cuando ComfyUI se sirve bajo una subruta de reverse proxy: todas las llamadas al backend pasan por la API propia del host, por lo que el proxy debe reenviar `<base>/api/...`.
 
 ## Licencia
 
