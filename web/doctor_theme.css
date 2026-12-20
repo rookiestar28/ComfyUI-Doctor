@@ -1518,23 +1518,35 @@
   color: var(--doctor-category-generic);
 }
 
-/* categories: a 72 px name, a 6 px track whose fill is `--doctor-value` percent wide, and a 28 px count */
+/* categories: a name column (the board's 72 px is its floor, it grows to the longest name up to 45 % of the card), a 6 px track
+ * whose fill is `--doctor-value` percent wide, and a 28 px count.
+ * IMPORTANT: the three columns belong to the container and every row joins them through `subgrid`, so all rows share one
+ * label width and one bar-track width. Each row as its own `fit-content()` grid would size each name column separately and
+ * the bars would no longer be comparable. `fit-content()` must stay a bare track: it is not a <track-breadth>, so
+ * `minmax(72px, fit-content(45%))` is invalid and a browser drops the whole declaration silently (the floor lives on the name's
+ * `min-width`). The `@supports not` block is the path of a browser without subgrid; it keeps `grid-column: 1 / -1` from the main
+ * rule and declares no `grid-column` of its own (resetting it would pack the row into one track of the container). */
 .doctor-surface .doctor-stats-categories {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr) 28px;
+  column-gap: var(--doctor-space-3);
+  row-gap: 10px;
 }
 .doctor-surface .category-bar {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 28px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  column-gap: var(--doctor-space-3);
+}
+@supports not (grid-template-columns: subgrid) {
+  .doctor-surface .category-bar {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr) 28px;
+    column-gap: var(--doctor-space-3);
+  }
 }
 .doctor-surface .bar-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 72px;
+  overflow-wrap: anywhere;
   font: var(--doctor-font-label) var(--doctor-font-stack);
 }
 .doctor-surface .bar-track {
@@ -1717,10 +1729,17 @@
   gap: 10px;
   padding-bottom: var(--doctor-space-3);
 }
+/* facts: a label column (the board's 64 px is its floor, it grows to the longest label up to 40 % of the block) and a value column.
+ * IMPORTANT: no `minmax(64px, fit-content(40%))`: `fit-content()` is not a <track-breadth>, the browser would drop the whole
+ * declaration and the grid would collapse to one column. The floor is the label's `min-width`. */
 .doctor-surface .doctor-stats-facts {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   gap: var(--doctor-space-2) var(--doctor-space-3);
+}
+.doctor-surface .doctor-stats-facts > .doctor-stats-hint {
+  min-width: 64px;
+  overflow-wrap: anywhere;
 }
 .doctor-surface .doctor-stats-facts__value {
   margin: 0;

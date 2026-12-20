@@ -311,7 +311,7 @@ for (const [theme, palette] of THEMES) {
         }
       });
 
-      test('ST-06 the categories: a 72 px label, a 6 px track with a filled bar that follows the data, a 28 px count, in the category colours', async ({ page }) => {
+      test('ST-06 the categories: a name column with the 72 px board floor, a 6 px track with a filled bar that follows the data, a 28 px count, in the category colours', async ({ page }) => {
         await openStats(page, { palette, renderer });
         const rows = page.locator('#doctor-category-breakdown .category-bar');
         await expect(rows).toHaveCount(4);
@@ -332,8 +332,18 @@ for (const [theme, palette] of THEMES) {
           expect(geometry.background, ids[index]).toBe(await expectedValue(page, '#doctor-tab-stats', 'background-color', `var(${tokens[ids[index]]})`));
           expect(await track.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
         }
+        // The board's 72 px is the floor of the name column; the column grows to the longest name (en: "Model Loading") and is
+        // one shared width for every row. The exact 72 px of the board is pinned below, in zh_TW, where every name fits it.
+        const widths = await page.locator('#doctor-category-breakdown .category-bar .bar-label').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+        expect(Math.min(...widths), 'the name column keeps the board floor').toBeGreaterThanOrEqual(71.5);
+        expect(Math.max(...widths) - Math.min(...widths), 'one shared name column').toBeLessThanOrEqual(0.5);
+      });
+
+      test('ST-06 in zh_TW (the language of the board) the category name column is exactly the board 72 px', async ({ page }) => {
+        await openStats(page, { palette, renderer, lang: 'zh_TW' });
+        await expect(page.locator('#doctor-category-breakdown .category-bar')).toHaveCount(4);
         const first = await rectOf(page, '#doctor-category-breakdown .category-bar .bar-label');
-        near(first.width, 72, 1);
+        near(first.width, 72, 0.5);
       });
 
       test('ST-08 ST-09 ST-10 ST-11 the trust and health, telemetry, feedback and reset rows use the primitives', async ({ page }) => {
