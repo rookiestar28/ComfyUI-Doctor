@@ -68,6 +68,14 @@ Clone 完成後重新啟動 ComfyUI。Doctor 應會輸出啟動診斷資訊，�
 安裝後，Doctor 會被動記錄 ComfyUI 執行期輸出、偵測 traceback、比對已知錯誤模式，並在側邊欄與可選的右側報告面板顯示最新診斷。
 使用可選 LLM 分析時，Doctor 會透過同一個結構化 pipeline 建立 prompt context；該 pipeline 負責清理敏感資訊、節點脈絡、執行紀錄、workflow pruning 與系統資訊。
 
+<div align="center">
+<img src="../../assets/error-report.png" alt="Doctor error report panel">
+</div>
+
+<div align="center">
+<img src="../../assets/Analyze%20with%20AI.png" alt="Doctor chat error card with Locate Node on Canvas and Analyze with AI">
+</div>
+
 ### Doctor 側邊欄
 
 在 ComfyUI 左側側邊欄開啟 **Doctor**：
@@ -77,6 +85,22 @@ Clone 完成後重新啟動 ComfyUI。Doctor 應會輸出啟動診斷資訊，�
 - **Settings**：選擇語言、LLM provider、base URL、model、隱私模式、自動開啟行為，以及可選的伺服器端憑證儲存。
   base URL 必須是 ComfyUI 伺服器核准的 LLM 目的地：內建官方 provider、本機 Ollama/LM Studio，或伺服器管理者在 `DOCTOR_LLM_ALLOWED_BASE_URLS` 列出的 URL（請參閱 [Configuration and Security](../CONFIGURATION_SECURITY.md#llm-destinations)）。伺服器端儲存的金鑰只會送往其所屬的目的地。
 
+<div align="center">
+<img src="../../assets/statistics_panel.png" alt="Doctor statistics tab">
+</div>
+
+<div align="center">
+<img src="../../assets/Diagnostics.png" alt="Doctor diagnostics and Trust and Health cards">
+</div>
+
+<div align="center">
+<img src="../../assets/feedback.png" alt="Doctor community feedback form">
+</div>
+
+<div align="center">
+<img src="../../assets/settings.png" alt="Doctor settings tab">
+</div>
+
 ### Smart Debug Node
 
 在 canvas 上按右鍵，新增 **Smart Debug Node**，並將它放入 workflow 中以檢查流經的資料，而不改變 workflow 輸出。
@@ -85,6 +109,10 @@ Clone 完成後重新啟動 ComfyUI。Doctor 應會輸出啟動診斷資訊，�
 
 雲端 provider 需要透過 session-only UI 欄位、環境變數，或可選的 admin-gated server store 提供憑證。Ollama 與 LMStudio 等本機 provider 可在沒有雲端憑證的情況下運作。
 Doctor 會標準化 OpenAI-compatible APIs、Anthropic、Ollama 的 provider-specific request/response 格式，讓 chat、single-shot analysis、model listing、connectivity check 共用一致的後端行為。
+
+<div align="center">
+<img src="../../assets/key_store.png" alt="Doctor advanced key store">
+</div>
 
 建議預設值：
 

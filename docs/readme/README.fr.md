@@ -68,6 +68,14 @@ Redémarrez ComfyUI après le clone. Doctor devrait afficher ses diagnostics de 
 Après l'installation, Doctor enregistre passivement la sortie runtime de ComfyUI, détecte les tracebacks, fait correspondre les patterns d'erreur connus et affiche le dernier diagnostic dans la sidebar et le panneau de rapport droit optionnel.
 Lorsque l'analyse LLM optionnelle est utilisée, Doctor construit le prompt context à partir de la même pipeline structurée qui gère la sanitization, le contexte de node, les execution logs, le workflow pruning et les informations système.
 
+<div align="center">
+<img src="../../assets/error-report.png" alt="Doctor error report panel">
+</div>
+
+<div align="center">
+<img src="../../assets/Analyze%20with%20AI.png" alt="Doctor chat error card with Locate Node on Canvas and Analyze with AI">
+</div>
+
 ### Sidebar Doctor
 
 Ouvrez **Doctor** dans la sidebar gauche de ComfyUI :
@@ -77,6 +85,22 @@ Ouvrez **Doctor** dans la sidebar gauche de ComfyUI :
 - **Settings** : choisir la langue, le LLM provider, la base URL, le model, le privacy mode, le comportement auto-open et le credential storage côté serveur optionnel.
   La base URL doit être une destination LLM approuvée sur le serveur ComfyUI : les providers officiels intégrés, Ollama/LM Studio en local, ou les URL que l'opérateur du serveur liste dans `DOCTOR_LLM_ALLOWED_BASE_URLS` (voir [Configuration and Security](../CONFIGURATION_SECURITY.md#llm-destinations)). Les clés stockées côté serveur ne sont envoyées qu'à leur destination d'origine.
 
+<div align="center">
+<img src="../../assets/statistics_panel.png" alt="Doctor statistics tab">
+</div>
+
+<div align="center">
+<img src="../../assets/Diagnostics.png" alt="Doctor diagnostics and Trust and Health cards">
+</div>
+
+<div align="center">
+<img src="../../assets/feedback.png" alt="Doctor community feedback form">
+</div>
+
+<div align="center">
+<img src="../../assets/settings.png" alt="Doctor settings tab">
+</div>
+
 ### Smart Debug Node
 
 Faites un clic droit sur le canvas, ajoutez **Smart Debug Node** et placez-le inline pour inspecter les données qui passent sans modifier la sortie du workflow.
@@ -85,6 +109,10 @@ Faites un clic droit sur le canvas, ajoutez **Smart Debug Node** et placez-le in
 
 Les cloud providers nécessitent un credential fourni via le session-only UI field, des variables d'environnement ou le server store optionnel protégé par admin. Les providers locaux comme Ollama et LMStudio peuvent fonctionner sans cloud credential.
 Doctor normalise les formats provider-specific request/response pour OpenAI-compatible APIs, Anthropic et Ollama afin que chat, single-shot analysis, model listing et connectivity checks partagent le même comportement backend.
+
+<div align="center">
+<img src="../../assets/key_store.png" alt="Doctor advanced key store">
+</div>
 
 Valeurs recommandées :
 

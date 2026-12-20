@@ -635,17 +635,44 @@ Prompt-validation failures from ComfyUI are normalized into local catalog summar
 For nested workflows, Doctor can surface eligible input-level validation errors to the visible outer subgraph while retaining the concrete source node and input provenance.
 When optional LLM analysis is used, Doctor builds prompt context from the same structured pipeline that handles sanitization, node context, execution logs, workflow pruning, and system information.
 
+The right-side **Error report** panel shows the **Latest diagnosis** with its **Suggestion** and **Locate Node on Canvas**; the matching error card in the **Chat** tab adds **Analyze with AI**.
+
+<div align="center">
+<img src="assets/error-report.png" alt="Doctor error report panel">
+</div>
+
+<div align="center">
+<img src="assets/Analyze%20with%20AI.png" alt="Doctor chat error card with Locate Node on Canvas and Analyze with AI">
+</div>
+
 ### Doctor Sidebar
 
-Open **Doctor** in ComfyUI's left sidebar:
+Open **Doctor** in ComfyUI's left sidebar and switch pages with the **Chat**, **Statistics** and **Settings** control at the top:
 
-- **Chat**: review latest error context and ask follow-up debugging questions.
-- **Statistics**: inspect recent error trends, diagnostics, trust/health information, telemetry controls, and feedback tools.
+- **Chat**: review latest error context, use **Locate Node on Canvas** or **Analyze with AI**, ask follow-up debugging questions, and use **Regenerate Last** on an answer.
+- **Statistics**: inspect recent error trends (**Error Statistics**), **Diagnostics** (**Run Diagnostics**), **Trust & Health** information, telemetry controls, and feedback tools (**Quick Community Feedback**).
 - **Settings**: choose language, LLM provider, base URL, model, privacy mode, auto-open behavior, whether to send the workflow with chat questions (off by default), and optional server-side credential storage.
+  The settings are grouped as **General** (language and the **Enable Doctor (requires restart)** switch), **AI connection**, and **Privacy and behavior**; **Advanced Key Store (Server-side)** sits below the groups and **Save Settings** applies the changes.
   The base URL must be one of the LLM destinations approved on the ComfyUI server: the built-in official providers, local Ollama/LM Studio, or URLs the server operator lists in `DOCTOR_LLM_ALLOWED_BASE_URLS` (see [Configuration and Security](docs/CONFIGURATION_SECURITY.md#llm-destinations)).
   Keys stored on the server are only sent to the destination they belong to: provider keys to that official provider, the generic key to official providers and the `DOCTOR_LLM_BASE_URL` endpoint; other endpoints need a key entered in Settings (see [LLM Credentials](docs/CONFIGURATION_SECURITY.md#llm-credentials)).
 
 When node context is available, locate actions use the host canvas focus APIs when possible, including graph/subgraph switching for nested execution ids while keeping executable group focus on the group host.
+
+<div align="center">
+<img src="assets/statistics_panel.png" alt="Doctor statistics tab">
+</div>
+
+<div align="center">
+<img src="assets/Diagnostics.png" alt="Doctor diagnostics and Trust and Health cards">
+</div>
+
+<div align="center">
+<img src="assets/feedback.png" alt="Doctor community feedback form">
+</div>
+
+<div align="center">
+<img src="assets/settings.png" alt="Doctor settings tab">
+</div>
 
 ### Smart Debug Node
 
@@ -655,6 +682,11 @@ Right-click the canvas, add **Smart Debug Node**, and place it inline to inspect
 
 Cloud providers require a credential supplied through the session-only UI field, environment variables, or the optional admin-gated server store. Local providers such as Ollama and LMStudio can run without a cloud credential.
 Doctor normalizes provider-specific request and response formats for OpenAI-compatible APIs, Anthropic, and Ollama so chat, single-shot analysis, model listing, and connectivity checks share the same backend behavior.
+The optional server store is **Advanced Key Store (Server-side)** in Settings; it also lists the key status of each provider.
+
+<div align="center">
+<img src="assets/key_store.png" alt="Doctor advanced key store">
+</div>
 
 Recommended defaults:
 

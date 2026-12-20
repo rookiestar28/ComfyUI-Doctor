@@ -68,6 +68,14 @@ Clone 後に ComfyUI を再起動してください。Doctor は起動診断を�
 インストール後、Doctor は ComfyUI の実行時出力を受動的に記録し、traceback を検出し、既知のエラーパターンと照合して、最新の診断をサイドバーと任意の右側レポートパネルに表示します。
 任意の LLM 分析を使用する場合、Doctor はサニタイズ、ノードコンテキスト、実行ログ、workflow pruning、システム情報を扱う同じ構造化 pipeline から prompt context を構築します。
 
+<div align="center">
+<img src="../../assets/error-report.png" alt="Doctor error report panel">
+</div>
+
+<div align="center">
+<img src="../../assets/Analyze%20with%20AI.png" alt="Doctor chat error card with Locate Node on Canvas and Analyze with AI">
+</div>
+
 ### Doctor サイドバー
 
 ComfyUI の左サイドバーで **Doctor** を開きます。
@@ -77,6 +85,22 @@ ComfyUI の左サイドバーで **Doctor** を開きます。
 - **Settings**：言語、LLM provider、base URL、model、privacy mode、自動オープン動作、任意のサーバー側 credential storage を選択します。
   base URL は ComfyUI サーバーで承認された LLM 宛先である必要があります：組み込みの公式 provider、ローカルの Ollama/LM Studio、またはサーバー管理者が `DOCTOR_LLM_ALLOWED_BASE_URLS` に列挙した URL です（[Configuration and Security](../CONFIGURATION_SECURITY.md#llm-destinations) を参照）。サーバー側に保存されたキーは、その所属先にのみ送信されます。
 
+<div align="center">
+<img src="../../assets/statistics_panel.png" alt="Doctor statistics tab">
+</div>
+
+<div align="center">
+<img src="../../assets/Diagnostics.png" alt="Doctor diagnostics and Trust and Health cards">
+</div>
+
+<div align="center">
+<img src="../../assets/feedback.png" alt="Doctor community feedback form">
+</div>
+
+<div align="center">
+<img src="../../assets/settings.png" alt="Doctor settings tab">
+</div>
+
 ### Smart Debug Node
 
 Canvas を右クリックして **Smart Debug Node** を追加し、workflow output を変更せずに通過データを確認するため workflow 内に配置します。
@@ -85,6 +109,10 @@ Canvas を右クリックして **Smart Debug Node** を追加し、workflow out
 
 クラウド provider では、session-only UI field、環境変数、または任意の admin-gated server store から credential を提供する必要があります。Ollama や LMStudio などのローカル provider は、クラウド credential なしで実行できます。
 Doctor は OpenAI-compatible APIs、Anthropic、Ollama の provider-specific request/response 形式を正規化し、chat、single-shot analysis、model listing、connectivity check が同じバックエンド動作を共有できるようにします。
+
+<div align="center">
+<img src="../../assets/key_store.png" alt="Doctor advanced key store">
+</div>
 
 推奨デフォルト：
 
