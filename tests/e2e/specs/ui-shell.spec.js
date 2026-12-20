@@ -231,9 +231,11 @@ for (const [theme, palette] of THEMES) {
     });
 
     test('the surface class is on the shell wrapper and the restyled chat pane only, and legacy tab content keeps its own font and colour', async ({ page }) => {
-      // F22 restyles the chat pane; the statistics and settings panes (F23, F24) and the roots stay legacy until their slices.
+      // The surface class is on the shell wrapper, the chat pane and the floating panel root (`#doctor-sidebar`); the statistics and settings panes
+      // are not created before their tabs are opened, and the sidebar column roots stay without it. The owners are compared as a set (sorted): the
+      // order of the two mount points in the document is not what this pins, the exact members are (the same shape as ui-theme-wiring.spec.js).
       const owners = await page.evaluate(() => [...document.querySelectorAll('.doctor-surface')].map((el) => el.id || el.className));
-      expect(owners).toEqual(['doctor-shell', 'doctor-tab-chat']);
+      expect([...owners].sort()).toEqual(['doctor-shell', 'doctor-sidebar', 'doctor-tab-chat']);
       const state = await page.evaluate(() => {
         const root = document.querySelector('.doctor-sidebar-content');
         const content = document.querySelector('#doctor-tab-content');
