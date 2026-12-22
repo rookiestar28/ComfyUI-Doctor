@@ -12,6 +12,7 @@ and their ids are deterministic. The overlap matrix runs the real checks.
 from __future__ import annotations
 
 import asyncio
+import platform
 import sys
 import types
 from datetime import timedelta
@@ -320,19 +321,34 @@ def test_r82_t7_ack_validates_status_and_reopens_on_open():
 
 
 # ---------------------------------------------------------------------------------------------- T8
-@pytest.mark.parametrize("cuda,vram_gb", [(False, 0.0), (True, 8.0)])
-def test_r82_t8_one_setting_costs_one_warning_through_the_route(cuda, vram_gb):
+_BATCH = "Review Batch Size"
+_TRITON = "Triton Not Installed"
+
+
+# IMPORTANT: name the platform in every case. The Triton advisory (INFO, 2 points) belongs to CUDA hosts other
+# than Windows, so a case without a platform passes on Windows and fails on Linux CI.
+@pytest.mark.parametrize(
+    "cuda,vram_gb,host_system,triton,titles,score",
+    [
+        (False, 0.0, "Windows", False, [_BATCH], 90),
+        (True, 8.0, "Windows", False, [_BATCH], 90),
+        (False, 0.0, "Linux", False, [_BATCH], 90),
+        (True, 8.0, "Linux", False, [_TRITON, _BATCH], 88),
+        (True, 8.0, "Linux", True, [_BATCH], 90),
+    ],
+)
+def test_r82_t8_one_setting_costs_one_warning_through_the_route(cuda, vram_gb, host_system, triton, titles, score):
     workflow = {
         "nodes": [{"id": 7, "type": "EmptyLatentImage", "widgets_values": [512, 512, 32]}],
         "links": [],
         "extra": {"doctor_metadata": {"privacy_mode": "basic", "base_url": "", "llm_model": "", "timestamp": 1}},
     }
     with DoctorRouteHarness() as harness:
-        assert harness.configure_torch(cuda=cuda, vram_gb=vram_gb)
+        assert harness.configure_torch(cuda=cuda, vram_gb=vram_gb, host_system=host_system, triton=triton)
         response = harness.request("POST", "/doctor/health_check", json=health_body(workflow))
     report = response.json()["report"]
-    assert [issue["title"] for issue in report["issues"]] == ["Review Batch Size"]
-    assert report["health_score"] == 90
+    assert [issue["title"] for issue in report["issues"]] == titles
+    assert report["health_score"] == score
     assert report.get("partial") is False
 
 
@@ -413,10 +429,14 @@ def test_r82_t9_configure_torch_does_not_leak_into_later_harnesses():
     previous = sys.modules.get("torch")
     sys.modules["torch"] = stub
     try:
+        triton_before = sys.modules.get("triton", "absent")
+        system_before = platform.system()
         with DoctorRouteHarness() as harness:
-            assert harness.configure_torch(cuda=True, vram_gb=8.0)
+            assert harness.configure_torch(cuda=True, vram_gb=8.0, host_system="Other", triton=True)
             assert stub.cuda.is_available() is True
             assert stub.cuda.device_count() == 1
+            assert platform.system() == system_before, "the real platform module must stay untouched"
+        assert sys.modules.get("triton", "absent") == triton_before
         assert sys.modules.get("torch") is stub
         assert stub.__version__ == "0.0-harness-stub"
         assert stub.cuda is stock_cuda

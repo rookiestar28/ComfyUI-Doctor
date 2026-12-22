@@ -579,12 +579,23 @@ class DoctorRouteHarness:
             return loaded
         return importlib.import_module(full_name)
 
-    def configure_torch(self, *, cuda: bool = False, vram_gb: float = 0.0) -> bool:
+    def configure_torch(
+        self,
+        *,
+        cuda: bool = False,
+        vram_gb: float = 0.0,
+        host_system: str = "Windows",
+        triton: bool = False,
+    ) -> bool:
         """Complete the harness' minimal ``torch`` stub so the environment checks can run on it.
 
         The stock stub has no ``torch.backends``, so ``env_deps`` and ``runtime_performance`` raise
         ``AttributeError`` under the harness. A real or foreign ``torch`` is left untouched (returns False).
         The module-level environment cache is cleared so the next check reads the configured device.
+
+        IMPORTANT: ``host_system`` and ``triton`` are part of the configured environment. ``env_deps`` adds the
+        Triton advisory only for CUDA without ``triton`` on a host that is not Windows, so leaving either one to
+        the real machine makes the same test pass on Windows and fail on Linux CI.
         """
         torch = sys.modules.get("torch")
         if torch is None or not (
@@ -614,8 +625,26 @@ class DoctorRouteHarness:
             get_device_properties=lambda _index=0: types.SimpleNamespace(total_memory=int(vram_gb * (1024 ** 3))),
         )
         torch.version = types.SimpleNamespace(cuda="0.0" if cuda else None)  # type: ignore[attr-defined]
-        self.module("services.diagnostics.checks.env_deps")._clear_env_cache()
+        env_deps = self.module("services.diagnostics.checks.env_deps")
+        # Replace the name inside env_deps only: patching ``platform.system`` itself would change the platform
+        # for everything else in this process.
+        self._stack.callback(setattr, env_deps, "platform", env_deps.platform)
+        env_deps.platform = types.SimpleNamespace(system=lambda: host_system)
+        self._stack.callback(self._restore_module, "triton", sys.modules.get("triton", _ABSENT))
+        # ``None`` in sys.modules makes ``import triton`` raise ImportError even where triton is installed.
+        triton_stub = types.ModuleType("triton") if triton else None
+        if triton_stub is not None:
+            triton_stub.__version__ = "0.0-harness"  # type: ignore[attr-defined]
+        sys.modules["triton"] = triton_stub  # type: ignore[assignment]
+        env_deps._clear_env_cache()
         return True
+
+    @staticmethod
+    def _restore_module(name: str, saved: Any) -> None:
+        if saved is _ABSENT:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = saved
 
     @staticmethod
     def _restore_torch_attributes(torch: types.ModuleType, saved: Mapping[str, Any]) -> None:
