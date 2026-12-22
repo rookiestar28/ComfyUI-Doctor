@@ -132,5 +132,7 @@ Notes:
 - `npm run test:integration` runs the telemetry integration suite against the harness backend by default, or a live backend when `COMFYUI_URL` is set.
 - `npm run test:stress` runs opt-in telemetry stress specs against the harness backend.
 - `focused-regression-gate.yml` uses dual-track CI: required `npm test` + optional integration track.
+- The required track runs in four shards with one worker each. To run one shard locally: `npm test -- --shard=1/4`.
+- `npm test` first checks that the suite still fits the time limit of a hosted shard (`scripts/check-e2e-budget.mjs`, numbers in `tests/e2e/ci-budget.json`). When it fails, add a shard to the budget file and to the workflow matrix together.
 
 See `.github/workflows/focused-regression-gate.yml` for configuration.

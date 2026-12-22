@@ -1,0 +1,6 @@
+{
+  "shardTotal": 4,
+  "secondsPerTest": 2.2,
+  "globalTimeoutMinutes": 15,
+  "maxBudgetShare": 0.75
+}

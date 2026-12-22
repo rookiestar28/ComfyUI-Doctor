@@ -233,6 +233,10 @@ npm run test:stress
 
 Pre-flight checks for JavaScript/E2E tests.
 
+### check-e2e-budget.mjs
+
+Counts the default E2E tests and fails when one hosted CI shard would need more than its share of the time limit. `npm test` calls it automatically. The numbers are in `tests/e2e/ci-budget.json`.
+
 ---
 
 ## CI Integration

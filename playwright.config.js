@@ -1,6 +1,7 @@
 // @ts-check
 const { defineConfig, devices } = require('@playwright/test');
 const path = require('node:path');
+const ciBudget = require('./tests/e2e/ci-budget.json');
 
 const webServerPort = Number(process.env.PW_WEB_SERVER_PORT) || 3000;
 const baseURL = process.env.PW_BASE_URL || `http://127.0.0.1:${webServerPort}/tests/e2e/`;
@@ -37,6 +38,10 @@ module.exports = defineConfig({
 
   // Maximum time one test can run
   timeout: resolvedTestTimeout,
+
+  // IMPORTANT: on CI, stop the whole run before the workflow step limit does. A run that GitHub kills
+  // writes no HTML report and never prints why a test failed. Keep this below the step's timeout-minutes.
+  globalTimeout: process.env.CI ? ciBudget.globalTimeoutMinutes * 60 * 1000 : 0,
 
   // Timeout for each assertion
   expect: {
