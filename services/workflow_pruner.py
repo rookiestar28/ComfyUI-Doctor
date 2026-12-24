@@ -11,6 +11,18 @@ from typing import Dict, Any, Optional, List, Set, Literal
 
 logger = logging.getLogger(__name__)
 
+
+def _node_id_order(node_id: Any) -> tuple:
+    """Sort key that compares any two node ids, including subgraph ids such as `12:3`.
+
+    Each part between colons is a number if it is decimal and text otherwise. The leading flag keeps an
+    int from ever being compared with a str. `isdecimal`, not `isdigit`: `int()` rejects digits like `²`.
+    """
+    return tuple(
+        (0, int(part), "") if part.isdecimal() else (1, 0, part)
+        for part in str(node_id).split(":")
+    )
+
 @dataclass
 class PruneConfig:
     """Configuration for workflow pruning."""
@@ -177,8 +189,7 @@ class WorkflowPruner:
         # fallback_recent_nodes_count
         
         try:
-            # Try to sort keys numerically if possible, else alphanumeric
-            sorted_ids = sorted(workflow.keys(), key=lambda x: int(x) if x.isdigit() else x)
+            sorted_ids = sorted(workflow.keys(), key=_node_id_order)
             # Keep last N
             keep_ids = sorted_ids[-config.fallback_recent_nodes_count:]
             
@@ -193,7 +204,8 @@ class WorkflowPruner:
                 mode="fallback_recent_nodes",
                 reason=reason
             )
-        except Exception:
+        except Exception as error:
+            logger.warning(f"Fallback pruning failed, the workflow is not pruned ({type(error).__name__})")
             # Absolute fallback: return as is or empty
             return PruneResult(
                 pruned_workflow_json=workflow, # Return full as safe fallback? Or empty?

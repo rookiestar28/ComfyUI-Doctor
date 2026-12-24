@@ -6,7 +6,7 @@ Provides centralized, JSON-overridable configuration.
 import os
 import json
 import tempfile
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, asdict, field, fields
 from typing import Optional, List
 # CRITICAL: keep relative-first fallback; custom-node package load does not
 # guarantee the extension root is a top-level import root.
@@ -16,6 +16,12 @@ except ImportError as import_error:
     from import_compat import ensure_absolute_import_fallback_allowed
     ensure_absolute_import_fallback_allowed(import_error)
     from services.config_guardrails import GuardrailConfig
+try:
+    from .terminal_output import emit_doctor_log
+except ImportError as import_error:
+    from import_compat import ensure_absolute_import_fallback_allowed
+    ensure_absolute_import_fallback_allowed(import_error)
+    from terminal_output import emit_doctor_log
 
 
 def _get_config_path_candidates() -> List[str]:
@@ -142,14 +148,40 @@ def load_config() -> DiagnosticsConfig:
             try:
                 with open(config_path, encoding="utf-8") as f:
                     data = json.load(f)
-                    if isinstance(data, dict):
-                        # IMPORTANT: Ignore legacy/runtime guardrails if present in older config files.
-                        data.pop("guardrails", None)
-                    return DiagnosticsConfig(**data)
-            except Exception:
-                # Fall back to next candidate on any error
-                pass
+                if not isinstance(data, dict):
+                    raise TypeError("the top level of config.json is not an object")
+                # IMPORTANT: Ignore legacy/runtime guardrails if present in older config files.
+                data.pop("guardrails", None)
+                return _config_from_mapping(data)
+            except Exception as error:
+                # Fall back to the next candidate. The type only: an error text can quote the file.
+                emit_doctor_log(
+                    f"config.json was not used ({type(error).__name__}); trying the next location or the defaults",
+                    "WARNING",
+                )
     return DiagnosticsConfig()
+
+
+def _config_from_mapping(data: dict) -> DiagnosticsConfig:
+    """Build the config from a parsed file, ignoring keys this version does not know."""
+    known = {item.name for item in fields(DiagnosticsConfig)}
+    unknown = sorted(key for key in data if key not in known)
+    if not unknown:
+        return DiagnosticsConfig(**data)
+
+    # CRITICAL: an unknown key keeps community plugins off. A misspelled `plugin_signature_required` or
+    # `plugin_allowlist` would otherwise be dropped while `enable_community_plugins` survives, and a plugin
+    # the user meant to block would load. Do not narrow this to a list of prefixes: `plugins_...`,
+    # `Plugin_...` and `enabled_...` are misspellings too.
+    settings = {key: value for key, value in data.items() if key in known}
+    settings["enable_community_plugins"] = False
+    emit_doctor_log(
+        "config.json has unknown keys, which are ignored: "
+        + ", ".join(repr(key[:80]) for key in unknown[:20])
+        + ". Community plugins stay disabled until they are removed or corrected.",
+        "WARNING",
+    )
+    return DiagnosticsConfig(**settings)
 
 
 def save_config(config: DiagnosticsConfig) -> bool:

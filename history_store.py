@@ -149,17 +149,23 @@ class HistoryStore:
             if os.path.exists(self._filepath):
                 with open(self._filepath, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    if isinstance(data, list):
-                        self._history = [
-                            HistoryEntry.from_dict(entry) 
-                            for entry in data 
-                            if isinstance(entry, dict)
-                        ]
-                        # Trim to maxlen (only if bounded)
-                        if self._maxlen > 0 and len(self._history) > self._maxlen:
-                            self._history = self._history[-self._maxlen:]
-        except (json.JSONDecodeError, OSError, TypeError) as e:
-            emit_doctor_log(f"Could not load history file: {e}", "WARNING")
+                # IMPORTANT: a file of the wrong shape must be moved aside like a damaged one. Read as an
+                # empty history, the next save would overwrite it.
+                if not isinstance(data, list):
+                    raise TypeError("the history file does not hold a list")
+                self._history = [
+                    HistoryEntry.from_dict(entry)
+                    for entry in data
+                    if isinstance(entry, dict)
+                ]
+                # Trim to maxlen (only if bounded)
+                if self._maxlen > 0 and len(self._history) > self._maxlen:
+                    self._history = self._history[-self._maxlen:]
+        # IMPORTANT: ValueError covers bad JSON and bad UTF-8. When one of them escapes, every later
+        # append fails and nothing is recorded again.
+        except (ValueError, OSError, TypeError) as e:
+            # The type only: a decode error quotes a byte of the file.
+            emit_doctor_log(f"Could not load history file ({type(e).__name__})", "WARNING")
             # If the history file is corrupted (common when the process is interrupted
             # while writing), move it aside so new errors can be recorded normally.
             try:
