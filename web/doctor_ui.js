@@ -251,6 +251,9 @@ export class DoctorUI {
                 "category_model_loading": "Model Loading",
                 "category_framework": "Framework",
                 "category_generic": "Generic",
+                "admin_token_required": "This server needs the admin token. Enter it in Settings, Advanced Key Store. If no token is set up, ask the server operator to set DOCTOR_ADMIN_TOKEN.",
+                "admin_remote_denied": "This server does not allow administration from another computer.",
+                "keystore_admin_token_label": "Admin Token (used for all protected actions)",
             };
             this.meta = {
                 name: "ComfyUI-Doctor",

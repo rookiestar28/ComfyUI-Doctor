@@ -136,6 +136,8 @@ Admin modes:
 
 Use strict token mode for any shared server, remote ComfyUI instance, tunnel, LAN exposure, or container exposed outside the local machine.
 
+The sidebar: enter the token once, in **Advanced Key Store** (Settings) or in the community feedback form. It then goes, as the `X-Doctor-Admin-Token` header, with the protected actions only: marking an error, resetting statistics, acknowledging a diagnostics issue, switching or clearing telemetry, submitting feedback and using the key store. It is held in the memory of the page, never stored, and a reload forgets it. Other scripts that run on the ComfyUI page can read page memory, as they can read the input field. Use printable ASCII characters in the token: the sidebar cannot send any other in a header.
+
 Two limits to know about:
 
 - Loopback convenience mode trusts the address of the connecting socket. A reverse proxy running on the same machine connects from loopback, so requests it forwards from remote clients look local. Behind any proxy, set `DOCTOR_REQUIRE_ADMIN_TOKEN=1` together with `DOCTOR_ADMIN_TOKEN`.

@@ -11,6 +11,7 @@ import { DoctorAPI } from "../doctor_api.js";
 import { doctorFetch } from "../utils/doctor_http.js";
 import { formatHealthSummary } from "../utils/health_summary.js";
 import { describeApiError } from "../utils/api_error_text.js";
+import { getAdminToken, setAdminToken } from "../utils/doctor_admin_token.js";
 import { judgeSanitizerUrl } from "../doctor_rendering.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
 import { iconSvg } from "../utils/doctor_icons.js";
@@ -251,7 +252,8 @@ function setupStatsActionHandlers(column, doctorUI) {
         message.textContent = text;
         message.className = type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error';
         message.hidden = false;
-        setTimeout(() => { message.hidden = true; }, 3000);
+        // A refusal is a sentence to read; a confirmation is a glance.
+        setTimeout(() => { message.hidden = true; }, type === 'ok' ? 3000 : 8000);
     };
 
     const reset = async (button) => {
@@ -266,7 +268,7 @@ function setupStatsActionHandlers(column, doctorUI) {
                     doctorUI.renderStatistics();
                 }
             } else {
-                showMessage(result.message || say('stats_reset_failed', 'Failed to reset statistics'), 'error');
+                showMessage(describeApiError(result, doctorUI?.uiText, say('stats_reset_failed', 'Failed to reset statistics')), 'error');
             }
         } catch (e) {
             showMessage(say('stats_reset_failed', 'Failed to reset statistics'), 'error');
@@ -308,6 +310,11 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
     const suggestionInput = container.querySelector('#doctor-feedback-suggestion');
     const includeStatsInput = container.querySelector('#doctor-feedback-include-stats');
     const adminTokenInput = container.querySelector('#doctor-feedback-admin-token');
+    if (adminTokenInput) {
+        // Filled from the holder when drawn; only the user's input writes to it.
+        adminTokenInput.value = getAdminToken();
+        adminTokenInput.addEventListener('input', () => setAdminToken(adminTokenInput.value));
+    }
     const autofillBtn = container.querySelector('#doctor-feedback-autofill-btn');
     const previewBtn = container.querySelector('#doctor-feedback-preview-btn');
     const submitBtn = container.querySelector('#doctor-feedback-submit-btn');
@@ -437,7 +444,7 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
         setStatus('');
         try {
             const payload = await buildPayload();
-            const result = await DoctorAPI.submitCommunityFeedback(payload, adminTokenInput?.value || '');
+            const result = await DoctorAPI.submitCommunityFeedback(payload);
             if (result?.success) {
                 const prUrl = result?.github?.pr_url;
                 const successText = say('feedback_submit_success', 'GitHub PR created');
@@ -603,7 +610,7 @@ function setupTelemetryHandlers(container, doctorUI) {
         telemetryMessage.textContent = text;
         telemetryMessage.className = type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error';
         telemetryMessage.hidden = false;
-        setTimeout(() => { telemetryMessage.hidden = true; }, 1500);
+        setTimeout(() => { telemetryMessage.hidden = true; }, type === 'ok' ? 1500 : 8000);
     };
 
     // One meta line above the buttons: the buffer count and the upload destination (ST-09).
@@ -633,10 +640,16 @@ function setupTelemetryHandlers(container, doctorUI) {
                     body: JSON.stringify({ enabled: telemetryToggle.getAttribute('aria-checked') !== 'true' })
                 });
                 const data = await res.json();
+                // IMPORTANT: a refused request carries no `enabled`; taking it would show the switch as off.
+                if (!data.success) {
+                    flash(describeApiError(data, doctorUI?.uiText, sayOf(doctorUI, 'status_update_failed', 'Failed to update status')), 'error');
+                    return;
+                }
                 setEnabled(!!data.enabled);
                 updateTelemetryStats();
             } catch (e) {
                 console.error('[ComfyUI-Doctor] Telemetry toggle error:', e);
+                flash(sayOf(doctorUI, 'status_update_failed', 'Failed to update status'), 'error');
             }
         };
     }
@@ -670,6 +683,8 @@ function setupTelemetryHandlers(container, doctorUI) {
                 if (data.success) {
                     flash(sayOf(doctorUI, 'telemetry_cleared', 'Telemetry buffer cleared'), 'ok');
                     updateTelemetryStats();
+                } else {
+                    flash(describeApiError(data, doctorUI?.uiText, sayOf(doctorUI, 'status_update_failed', 'Failed to update status')), 'error');
                 }
             } catch (e) {
                 flash(sayOf(doctorUI, 'status_update_failed', 'Failed to update status'), 'error');

@@ -8,10 +8,29 @@ import { DESTINATION_NOT_ALLOWED, describeLlmError } from "./llm_error_text.js";
 
 const DIAGNOSTICS_BUSY = "diagnostics_busy";
 const DIAGNOSTICS_BUSY_FALLBACK = "A diagnostics run is already in progress. Try again in a moment.";
+const ADMIN_REFUSALS = {
+    unauthorized: [
+        "admin_token_required",
+        "This server needs the admin token. Enter it in Settings, Advanced Key Store. If no token is set up, ask the server operator to set DOCTOR_ADMIN_TOKEN.",
+    ],
+    remote_admin_denied: [
+        "admin_remote_denied",
+        "This server does not allow administration from another computer.",
+    ],
+};
+
+/** Whether the server refused the request because it needs admin authorization. */
+export function isAdminRefusal(result) {
+    return Object.hasOwn(ADMIN_REFUSALS, result?.error);
+}
 
 /** Sentence to show for a reply object: localized for known codes, else `message`, `error`, `fallback`. */
 export function describeApiError(result, uiText, fallback = "") {
     const code = result?.error;
+    if (isAdminRefusal(result)) {
+        const [key, english] = ADMIN_REFUSALS[code];
+        return uiText?.[key] || english;
+    }
     if (code === DESTINATION_NOT_ALLOWED) {
         return describeLlmError(code, uiText);
     }

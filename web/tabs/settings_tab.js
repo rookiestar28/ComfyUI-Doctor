@@ -5,7 +5,8 @@ import { getRuntimeApiKey, setRuntimeApiKey } from "../llm_key_store.js";
 import { SUPPORTED_LANGUAGES, getDoctorRuntimeSettings, getDoctorSetting, isDoctorEnabled, setDoctorSetting } from "../comfyui_frontend_compat.js";
 import { LLM_PROVIDER_OPTIONS } from "../llm_provider_quick_switch.js";
 import { DESTINATION_NOT_ALLOWED, describeLlmError } from "../utils/llm_error_text.js";
-import { describeApiError } from "../utils/api_error_text.js";
+import { describeApiError, isAdminRefusal } from "../utils/api_error_text.js";
+import { getAdminToken, setAdminToken } from "../utils/doctor_admin_token.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
 import { iconSvg } from "../utils/doctor_icons.js";
 
@@ -163,7 +164,7 @@ export function render(container) {
                     <div class="doctor-settings-control" data-setting="ks-key"><input type="password" id="doctor-keystore-key" class="doctor-field" autocomplete="off"></div>
                 </div>
                 <div class="doctor-settings-row">
-                    <div class="doctor-settings-label" data-setting-label="ks-admin"><label class="doctor-settings-label__text" for="doctor-keystore-admin">${esc('keystore_admin_token_label', 'Admin Token (if configured)')}</label></div>
+                    <div class="doctor-settings-label" data-setting-label="ks-admin"><label class="doctor-settings-label__text" for="doctor-keystore-admin">${esc('keystore_admin_token_label', 'Admin Token (used for all protected actions)')}</label></div>
                     <div class="doctor-settings-control" data-setting="ks-admin"><input type="password" id="doctor-keystore-admin" class="doctor-field" autocomplete="off"></div>
                 </div>
                 <div id="doctor-keystore-actions" class="doctor-settings-actions">
@@ -439,6 +440,9 @@ export function render(container) {
     const keystoreStateNotice = settingsPanel.querySelector('#doctor-keystore-state-notice');
     keystoreKeyInput.placeholder = 'sk-...';
     keystoreAdminInput.placeholder = String(say('keystore_admin_token_placeholder', 'optional'));
+    // Filled from the holder when drawn; only the user's input writes to it.
+    keystoreAdminInput.value = getAdminToken();
+    keystoreAdminInput.addEventListener('input', () => setAdminToken(keystoreAdminInput.value));
     fillSelect(keystoreProviderSelect, [
         { value: 'openai', text: 'OpenAI' },
         { value: 'anthropic', text: 'Anthropic' },
@@ -562,8 +566,7 @@ export function render(container) {
 
     const loadKeystoreStatus = async () => {
         try {
-            const adminToken = keystoreAdminInput?.value?.trim() || '';
-            const result = await DoctorAPI.getSecretsStatus(adminToken);
+            const result = await DoctorAPI.getSecretsStatus();
             if (result.success) {
                 renderProvidersGrid(result.providers);
                 renderStoreStateNotice(result.store?.state);
@@ -571,7 +574,9 @@ export function render(container) {
                 renderStoreStateNotice(null);
                 replaceWithPlainText(
                     keystoreGrid,
-                    `Failed: ${describeApiError(result, doctorUI?.uiText, 'unknown')}`,
+                    isAdminRefusal(result)
+                        ? describeApiError(result, doctorUI?.uiText)
+                        : `Failed: ${describeApiError(result, doctorUI?.uiText, 'unknown')}`,
                     { tagName: 'div', className: 'doctor-settings-meta doctor-settings-meta--error' }
                 );
             }
@@ -588,14 +593,18 @@ export function render(container) {
     // Auto-load status when section is opened
     if (keystoreSection) {
         keystoreSection.addEventListener('toggle', () => {
-            if (keystoreSection.open) loadKeystoreStatus();
+            if (!keystoreSection.open) return;
+            // The token may have been typed in the feedback field since this tab was drawn.
+            keystoreAdminInput.value = getAdminToken();
+            loadKeystoreStatus();
         });
     }
+    // The status is first loaded before a token can be typed here, so it is loaded again once one was.
+    keystoreAdminInput.addEventListener('change', () => loadKeystoreStatus());
 
     keystoreSaveBtn.onclick = async () => {
         const provider = keystoreProviderSelect?.value;
         const key = keystoreKeyInput?.value?.trim();
-        const adminToken = keystoreAdminInput?.value?.trim() || '';
         if (!provider || !key) {
             renderKeystoreStatus(say('keystore_status_required', 'Provider and API Key are required.'), 'warn');
             return;
@@ -603,7 +612,7 @@ export function render(container) {
         keystoreSaveBtn.disabled = true;
         keystoreSaveLabel.textContent = say('keystore_saving_btn', 'Saving...');
         try {
-            const result = await DoctorAPI.saveSecret(provider, key, adminToken);
+            const result = await DoctorAPI.saveSecret(provider, key);
             if (result.success) {
                 const successText = say('keystore_save_success', 'Saved {0} key to server.');
                 renderKeystoreStatus(successText.replace('{0}', provider), 'ok');
@@ -624,14 +633,13 @@ export function render(container) {
 
     keystoreDeleteBtn.onclick = async () => {
         const provider = keystoreProviderSelect?.value;
-        const adminToken = keystoreAdminInput?.value?.trim() || '';
         if (!provider) return;
         const confirmMsg = say('keystore_delete_confirm', 'Delete server-stored key for "{0}"?');
         if (!confirm(confirmMsg.replace('{0}', provider))) return;
         keystoreDeleteBtn.disabled = true;
         keystoreDeleteLabel.textContent = say('keystore_deleting_btn', 'Deleting...');
         try {
-            const result = await DoctorAPI.clearSecret(provider, adminToken);
+            const result = await DoctorAPI.clearSecret(provider);
             if (result.success) {
                 const successText = say('keystore_delete_success', 'Deleted {0} key.');
                 renderKeystoreStatus(successText.replace('{0}', provider), 'ok');

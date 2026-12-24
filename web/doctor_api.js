@@ -269,13 +269,11 @@ export const DoctorAPI = {
     /**
      * F16: Submit community feedback and create GitHub PR (server-side token).
      * @param {Object} payload
-     * @param {string} [adminToken]
      * @returns {Promise<{success:boolean, github?:Object, field_errors?:Object}>}
      */
-    async submitCommunityFeedback(payload, adminToken) {
+    async submitCommunityFeedback(payload) {
         try {
             const body = { ...(payload || {}) };
-            if (adminToken) body.admin_token = adminToken;
             const response = await doctorFetch('/doctor/feedback/submit', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -292,14 +290,11 @@ export const DoctorAPI = {
 
     /**
      * Get provider key configuration status (never returns actual keys).
-     * @param {string} [adminToken] - Optional admin token
      * @returns {Promise<{success: boolean, providers: Object}>}
      */
-    async getSecretsStatus(adminToken) {
+    async getSecretsStatus() {
         try {
-            const headers = {};
-            if (adminToken) headers['X-Doctor-Admin-Token'] = adminToken;
-            const response = await doctorFetch('/doctor/secrets/status', { headers });
+            const response = await doctorFetch('/doctor/secrets/status');
             return await response.json();
         } catch (error) {
             console.error('[ComfyUI-Doctor] Failed to fetch secrets status:', error);
@@ -311,13 +306,11 @@ export const DoctorAPI = {
      * Save a provider secret to server-side store.
      * @param {string} provider - Provider ID (openai, anthropic, etc.)
      * @param {string} apiKey - The API key value
-     * @param {string} [adminToken] - Optional admin token
      * @returns {Promise<{success: boolean, message?: string}>}
      */
-    async saveSecret(provider, apiKey, adminToken) {
+    async saveSecret(provider, apiKey) {
         try {
             const body = { provider, api_key: apiKey };
-            if (adminToken) body.admin_token = adminToken;
             const response = await doctorFetch('/doctor/secrets', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
@@ -333,18 +326,12 @@ export const DoctorAPI = {
     /**
      * Delete a provider secret from server-side store.
      * @param {string} provider - Provider ID
-     * @param {string} [adminToken] - Optional admin token
      * @returns {Promise<{success: boolean, message?: string}>}
      */
-    async clearSecret(provider, adminToken) {
+    async clearSecret(provider) {
         try {
-            const headers = { 'Content-Type': 'application/json' };
-            if (adminToken) headers['X-Doctor-Admin-Token'] = adminToken;
-            const body = adminToken ? JSON.stringify({ admin_token: adminToken }) : undefined;
             const response = await doctorFetch(`/doctor/secrets/${encodeURIComponent(provider)}`, {
-                method: 'DELETE',
-                headers,
-                body
+                method: 'DELETE'
             });
             return await response.json();
         } catch (error) {

@@ -26,6 +26,7 @@ import { getComfyRootGraph, getDoctorSetting, isDoctorErrorBoundariesEnabled } f
 import { getDominantIntents, hasNoMatchedIntent } from './utils/intent_logic.js';
 import { formatHealthSummary } from './utils/health_summary.js';
 import { describeApiError } from './utils/api_error_text.js';
+import { getAdminToken, setAdminToken as holdAdminToken } from './utils/doctor_admin_token.js';
 import { iconSvg } from './utils/doctor_icons.js';
 import { buildStatsBlocks, formatClock } from './utils/doctor_stats_blocks.js';
 import { splitStatsBlock } from './utils/doctor_stats_markup.js';
@@ -239,6 +240,7 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
 
         setUpdating(true);
         setMessage(null);
+        let visibleFor = 3000;
 
         try {
             const result = await DoctorAPI.markResolved(timestamp, status);
@@ -253,14 +255,14 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
                 // Trigger stats refresh
                 onStatusUpdate?.();
             } else {
-                setMessage({ type: 'error', text: result.message || uiText?.status_update_failed || 'Failed to update status' });
+                visibleFor = 8000; // a refusal is a sentence to read
+                setMessage({ type: 'error', text: describeApiError(result, uiText, uiText?.status_update_failed || 'Failed to update status') });
             }
         } catch (e) {
             setMessage({ type: 'error', text: uiText?.status_update_failed || 'Failed to update status' });
         } finally {
             setUpdating(false);
-            // Clear message after 3 seconds
-            setTimeout(() => setMessage(null), 3000);
+            setTimeout(() => setMessage(null), visibleFor);
         }
     };
 
@@ -310,7 +312,7 @@ function CommunityFeedbackSection({ uiText, stats }) {
     const [priority, setPriority] = useState(String(seed.priority || 60));
     const [suggestion, setSuggestion] = useState(seed.suggestion || '');
     const [includeStats, setIncludeStats] = useState(true);
-    const [adminToken, setAdminToken] = useState('');
+    const [adminToken, setAdminToken] = useState(() => getAdminToken());
     const [previewOutput, setPreviewOutput] = useState('');
     const [previewMeta, setPreviewMeta] = useState(null);
     const [status, setStatus] = useState(null);
@@ -390,7 +392,7 @@ function CommunityFeedbackSection({ uiText, stats }) {
         setSubmitting(true);
         setStatus(null);
         try {
-            const result = await DoctorAPI.submitCommunityFeedback(buildPayload(), adminToken);
+            const result = await DoctorAPI.submitCommunityFeedback(buildPayload());
             if (result?.success) {
                 const prUrl = result?.github?.pr_url;
                 const successText = uiText?.feedback_submit_success || 'GitHub PR created';
@@ -460,7 +462,7 @@ function CommunityFeedbackSection({ uiText, stats }) {
                         <span>${uiText?.feedback_autofill_btn || 'Autofill from latest error'}</span>
                     </button>
                 </div>
-                <input id="doctor-feedback-admin-token" class="doctor-field" type="password" value=${adminToken} onInput=${(e) => setAdminToken(e.target.value)} placeholder=${uiText?.feedback_admin_token_placeholder || 'Admin token (optional if loopback/no DOCTOR_ADMIN_TOKEN)'} />
+                <input id="doctor-feedback-admin-token" class="doctor-field" type="password" value=${adminToken} onInput=${(e) => { holdAdminToken(e.target.value); setAdminToken(e.target.value); }} placeholder=${uiText?.feedback_admin_token_placeholder || 'Admin token (optional if loopback/no DOCTOR_ADMIN_TOKEN)'} />
                 <div class="doctor-stats-feedback__buttons">
                     <button id="doctor-feedback-preview-btn" type="button" class="doctor-btn" onClick=${handlePreview} disabled=${loadingPreview || submitting}>
                         ${loadingPreview ? (uiText?.feedback_previewing_btn || 'Previewing...') : (uiText?.feedback_preview_btn || 'Preview Sanitized Payload')}
@@ -609,13 +611,16 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
                 body: JSON.stringify({ report_id: reportId, issue_id: issueId, status })
             });
             const data = await res.json();
-            if (data.success) {
+            // `status_not_saved` holds the new status in memory, so the report is read back in that case too.
+            if (data.success || data.error === 'status_not_saved') {
                 await fetchLastReport();
             }
+            setError(data.success ? null : describeApiError(data, uiText, uiText?.status_update_failed || 'Failed to update status'));
         } catch (e) {
             console.error('[DiagnosticsSection] Ack error:', e);
+            setError(uiText?.status_update_failed || 'Failed to update status');
         }
-    }, [fetchLastReport]);
+    }, [fetchLastReport, uiText]);
 
     // Toggle issue expansion
     const toggleExpand = useCallback((issueId) => {
@@ -907,7 +912,8 @@ function TelemetrySection({ uiText }) {
 
     const flash = (type, text) => {
         setMessage({ type, text });
-        setTimeout(() => setMessage(null), 1500);
+        // A refusal is a sentence to read; a confirmation is a glance.
+        setTimeout(() => setMessage(null), type === 'ok' ? 1500 : 8000);
     };
 
     const handleToggle = async () => {
@@ -918,10 +924,16 @@ function TelemetrySection({ uiText }) {
                 body: JSON.stringify({ enabled: !enabled })
             });
             const data = await res.json();
+            // IMPORTANT: a refused request carries no `enabled`; taking it would show the switch as off.
+            if (!data.success) {
+                flash('error', describeApiError(data, uiText, uiText?.status_update_failed || 'Failed to update status'));
+                return;
+            }
             setEnabled(data.enabled);
             updateStatus();
         } catch (e) {
             console.error('[TelemetrySection] Toggle error:', e);
+            flash('error', uiText?.status_update_failed || 'Failed to update status');
         }
     };
 
@@ -949,6 +961,8 @@ function TelemetrySection({ uiText }) {
             if (data.success) {
                 flash('ok', uiText?.telemetry_cleared || 'Telemetry buffer cleared');
                 updateStatus();
+            } else {
+                flash('error', describeApiError(data, uiText, uiText?.status_update_failed || 'Failed to update status'));
             }
         } catch (e) {
             flash('error', uiText?.status_update_failed || 'Failed to update status');
@@ -1048,19 +1062,21 @@ function StatisticsIsland({ uiText }) {
         if (!confirm(text?.stats_reset_confirm || 'Reset statistics? This will clear all error history.')) return;
         setResetting(true);
         setResetMessage(null);
+        let visibleFor = 3000;
         try {
             const result = await DoctorAPI.resetStatistics();
             if (result.success) {
                 setResetMessage({ type: 'ok', text: text?.stats_reset_success || 'Statistics reset successfully' });
                 fetchStats(); // Refresh to show empty state
             } else {
-                setResetMessage({ type: 'error', text: result.message || text?.stats_reset_failed || 'Failed to reset statistics' });
+                visibleFor = 8000; // a refusal is a sentence to read
+                setResetMessage({ type: 'error', text: describeApiError(result, text, text?.stats_reset_failed || 'Failed to reset statistics') });
             }
         } catch (e) {
             setResetMessage({ type: 'error', text: text?.stats_reset_failed || 'Failed to reset statistics' });
         } finally {
             setResetting(false);
-            setTimeout(() => setResetMessage(null), 3000);
+            setTimeout(() => setResetMessage(null), visibleFor);
         }
     };
 
