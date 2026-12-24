@@ -34,6 +34,13 @@ except ImportError as import_error:
     from services.time_utils import UTC_MIN, parse_utc_timestamp, utc_filename_timestamp, utc_isoformat
 
 try:
+    from .services.storage_errors import StateNotSavedError
+except ImportError as import_error:
+    from import_compat import ensure_absolute_import_fallback_allowed
+    ensure_absolute_import_fallback_allowed(import_error)
+    from services.storage_errors import StateNotSavedError
+
+try:
     from .terminal_output import DoctorLogFormatter, emit_doctor_log, stream_supports_color
 except ImportError as import_error:
     from import_compat import ensure_absolute_import_fallback_allowed
@@ -356,8 +363,13 @@ def get_last_analysis() -> Dict[str, Any]:
 
 
 def update_resolution_status(timestamp: str, status: str) -> bool:
-    """Update resolution status in history store and in-memory analysis data."""
+    """Update resolution status in history store and in-memory analysis data.
+
+    Returns whether an entry with this timestamp was found. Raises StateNotSavedError when it was found
+    but the history file could not be written; the new status then holds in memory only.
+    """
     updated = False
+    saved = True
 
     try:
         store = _get_history_store()
@@ -367,10 +379,10 @@ def update_resolution_status(timestamp: str, status: str) -> bool:
                 if entry.timestamp == timestamp:
                     entry.resolution_status = status
                     updated = True
+                    saved = store._save() is not False
                     break
-            store._save()
     except Exception:
-        pass
+        saved = False
 
     with _history_lock:
         global _last_analysis
@@ -384,6 +396,8 @@ def update_resolution_status(timestamp: str, status: str) -> bool:
                 updated = True
                 break
 
+    if updated and not saved:
+        raise StateNotSavedError("the resolution status was not written to the history file")
     return updated
 
 
@@ -407,7 +421,8 @@ def clear_analysis_history() -> bool:
     success = True
     try:
         store = _get_history_store()
-        store.clear()
+        if store.clear() is False:
+            success = False
     except Exception:
         success = False
 

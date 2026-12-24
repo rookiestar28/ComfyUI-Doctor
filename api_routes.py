@@ -40,6 +40,7 @@ from .services.secret_store import STORE_LOCKED_ERROR_CODE, SecretStoreLockedErr
 from .terminal_output import emit_doctor_log
 from .services.api_response import INTERNAL_ERROR_MESSAGE, internal_error_response
 from .services.path_visibility import visible_path_diagnostics
+from .services.storage_errors import StateNotSavedError
 
 logger = logging.getLogger("ComfyUI-Doctor-API")
 
@@ -142,6 +143,17 @@ def _print_registered_routes(startup_print) -> None:
     startup_print("GitHub: https://github.com/rookiestar28/ComfyUI-Doctor")
     startup_print("")
     startup_print("\n")
+
+
+HISTORY_NOT_CLEARED_MESSAGE = (
+    "The history could not be fully cleared; the old data may still be on disk. See the server log."
+)
+TELEMETRY_NOT_CLEARED_MESSAGE = (
+    "The telemetry buffer was emptied in memory, but its file could not be written; the old data is still on disk."
+)
+STATUS_NOT_SAVED_MESSAGE = (
+    "The status was changed but could not be saved, so it holds for this session only. See the server log."
+)
 
 
 def register_api_routes(context: dict) -> None:
@@ -1097,8 +1109,9 @@ def register_api_routes(context: dict) -> None:
             return _admin_denied_response(code, message)
 
         try:
-            success = clear_analysis_history()
-            return web.json_response({"success": success})
+            if not clear_analysis_history():
+                return _error_response(HISTORY_NOT_CLEARED_MESSAGE, status=500, code="clear_history_failed")
+            return web.json_response({"success": True})
         except Exception as e:
             return _internal_error("Clear history API", e)
 
@@ -1505,7 +1518,7 @@ def register_api_routes(context: dict) -> None:
                 logger.info("Statistics reset (history cleared)")
                 return web.json_response({"success": True, "message": "Statistics reset successfully"})
             else:
-                return _error_response("Failed to clear history", status=500, code="clear_history_failed")
+                return _error_response(HISTORY_NOT_CLEARED_MESSAGE, status=500, code="clear_history_failed")
         except Exception as e:
             return _internal_error("Statistics reset API", e)
 
@@ -1549,6 +1562,8 @@ def register_api_routes(context: dict) -> None:
 
             return _error_response("Timestamp not found", status=404, code="not_found")
 
+        except StateNotSavedError:
+            return _error_response(STATUS_NOT_SAVED_MESSAGE, status=500, code="status_not_saved")
         except Exception as e:
             return _internal_error("Mark resolved API", e)
 
@@ -1776,7 +1791,8 @@ def register_api_routes(context: dict) -> None:
 
         try:
             store = get_telemetry_store()
-            store.clear()
+            if store.clear() is False:
+                return _error_response(TELEMETRY_NOT_CLEARED_MESSAGE, status=500, code="telemetry_clear_failed")
             return web.json_response({"success": True, "message": "Buffer cleared"})
         except Exception as e:
             return _internal_error("Telemetry clear API", e)
@@ -2041,6 +2057,8 @@ def register_api_routes(context: dict) -> None:
                 })
             else:
                 return _error_response("Issue not found", status=404, code="not_found")
+        except StateNotSavedError:
+            return _error_response(STATUS_NOT_SAVED_MESSAGE, status=500, code="status_not_saved")
         except Exception as e:
             return _internal_error("Health ack API", e)
 

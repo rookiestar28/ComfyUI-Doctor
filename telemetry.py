@@ -391,14 +391,15 @@ class TelemetryStore:
                             for e in data
                             if isinstance(e, dict)
                         ]
-        except (json.JSONDecodeError, OSError) as e:
-            emit_doctor_log(f"Telemetry load warning: {e}", "WARNING")
+        # IMPORTANT: ValueError covers bad JSON and bad UTF-8; either one escaping breaks every later call.
+        except (ValueError, TypeError, OSError) as e:
+            emit_doctor_log(f"Telemetry load warning ({type(e).__name__})", "WARNING")
             self._buffer = []
         
         self._loaded = True
     
-    def _save_atomic(self) -> None:
-        """Save events atomically via temp file + rename."""
+    def _save_atomic(self) -> bool:
+        """Save events atomically via temp file + rename. Returns False if the file could not be written."""
         try:
             # Ensure directory exists
             dir_path = os.path.dirname(self._filepath)
@@ -417,8 +418,10 @@ class TelemetryStore:
             
             # Atomic rename
             os.replace(temp_path, self._filepath)
+            return True
         except OSError as e:
             emit_doctor_log(f"Telemetry save warning: {e}", "WARNING")
+            return False
     
     def _purge_old_events(self) -> None:
         """Remove events older than TTL."""
@@ -489,11 +492,11 @@ class TelemetryStore:
                 "newest": self._buffer[-1].timestamp if self._buffer else None,
             }
     
-    def clear(self) -> None:
-        """Clear all buffered events."""
+    def clear(self) -> bool:
+        """Clear all buffered events. Returns False if the file still holds the old ones."""
         with self._lock:
             self._buffer = []
-            self._save_atomic()
+            return self._save_atomic()
     
     def export_json(self) -> str:
         """Export buffer as JSON string."""

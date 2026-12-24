@@ -21,6 +21,7 @@ from .models import (
     ReportMetadata,
 )
 from ..doctor_paths import get_doctor_data_dir
+from ..storage_errors import StateNotSavedError
 from ..time_utils import UTC_MIN, parse_utc_timestamp, utc_isoformat, utc_now
 
 logger = logging.getLogger("comfyui-doctor.diagnostics.store")
@@ -110,8 +111,8 @@ class DiagnosticsStore:
             self._reports = {}
             self._issue_status = {}
 
-    def _save(self):
-        """Save store to disk."""
+    def _save(self) -> bool:
+        """Save store to disk. Returns False if the file could not be written."""
         try:
             data = {
                 "reports": self._reports,
@@ -126,9 +127,11 @@ class DiagnosticsStore:
             temp_path.replace(self.store_path)
 
             logger.debug(f"Saved {len(self._reports)} diagnostic reports to store")
+            return True
 
         except Exception as e:
             logger.error(f"Failed to save diagnostics store: {e}")
+            return False
 
     def _apply_retention(self):
         """Apply retention policies (max count, max age)."""
@@ -278,6 +281,10 @@ class DiagnosticsStore:
 
         Returns:
             True if updated, False if not found
+
+        Raises:
+            StateNotSavedError: the issue was found, but the store file could not be written. The new
+                status holds in memory only.
         """
         with self._lock:
             if report_id not in self._reports:
@@ -292,7 +299,8 @@ class DiagnosticsStore:
                     self._issue_status.pop(issue_id, None)
                 else:
                     self._issue_status[issue_id] = status
-                self._save()
+                if self._save() is False:
+                    raise StateNotSavedError("the issue status was not written to the diagnostics store")
                 logger.info(f"Updated issue {issue_id} status to {status.value}")
 
             return found
@@ -332,13 +340,14 @@ class DiagnosticsStore:
         with self._lock:
             return self._issue_status.get(issue_id)
 
-    def clear(self):
-        """Clear all stored data."""
+    def clear(self) -> bool:
+        """Clear all stored data. Returns False if the file still holds the old data."""
         with self._lock:
             self._reports.clear()
             self._issue_status.clear()
-            self._save()
+            saved = self._save()
             logger.info("Cleared diagnostics store")
+            return saved
 
 
 # Global instance

@@ -37,6 +37,7 @@ Some endpoint-specific failure payloads may include additional fields such as `m
 `error` is a machine code on most replies; show `message` to people.
 
 - An unexpected server error answers `500` with `error: "internal_error"` and a fixed `message`. The cause is only in the ComfyUI server log.
+- A change that could not be written to disk is not answered as a success. `/debugger/clear_history` and `/doctor/statistics/reset` answer `500` `clear_history_failed`, `/doctor/telemetry/clear` answers `500` `telemetry_clear_failed` (the data is still on disk), and `/doctor/mark_resolved` and `/doctor/health_ack` answer `500` `status_not_saved` (the new status holds for this session only).
 - A request body that is not valid JSON answers `400` with `invalid_json`; so does a `/doctor/telemetry/track` body that is no object.
 - A `time_range_days`, `limit` or `offset` that is no integer answers `400` with `invalid_parameter`.
 - Feedback submission answers `github_not_configured` without a server token, and `github_error` (naming the HTTP status only) when GitHub refuses.

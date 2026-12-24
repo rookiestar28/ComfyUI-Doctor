@@ -180,8 +180,8 @@ class HistoryStore:
         
         self._loaded = True
     
-    def _save(self) -> None:
-        """Save history to JSON file."""
+    def _save(self) -> bool:
+        """Save history to JSON file. Returns False if the file could not be written."""
         try:
             # Ensure directory exists
             dir_path = os.path.dirname(self._filepath)
@@ -232,6 +232,7 @@ class HistoryStore:
                 except Exception:
                     pass
             os.replace(tmp_path, self._filepath)
+            return True
         except OSError as e:
             emit_doctor_log(f"Could not save history file: {e}", "WARNING")
             try:
@@ -240,6 +241,7 @@ class HistoryStore:
                     os.remove(tmp_path)
             except Exception:
                 pass
+            return False
 
     def _parse_ts(self, ts: str) -> datetime:
         """Parse ISO timestamp; return UTC minimum on failure."""
@@ -330,15 +332,15 @@ class HistoryStore:
                 return self._history[-1].to_dict()
             return None
     
-    def clear(self) -> None:
+    def clear(self) -> bool:
         """
         Clear all history entries.
         
-        Also clears the persisted file.
+        Also clears the persisted file. Returns False if the file still holds the old entries.
         """
         with self._lock:
             self._history = []
-            self._save()
+            return self._save()
     
     def __len__(self) -> int:
         """Return the number of entries in history."""

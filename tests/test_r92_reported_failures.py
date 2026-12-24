@@ -28,10 +28,11 @@ def _entry(error: str) -> HistoryEntry:
 
 @pytest.mark.parametrize(
     "content",
-    [b'[{"timestamp": "t", "error": "\xff"}]', b'[{"timestamp": "t", "error": "\xe4\xb8'],
-    ids=["invalid-byte", "cut-off-character"],
+    [b'[{"timestamp": "t", "error": "\xff"}]', b'[{"timestamp": "t", "error": "\xe4\xb8', b'[{"timestamp": ',
+     b'{"entries": []}'],
+    ids=["invalid-byte", "cut-off-character", "broken-json", "not-a-list"],
 )
-def test_a_history_file_that_is_not_utf8_is_moved_aside_and_recording_goes_on(tmp_path, content):
+def test_a_damaged_history_file_is_moved_aside_and_recording_goes_on(tmp_path, content):
     path = tmp_path / "error_history.json"
     path.write_bytes(content)
 
@@ -39,6 +40,15 @@ def test_a_history_file_that_is_not_utf8_is_moved_aside_and_recording_goes_on(tm
 
     assert [entry.error for entry in HistoryStore(str(path)).get_all()] == ["SyntheticError: after the damage"]
     assert [moved.read_bytes() for moved in tmp_path.glob("error_history.json.corrupt-*")] == [content]
+
+
+def test_a_telemetry_file_that_is_not_utf8_does_not_break_the_store(tmp_path):
+    from telemetry import TelemetryStore
+
+    path = tmp_path / "telemetry.json"
+    path.write_bytes(b'[{"label": "\xff"}]')
+
+    assert TelemetryStore(str(path), enabled=True).get_buffer() == []
 
 
 @pytest.mark.parametrize(
