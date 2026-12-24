@@ -337,8 +337,11 @@ class DoctorRouteHarness:
         dns_table: Optional[Mapping[str, Sequence[str]]] = None,
         dns_sequences: Optional[Mapping[str, Sequence[Sequence[str]]]] = None,
         real_session: bool = False,
+        broken_modules: Sequence[str] = (),
     ) -> None:
         self._env_overrides = dict(env or {})
+        #: Package modules (dotted, relative) whose import must fail while the entry point loads.
+        self._broken_modules = tuple(broken_modules)
         self.guard = _EgressGuard(DEFAULT_DNS_TABLE if dns_table is None else dns_table, dns_sequences)
         # real_session keeps the production shared aiohttp session (connector, resolver, proxy policy);
         # only loopback targets on non-LLM ports stay reachable through the egress guard.
@@ -376,6 +379,9 @@ class DoctorRouteHarness:
 
             validator = _load_validator()
             self.package_name = stack.enter_context(validator.synthetic_package_import_context(PROJECT_ROOT))
+            for name in self._broken_modules:
+                # A None entry makes the import raise, as a module that cannot load would.
+                sys.modules[f"{self.package_name}.{name}"] = None  # type: ignore[assignment]
             self._execute_package_init()
             self._install_outbound_fakes()
         except BaseException:

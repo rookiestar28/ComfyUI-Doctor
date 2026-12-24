@@ -14,6 +14,7 @@ from .api_handlers import (
     chat_routes,
     debugger_routes,
     feedback_routes,
+    health_routes,
     llm_routes,
     secret_routes,
     statistics_routes,
@@ -117,16 +118,17 @@ def register_api_routes(context: dict) -> None:
     secret_routes.register(routes, deps)
     statistics_routes.register(routes, deps)
     feedback_routes.register(routes, deps)
+    health_routes.register(routes, deps)
 
-    # IMPORTANT: these two are imported here, not at the top, so that a failure to load telemetry or the
-    # diagnostics still leaves every route above registered.
+    # IMPORTANT: telemetry and diagnostics are imported here, not at the top: a failure to load either must
+    # leave every route above, /doctor/health among them, registered.
     from .api_handlers import telemetry_routes
 
     telemetry_routes.register(routes, deps)
     _register_service_routes(routes)
 
-    from .api_handlers import health_routes
+    from .api_handlers import diagnostics_routes
 
-    health_routes.register(routes, deps)
+    diagnostics_routes.register(routes, deps)
 
     _print_registered_routes(deps.startup_print)
