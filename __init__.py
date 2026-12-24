@@ -71,7 +71,7 @@ from .services.admin_guard import get_admin_guard_startup_warning, validate_admi
 from .services.api_response import admin_denied_response, error_response
 from .services.llm_provider_adapters import get_llm_provider_adapter
 from .services.audit import ActionAudit
-from .services.community_feedback import build_feedback_preview, submit_feedback, GitHubFeedbackConfig, FeedbackValidationError
+from .services.community_feedback import build_feedback_preview, submit_feedback, GitHubFeedbackConfig, FeedbackValidationError, GitHubNotConfiguredError, GitHubRequestError
 from .terminal_output import (
     DoctorLogFormatter,
     emit_doctor_banner,

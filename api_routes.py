@@ -38,16 +38,25 @@ from .services.outbound_policy import (
 )
 from .services.secret_store import STORE_LOCKED_ERROR_CODE, SecretStoreLockedError
 from .terminal_output import emit_doctor_log
+from .services.api_response import INTERNAL_ERROR_MESSAGE, internal_error_response
 
 logger = logging.getLogger("ComfyUI-Doctor-API")
 
 # Fixed client-facing messages. Upstream bodies, resolved addresses and raw exception text are
 # never returned to the caller (they would turn any reachable endpoint into a read oracle).
 CONNECTION_FAILED_MESSAGE = "Could not connect to the LLM provider."
-INTERNAL_ERROR_MESSAGE = "The request could not be completed. Check the ComfyUI server log."
 REDIRECT_MESSAGE = "The LLM provider answered with a redirect, which is not followed."
 RATE_LIMITED_UPSTREAM_MESSAGE = "The LLM provider rate limit was exceeded. Please retry later."
 TIMEOUT_MESSAGE = "The LLM provider did not respond in time."
+
+
+def _internal_error(operation: str, error: BaseException, *, extra: dict | None = None, type_only: bool = False):
+    """The reply for an unexpected exception (see internal_error_response); `web` is injected at registration."""
+    return internal_error_response(web, logger, operation, error, extra=extra, type_only=type_only)
+
+
+def _invalid_parameter(name: str):
+    return _error_response(f"Parameter '{name}' must be an integer", status=400, code="invalid_parameter")
 
 
 def _local_llm_auth_placeholder() -> str:
@@ -175,12 +184,16 @@ def register_api_routes(context: dict) -> None:
         """
         try:
             data = await request.json()
+        except Exception:
+            return _error_response("Invalid JSON", status=400, code="invalid_json")
+
+        try:
             if "language" in data:
                 set_language(data["language"])
                 return web.json_response({"success": True, "language": data["language"]})
             return _error_response("Missing language parameter", status=400, code="missing_language")
         except Exception as e:
-            return _error_response(str(e), status=500)
+            return _internal_error("Set language API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/ui_text")
     async def api_get_ui_text(request):
@@ -244,7 +257,7 @@ def register_api_routes(context: dict) -> None:
                 "meta": _get_doctor_meta(),
             })
         except Exception as e:
-            return _error_response(str(e), status=500)
+            return _internal_error("UI text API", e)
 
     @server.PromptServer.instance.routes.post("/doctor/analyze")
     async def api_analyze_error(request):
@@ -1084,7 +1097,7 @@ def register_api_routes(context: dict) -> None:
             success = clear_analysis_history()
             return web.json_response({"success": success})
         except Exception as e:
-            return _error_response(str(e), status=500)
+            return _internal_error("Clear history API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/provider_defaults")
     async def api_get_provider_defaults(request):
@@ -1127,8 +1140,7 @@ def register_api_routes(context: dict) -> None:
                 "store": {"state": get_secret_store().get_state()},
             })
         except Exception as e:
-            logger.error(f"Secrets status API error: {e}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Secrets status API", e, type_only=True)
 
     @server.PromptServer.instance.routes.put("/doctor/secrets")
     async def api_secrets_put(request):
@@ -1164,8 +1176,7 @@ def register_api_routes(context: dict) -> None:
             logger.warning(f"Secrets put refused: store {locked.state}")
             return _error_response(str(locked), status=409, code=STORE_LOCKED_ERROR_CODE, extra={"state": locked.state})
         except Exception as e:
-            logger.error(f"Secrets put API error: {e}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Secrets put API", e, type_only=True)
 
     @server.PromptServer.instance.routes.delete("/doctor/secrets/{provider}")
     async def api_secrets_delete(request):
@@ -1199,8 +1210,7 @@ def register_api_routes(context: dict) -> None:
             logger.warning(f"Secrets delete refused: store {locked.state}")
             return _error_response(str(locked), status=409, code=STORE_LOCKED_ERROR_CODE, extra={"state": locked.state})
         except Exception as e:
-            logger.error(f"Secrets delete API error: {e}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Secrets delete API", e, type_only=True)
 
     @server.PromptServer.instance.routes.post("/doctor/verify_key")
     async def api_verify_key(request):
@@ -1434,7 +1444,10 @@ def register_api_routes(context: dict) -> None:
         try:
             from .statistics import StatisticsCalculator
 
-            time_range_days = int(request.query.get("time_range_days", 30))
+            try:
+                time_range_days = int(request.query.get("time_range_days", 30))
+            except ValueError:
+                return _invalid_parameter("time_range_days")
 
             # Get history from SmartLogger
             history = get_analysis_history()
@@ -1449,10 +1462,9 @@ def register_api_routes(context: dict) -> None:
                 "statistics": statistics
             })
         except Exception as e:
-            logger.error(f"Statistics API error: {str(e)}")
-            return _error_response(
-                str(e),
-                status=500,
+            return _internal_error(
+                "Statistics API",
+                e,
                 extra={
                     "statistics": {
                     "total_errors": 0,
@@ -1492,8 +1504,7 @@ def register_api_routes(context: dict) -> None:
             else:
                 return _error_response("Failed to clear history", status=500, code="clear_history_failed")
         except Exception as e:
-            logger.error(f"Statistics reset API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Statistics reset API", e)
 
     @server.PromptServer.instance.routes.post("/doctor/mark_resolved")
     async def api_mark_error_resolved(request):
@@ -1536,8 +1547,7 @@ def register_api_routes(context: dict) -> None:
             return _error_response("Timestamp not found", status=404, code="not_found")
 
         except Exception as e:
-            logger.error(f"Mark resolved API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Mark resolved API", e)
 
     # ---- F16: Quick Community Feedback (GitHub PR) ----
 
@@ -1563,8 +1573,7 @@ def register_api_routes(context: dict) -> None:
                 extra={"field_errors": getattr(e, "field_errors", {}) or {}},
             )
         except Exception as e:
-            logger.error(f"Feedback preview API error: {e}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Feedback preview API", e)
 
     @server.PromptServer.instance.routes.post("/doctor/feedback/submit")
     async def api_feedback_submit(request):
@@ -1610,9 +1619,16 @@ def register_api_routes(context: dict) -> None:
                 code="validation_error",
                 extra={"field_errors": getattr(e, "field_errors", {}) or {}},
             )
+        except GitHubNotConfiguredError:
+            logger.warning("Feedback submit refused: DOCTOR_GITHUB_TOKEN is not configured")
+            return _error_response(
+                "DOCTOR_GITHUB_TOKEN is not configured on the server", status=500, code="github_not_configured"
+            )
+        except GitHubRequestError as e:
+            logger.error(f"Feedback submit refused by GitHub: {e.log_detail}")
+            return _error_response(f"GitHub refused the request (HTTP {e.status})", status=500, code="github_error")
         except Exception as e:
-            logger.error(f"Feedback submit API error: {e}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Feedback submit API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/health")
     async def api_health(request):
@@ -1640,8 +1656,7 @@ def register_api_routes(context: dict) -> None:
             }
             return web.json_response({"success": True, "health": payload})
         except Exception as e:
-            logger.error(f"Health API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Health API", e)
 
     # ---- S3: Telemetry API Endpoints ----
     from .telemetry import get_telemetry_store
@@ -1666,8 +1681,7 @@ def register_api_routes(context: dict) -> None:
                 "upload_destination": None,  # Phase 1-3: local only
             })
         except Exception as e:
-            logger.error(f"Telemetry status API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Telemetry status API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/telemetry/buffer")
     async def api_telemetry_buffer(request):
@@ -1684,8 +1698,7 @@ def register_api_routes(context: dict) -> None:
                 "count": len(events),
             })
         except Exception as e:
-            logger.error(f"Telemetry buffer API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Telemetry buffer API", e)
 
     @server.PromptServer.instance.routes.post("/doctor/telemetry/track")
     async def api_telemetry_track(request):
@@ -1721,6 +1734,9 @@ def register_api_routes(context: dict) -> None:
             except Exception:
                 return _error_response("Invalid JSON", status=400, code="invalid_json")
 
+            if not isinstance(data, dict):
+                return _error_response("Invalid JSON", status=400, code="invalid_json")
+
             # Security: Reject unexpected fields
             allowed_fields = {"category", "action", "label", "value"}
             if set(data.keys()) - allowed_fields:
@@ -1732,8 +1748,7 @@ def register_api_routes(context: dict) -> None:
 
             return web.json_response({"success": success, "message": message})
         except Exception as e:
-            logger.error(f"Telemetry track API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Telemetry track API", e)
 
     @server.PromptServer.instance.routes.post("/doctor/telemetry/clear")
     async def api_telemetry_clear(request):
@@ -1758,8 +1773,7 @@ def register_api_routes(context: dict) -> None:
             store.clear()
             return web.json_response({"success": True, "message": "Buffer cleared"})
         except Exception as e:
-            logger.error(f"Telemetry clear API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Telemetry clear API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/telemetry/export")
     async def api_telemetry_export(request):
@@ -1779,8 +1793,7 @@ def register_api_routes(context: dict) -> None:
                 }
             )
         except Exception as e:
-            logger.error(f"Telemetry export API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Telemetry export API", e)
 
     @server.PromptServer.instance.routes.post("/doctor/telemetry/toggle")
     async def api_telemetry_toggle(request):
@@ -1811,8 +1824,7 @@ def register_api_routes(context: dict) -> None:
                 "message": "Telemetry enabled" if store.enabled else "Telemetry disabled"
             })
         except Exception as e:
-            logger.error(f"Telemetry toggle API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Telemetry toggle API", e)
 
     # ---- API Routes (R20) ----
     try:
@@ -1875,7 +1887,10 @@ def register_api_routes(context: dict) -> None:
         """
         try:
             data = await request.json()
+        except Exception:
+            return _error_response("Invalid JSON", status=400, code="invalid_json")
 
+        try:
             # Parse request
             check_request = HealthCheckRequest.from_dict(data)
 
@@ -1903,8 +1918,7 @@ def register_api_routes(context: dict) -> None:
                 "report": store.merge_report(report.to_dict()),
             })
         except Exception as e:
-            logger.error(f"Health check API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Health check API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/health_report")
     async def api_health_report(request):
@@ -1944,8 +1958,7 @@ def register_api_routes(context: dict) -> None:
                 "message": "No report available",
             })
         except Exception as e:
-            logger.error(f"Health report API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Health report API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/health_history")
     async def api_health_history(request):
@@ -1955,8 +1968,13 @@ def register_api_routes(context: dict) -> None:
         Returns: List of report metadata (no heavy payload)
         """
         try:
-            limit = int(request.query.get("limit", "50"))
-            offset = int(request.query.get("offset", "0"))
+            values = {}
+            for name, default in (("limit", "50"), ("offset", "0")):
+                try:
+                    values[name] = int(request.query.get(name, default))
+                except ValueError:
+                    return _invalid_parameter(name)
+            limit, offset = values["limit"], values["offset"]
 
             # Clamp values
             limit = max(1, min(100, limit))
@@ -1971,8 +1989,7 @@ def register_api_routes(context: dict) -> None:
                 "count": len(history),
             })
         except Exception as e:
-            logger.error(f"Health history API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Health history API", e)
 
     @server.PromptServer.instance.routes.post("/doctor/health_ack")
     async def api_health_ack(request):
@@ -2019,7 +2036,6 @@ def register_api_routes(context: dict) -> None:
             else:
                 return _error_response("Issue not found", status=404, code="not_found")
         except Exception as e:
-            logger.error(f"Health ack API error: {str(e)}")
-            return _error_response(str(e), status=500)
+            return _internal_error("Health ack API", e)
 
     _print_registered_routes(_startup_print)

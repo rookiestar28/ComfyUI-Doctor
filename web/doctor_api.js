@@ -2,6 +2,7 @@
  * API Wrapper for ComfyUI-Doctor
  */
 import { doctorFetch } from "./utils/doctor_http.js";
+import { requestErrorMessage } from "./utils/api_error_text.js";
 
 export const DoctorAPI = {
     /**
@@ -50,7 +51,7 @@ export const DoctorAPI = {
 
             if (!response.ok) {
                 const err = await response.json();
-                throw new Error(err.error || `HTTP ${response.status}`);
+                throw new Error(requestErrorMessage(err, `HTTP ${response.status}`));
             }
             return await response.json();
         } catch (error) {
@@ -104,7 +105,7 @@ export const DoctorAPI = {
 
             if (!response.ok) {
                 const err = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
-                throw new Error(err.error || `HTTP ${response.status}`);
+                throw new Error(requestErrorMessage(err, `HTTP ${response.status}`));
             }
 
             const reader = response.body.getReader();
@@ -160,7 +161,7 @@ export const DoctorAPI = {
             const response = await doctorFetch(`/doctor/statistics?time_range_days=${timeRangeDays}`);
             if (!response.ok) {
                 const err = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
-                throw new Error(err.error || `HTTP ${response.status}`);
+                throw new Error(requestErrorMessage(err, `HTTP ${response.status}`));
             }
             return await response.json();
         } catch (error) {
@@ -168,6 +169,7 @@ export const DoctorAPI = {
             return {
                 success: false,
                 error: error.message,
+                message: error.message,
                 statistics: {
                     total_errors: 0,
                     pattern_frequency: {},

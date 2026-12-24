@@ -34,6 +34,13 @@ JSON error responses use a consistent envelope:
 
 Some endpoint-specific failure payloads may include additional fields such as `models`, `is_local`, `field_errors`, or `statistics`; existing success payloads keep their documented shapes.
 
+`error` is a machine code on most replies; show `message` to people.
+
+- An unexpected server error answers `500` with `error: "internal_error"` and a fixed `message`. The cause is only in the ComfyUI server log.
+- A request body that is not valid JSON answers `400` with `invalid_json`; so does a `/doctor/telemetry/track` body that is no object.
+- A `time_range_days`, `limit` or `offset` that is no integer answers `400` with `invalid_parameter`.
+- Feedback submission answers `github_not_configured` without a server token, and `github_error` (naming the HTTP status only) when GitHub refuses.
+
 Denied writes use:
 
 - `401` for missing or invalid token authorization.

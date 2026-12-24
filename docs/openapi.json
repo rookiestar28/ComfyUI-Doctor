@@ -454,6 +454,9 @@
           "200": {
             "$ref": "#/components/responses/JsonObject"
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "500": {
             "$ref": "#/components/responses/Error"
           }
@@ -931,6 +934,9 @@
           "200": {
             "$ref": "#/components/responses/JsonObject"
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "409": {
             "$ref": "#/components/responses/Error"
           },
@@ -990,6 +996,9 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/JsonObject"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "500": {
             "$ref": "#/components/responses/Error"

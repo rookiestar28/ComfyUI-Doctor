@@ -9,7 +9,7 @@ import time
 import aiohttp.web as web
 
 from .admin_guard import validate_admin_request
-from .api_response import admin_denied_response, error_response
+from .api_response import admin_denied_response, error_response, internal_error_response
 from . import job_manager
 from .providers import registry as provider_registry
 
@@ -100,8 +100,7 @@ async def api_plugins(request):
         }
         return web.json_response({"success": True, "plugins": payload})
     except Exception as e:
-        logger.error(f"Plugins API error: {str(e)}")
-        return error_response(web, str(e), status=500)
+        return internal_error_response(web, logger, "Plugins API", e)
 
 
 async def api_get_job(request):

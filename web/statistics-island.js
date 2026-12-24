@@ -25,6 +25,7 @@ import { t } from './utils/i18n_fallback.js';
 import { getComfyRootGraph, getDoctorSetting, isDoctorErrorBoundariesEnabled } from './comfyui_frontend_compat.js';
 import { getDominantIntents, hasNoMatchedIntent } from './utils/intent_logic.js';
 import { formatHealthSummary } from './utils/health_summary.js';
+import { describeApiError } from './utils/api_error_text.js';
 import { iconSvg } from './utils/doctor_icons.js';
 import { buildStatsBlocks, formatClock } from './utils/doctor_stats_blocks.js';
 import { splitStatsBlock } from './utils/doctor_stats_markup.js';
@@ -376,7 +377,7 @@ function CommunityFeedbackSection({ uiText, stats }) {
                 setPreviewMeta(null);
                 const details = renderFieldErrors(result?.field_errors);
                 setPreviewOutput(details || '');
-                setStatus({ type: 'error', text: result?.error || uiText?.feedback_preview_failed || 'Preview failed' });
+                setStatus({ type: 'error', text: describeApiError(result, uiText, uiText?.feedback_preview_failed || 'Preview failed') });
             }
         } catch (e) {
             setStatus({ type: 'error', text: e?.message || uiText?.feedback_preview_failed || 'Preview failed' });
@@ -408,7 +409,7 @@ function CommunityFeedbackSection({ uiText, stats }) {
             } else {
                 const details = renderFieldErrors(result?.field_errors);
                 if (details) setPreviewOutput(details);
-                setStatus({ type: 'error', text: result?.message || result?.error || uiText?.feedback_submit_failed || 'Submit failed' });
+                setStatus({ type: 'error', text: describeApiError(result, uiText, uiText?.feedback_submit_failed || 'Submit failed') });
             }
         } catch (e) {
             setStatus({ type: 'error', text: e?.message || uiText?.feedback_submit_failed || 'Submit failed' });
@@ -568,7 +569,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
                 // The backend answers 409 with a code; show the localized sentence, never the raw code.
                 setError(uiText?.diagnostics_busy || 'A diagnostics run is already in progress. Try again in a moment.');
             } else {
-                setError(data.error || 'Failed to run diagnostics');
+                setError(describeApiError(data, uiText, 'Failed to run diagnostics'));
             }
         } catch (e) {
             setError(e.message || 'Failed to run diagnostics');
@@ -790,8 +791,8 @@ function TrustHealthSection({ uiText }) {
             // Both requests go out together and both states are set in the same turn (one render), so the health line never
             // changes before the plugin list is there.
             const [healthRes, pluginsRes] = await Promise.all([DoctorAPI.getHealth(), DoctorAPI.getPluginsReport()]);
-            setHealthData(healthRes?.success ? healthRes.health : { error: healthRes?.error || 'Failed' });
-            setPluginsData(pluginsRes?.success ? pluginsRes.plugins : { error: pluginsRes?.error || 'Failed' });
+            setHealthData(healthRes?.success ? healthRes.health : { error: describeApiError(healthRes, uiText, 'Failed') });
+            setPluginsData(pluginsRes?.success ? pluginsRes.plugins : { error: describeApiError(pluginsRes, uiText, 'Failed') });
         } catch (e) {
             setHealthData({ error: e?.message || 'error' });
             setPluginsData(null);
@@ -1037,7 +1038,7 @@ function StatisticsIsland({ uiText }) {
             setError(null);
             setUpdatedAt(new Date());
         } else {
-            setError(result.error || 'Failed to load');
+            setError(describeApiError(result, text, 'Failed to load'));
         }
         setLoading(false);
     };

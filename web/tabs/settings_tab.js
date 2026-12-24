@@ -5,6 +5,7 @@ import { getRuntimeApiKey, setRuntimeApiKey } from "../llm_key_store.js";
 import { SUPPORTED_LANGUAGES, getDoctorRuntimeSettings, getDoctorSetting, isDoctorEnabled, setDoctorSetting } from "../comfyui_frontend_compat.js";
 import { LLM_PROVIDER_OPTIONS } from "../llm_provider_quick_switch.js";
 import { DESTINATION_NOT_ALLOWED, describeLlmError } from "../utils/llm_error_text.js";
+import { describeApiError } from "../utils/api_error_text.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
 import { iconSvg } from "../utils/doctor_icons.js";
 
@@ -570,7 +571,7 @@ export function render(container) {
                 renderStoreStateNotice(null);
                 replaceWithPlainText(
                     keystoreGrid,
-                    `Failed: ${result.error || result.message || 'unknown'}`,
+                    `Failed: ${describeApiError(result, doctorUI?.uiText, 'unknown')}`,
                     { tagName: 'div', className: 'doctor-settings-meta doctor-settings-meta--error' }
                 );
             }
@@ -612,7 +613,7 @@ export function render(container) {
                 renderStoreStateNotice(result.state);
                 renderKeystoreStatus(say('keystore_save_failed', 'Save failed'), 'error');
             } else {
-                renderKeystoreStatus(result.error || result.message || say('keystore_save_failed', 'Save failed'), 'error');
+                renderKeystoreStatus(describeApiError(result, doctorUI?.uiText, say('keystore_save_failed', 'Save failed')), 'error');
             }
         } catch (e) {
             renderKeystoreStatus(e?.message ?? e, 'error');
@@ -639,7 +640,7 @@ export function render(container) {
                 renderStoreStateNotice(result.state);
                 renderKeystoreStatus(say('keystore_delete_failed', 'Delete failed'), 'error');
             } else {
-                renderKeystoreStatus(result.error || result.message || say('keystore_delete_failed', 'Delete failed'), 'error');
+                renderKeystoreStatus(describeApiError(result, doctorUI?.uiText, say('keystore_delete_failed', 'Delete failed')), 'error');
             }
         } catch (e) {
             renderKeystoreStatus(e?.message ?? e, 'error');

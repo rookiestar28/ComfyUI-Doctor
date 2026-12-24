@@ -69,15 +69,18 @@ class AnalysisPipeline:
                 error_msg = f"Stage {stage_name} failed: {str(e)}"
                 logger.error(error_msg, exc_info=True)
 
+                # CRITICAL: analysis metadata is returned by open routes (last analysis, history), so it names
+                # the exception type only. The text, which can hold local paths, is in the log line above.
+                error_type = type(e).__name__
                 stage_errors.append({
                     "stage_id": stage_id,
-                    "error": str(e),
+                    "error": error_type,
                 })
                 pipeline_status = "failed"
 
                 # Record stage failure in metadata (legacy key)
                 meta_key = f"stage_error_{stage_name}"
-                context.add_metadata(meta_key, str(e))
+                context.add_metadata(meta_key, error_type)
                 
                 # Optional: Add trace to system info if needed for debugging
                 # context.system_info[f"{stage_name}_traceback"] = traceback.format_exc()

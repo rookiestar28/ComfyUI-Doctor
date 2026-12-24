@@ -49,5 +49,6 @@ def test_pipeline_marks_failed_on_exception():
     pipeline.run(ctx)
 
     assert ctx.metadata["pipeline_status"] == "failed"
-    assert ctx.metadata["stage_errors"][0]["error"] == "boom"
+    assert ctx.metadata["stage_errors"][0]["error"] == "RuntimeError"
+    assert "boom" not in repr(ctx.metadata)
 

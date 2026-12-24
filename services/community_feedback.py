@@ -49,6 +49,20 @@ class FeedbackValidationError(ValueError):
         self.field_errors = field_errors or {}
 
 
+class GitHubNotConfiguredError(RuntimeError):
+    """The server has no GitHub token, so no pull request can be opened."""
+
+
+class GitHubRequestError(RuntimeError):
+    """GitHub answered with an unexpected status. The reply to the caller carries the status number only."""
+
+    def __init__(self, status: int, log_detail: str):
+        super().__init__(f"GitHub request failed with HTTP {status}")
+        self.status = status
+        #: Sanitized text for the server log. Never put it into a reply.
+        self.log_detail = log_detail
+
+
 @dataclass
 class GitHubFeedbackConfig:
     token: str
@@ -348,12 +362,21 @@ class GitHubPRClient:
         url = f"{self.config.api_base.rstrip('/')}{path}"
         # IMPORTANT: never follow redirects; a 3xx would carry the Bearer token to another host.
         async with self._session.request(method, url, json=body, allow_redirects=False) as resp:
-            data = await resp.json(content_type=None)
+            # IMPORTANT: check the status before parsing. A redirect or an HTML error page is no JSON, and
+            # parsing first would raise a decode error that hides which status GitHub answered.
             if resp.status not in expected:
+                try:
+                    data = await resp.json(content_type=None)
+                except (ValueError, aiohttp.ClientError):
+                    data = None
                 message = ""
                 if isinstance(data, dict):
                     message = str(data.get("message") or data.get("error") or "")
-                raise RuntimeError(f"GitHub API {method} {path} failed ({resp.status}): {message or data}")
+                detail = _sanitize_string(
+                    PIISanitizer(SanitizationLevel.STRICT), f"{method} {path}: {message}", max_len=500
+                )
+                raise GitHubRequestError(resp.status, f"HTTP {resp.status} {detail}")
+            data = await resp.json(content_type=None)
             if not isinstance(data, dict):
                 raise RuntimeError(f"Unexpected GitHub API response type for {method} {path}")
             return data
@@ -483,7 +506,7 @@ async def submit_feedback(
     """
     github_config = github_config or GitHubFeedbackConfig.from_env()
     if not github_config.ready:
-        raise RuntimeError("DOCTOR_GITHUB_TOKEN is not configured")
+        raise GitHubNotConfiguredError("DOCTOR_GITHUB_TOKEN is not configured")
 
     preview_result = build_feedback_preview(payload, github_config=github_config)
     stats_payload = preview_result["preview"].get("stats_snapshot") if preview_result.get("include_stats") else None

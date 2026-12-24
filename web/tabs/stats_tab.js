@@ -10,6 +10,7 @@ import { isPreactEnabled } from "../preact-loader.js";
 import { DoctorAPI } from "../doctor_api.js";
 import { doctorFetch } from "../utils/doctor_http.js";
 import { formatHealthSummary } from "../utils/health_summary.js";
+import { describeApiError } from "../utils/api_error_text.js";
 import { judgeSanitizerUrl } from "../doctor_rendering.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
 import { iconSvg } from "../utils/doctor_icons.js";
@@ -412,7 +413,7 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
                 }
             } else {
                 if (previewOutput) previewOutput.textContent = JSON.stringify(result?.field_errors || result || {}, null, 2);
-                setStatus(result?.error || say('feedback_preview_failed', 'Preview failed'), 'error');
+                setStatus(describeApiError(result, doctorUI?.uiText, say('feedback_preview_failed', 'Preview failed')), 'error');
             }
         } catch (e) {
             setStatus(e?.message || say('feedback_preview_failed', 'Preview failed'), 'error');
@@ -442,7 +443,7 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
                 if (previewOutput && result.preview) previewOutput.textContent = JSON.stringify(result.preview, null, 2);
             } else {
                 if (previewOutput) previewOutput.textContent = JSON.stringify(result?.field_errors || result || {}, null, 2);
-                setStatus(result?.message || result?.error || say('feedback_submit_failed', 'Submit failed'), 'error');
+                setStatus(describeApiError(result, doctorUI?.uiText, say('feedback_submit_failed', 'Submit failed')), 'error');
             }
         } catch (e) {
             setStatus(e?.message || say('feedback_submit_failed', 'Submit failed'), 'error');
@@ -529,7 +530,7 @@ function setupTrustHealthHandlers(container, doctorUI) {
                 output.appendChild(node('div', 'doctor-stats-hint', 'Trust counts: ' + (Object.entries(trustCounts).map(([k, v]) => k + '=' + v).join(', ') || 'none')));
             }
         } else if (pluginsRes) {
-            output.textContent = 'Plugins: ' + (pluginsRes.error || 'Failed to load /doctor/plugins');
+            output.textContent = 'Plugins: ' + describeApiError(pluginsRes, doctorUI?.uiText, 'Failed to load /doctor/plugins');
         }
         row.append(node('span', 'doctor-stats-label', sayOf(doctorUI, 'trust_row_plugins', 'Plugin trust report')), output);
         return row;
@@ -557,7 +558,7 @@ function setupTrustHealthHandlers(container, doctorUI) {
             if (healthRes?.success && healthRes.health) {
                 showRows(healthRes.health, formatHealthSummary(healthRes.health), pluginsRes);
             } else {
-                const failed = { error: healthRes?.error || 'Failed to load /doctor/health' };
+                const failed = { error: describeApiError(healthRes, doctorUI?.uiText, 'Failed to load /doctor/health') };
                 showRows(failed, formatHealthSummary(failed), pluginsRes);
             }
         } catch (e) {
