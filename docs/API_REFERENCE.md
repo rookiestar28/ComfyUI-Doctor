@@ -50,7 +50,7 @@ Denied writes use:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/debugger/last_analysis` | Return current Doctor status, latest error, suggestion, language, and node context when available. |
+| `GET` | `/debugger/last_analysis` | Return current Doctor status, latest error, suggestion, language, and node context when available. `log_path` needs admin authorization and is `null` without it. |
 | `GET` | `/debugger/history` | Return recent error-analysis history. |
 | `POST` | `/debugger/set_language` | Change the suggestion language. |
 | `POST` | `/debugger/clear_history` | Clear recorded error history. Needs admin authorization, like `/doctor/statistics/reset`. |
@@ -118,8 +118,13 @@ When the complete reply contains a fenced `json` block with a `fixes` list in wh
 | `POST` | `/doctor/mark_resolved` | Mark the latest matching error as resolved, unresolved, or ignored. |
 | `POST` | `/doctor/feedback/preview` | Build and sanitize a community feedback preview. |
 | `POST` | `/doctor/feedback/submit` | Submit sanitized feedback through the configured GitHub flow. |
-| `GET` | `/doctor/health` | Return Doctor runtime health, path diagnostics, and bounded nonfatal host advisories. |
+| `GET` | `/doctor/health` | Return Doctor runtime health, path diagnostics, and bounded nonfatal host advisories. Path values need admin authorization. |
 | `GET` | `/doctor/plugins` | Return scan-only plugin trust information. |
+
+Both routes are open. Local path values go only to callers that pass the admin check (see
+[Admin Guard](CONFIGURATION_SECURITY.md#admin-guard)): without it `health.storage.data_dir`, the path fields of
+`health.storage.path_diagnostics` and `log_path` are `null`, and `health.storage.paths_hidden` is `true`. The error
+text and suggestion of an analysis can still name the files of the failure.
 
 Path diagnostics in `/doctor/health` report runtime identity separately from
 storage evidence. For example, a managed Desktop runtime can report

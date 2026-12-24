@@ -122,6 +122,11 @@ Provider handling is centralized for OpenAI-compatible APIs, Anthropic, and Olla
 
 Write-sensitive endpoints are admin-gated.
 
+`/doctor/health` and `/debugger/last_analysis` stay open, but their local path values (data directory, Python
+executable, host folders, log file) are shown only to callers that pass the same check. Two limits: the error text
+of an analysis and of the history can name the files of the failure, and behind a same-machine proxy without a
+required token remote callers look local.
+
 Admin modes:
 
 - Desktop loopback convenience mode: if no admin token is configured, local loopback requests are allowed for single-user desktop convenience.

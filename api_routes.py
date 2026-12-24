@@ -39,6 +39,7 @@ from .services.outbound_policy import (
 from .services.secret_store import STORE_LOCKED_ERROR_CODE, SecretStoreLockedError
 from .terminal_output import emit_doctor_log
 from .services.api_response import INTERNAL_ERROR_MESSAGE, internal_error_response
+from .services.path_visibility import visible_path_diagnostics
 
 logger = logging.getLogger("ComfyUI-Doctor-API")
 
@@ -159,9 +160,11 @@ def register_api_routes(context: dict) -> None:
             JSON with status, log_path, last error details, and suggestion.
         """
         analysis = get_last_analysis()
+        # The route stays open (the sidebar polls it), so a refusal is no error: only the path is withheld.
+        paths_allowed, _, _ = validate_admin_request(request)
         return web.json_response({
             "status": "running",
-            "log_path": log_path,
+            "log_path": log_path if paths_allowed else None,
             "language": get_language(),
             "supported_languages": SUPPORTED_LANGUAGES,
             "last_error": analysis.get("error"),
@@ -1639,14 +1642,17 @@ def register_api_routes(context: dict) -> None:
         try:
             last_analysis = get_last_analysis()
             analysis_meta = last_analysis.get("analysis_metadata") or {}
+            # IMPORTANT: the route stays open; local paths go to callers that pass the admin check only.
+            paths_allowed, _, _ = validate_admin_request(request)
             payload = {
                 "logger": get_logger_metrics(),
                 "dynamic_vram_advisory": get_dynamic_vram_advisory(),
                 "ssrf": get_ssrf_metrics(),
                 "storage": {
-                    "data_dir": get_doctor_data_dir(),
+                    "data_dir": get_doctor_data_dir() if paths_allowed else None,
                     "history_size_bytes": getattr(CONFIG, "history_size_bytes", 0),
-                    "path_diagnostics": get_path_diagnostics(),
+                    "path_diagnostics": visible_path_diagnostics(get_path_diagnostics(), allowed=paths_allowed),
+                    "paths_hidden": not paths_allowed,
                 },
                 "outbound_proxy": SessionManager.get_proxy_diagnostics(),
                 "last_analysis": {
