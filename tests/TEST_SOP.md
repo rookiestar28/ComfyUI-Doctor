@@ -374,7 +374,7 @@ PRE_COMMIT_HOME=/tmp/pre-commit-cache pre-commit run --all-files --show-diff-on-
 **`npm test` fails before Playwright starts with a JS syntax error**
 
 - The shell is using the wrong Node runtime for `scripts/preflight-js.mjs`.
-- In WSL/non-interactive shells, run `source ~/.nvm/nvm.sh && nvm use 18`, confirm `node -v` is within `>=18 <26`, then rerun the E2E stage.
+- In WSL/non-interactive shells, run `source ~/.nvm/nvm.sh && nvm use 24`, confirm `node -v` reports 24.x (`npm test` and the full gate both accept it), then rerun the E2E stage.
 
 **Host-like package/startup validation fails**
 
