@@ -12,6 +12,8 @@ Plugins are **disabled by default** and will only be imported when all of the fo
 4. The plugin passes filesystem hardening checks (containment, symlink policy, size/scan limits)
 5. (Optional) If `plugin_signature_required=true`, the manifest includes a valid HMAC signature
 
+A key in `config.json` that Doctor does not know (a misspelling, for example) is ignored and named in a warning in the ComfyUI log; the other settings apply. Community plugins stay disabled while such a key is present, so that a misspelled safety setting cannot be skipped unnoticed.
+
 ## How to Create a Plugin
 
 1. Create a Python file in `pipeline/plugins/community/` (e.g., `my_check.py`).
