@@ -29,7 +29,7 @@ The backend is organized around a small entry point and focused service modules:
 | Area | Primary files | Responsibility |
 | --- | --- | --- |
 | Package entry | `__init__.py`, `nodes.py`, `prestartup_script.py` | ComfyUI loading, node export, startup logging |
-| API routes | `api_routes.py`, `services/routes.py` | PromptServer HTTP route registration and route handlers |
+| API routes | `api_routes.py`, `api_handlers/`, `services/routes.py` | PromptServer HTTP route registration (`api_routes.py`) and route handlers |
 | Analysis | `analyzer.py`, `pattern_loader.py`, `pipeline/`, `services/prompt_helpers.py` | Error categorization, pattern matching, prompt construction |
 | LLM | `llm_client.py`, `session_manager.py`, `services/llm_provider_adapters.py`, `services/outbound_policy.py`, `services/llm/` | Provider requests, approved destinations and connect-time address checks, retry, proxy policy, rate/concurrency limits |
 | Security | `security.py`, `outbound.py`, `sanitizer.py`, `services/security/` | SSRF checks, outbound sanitization, admin guard, error envelopes |
@@ -43,7 +43,7 @@ The domain packages under `services/llm/`, `services/security/`, `services/infra
 
 ## API Surface
 
-`api_routes.py` registers the main Doctor and debugger endpoints. Smaller service-owned handlers live in `services/routes.py` and are attached by `api_routes.py`.
+`api_routes.py` only wires the routes together. The Doctor and debugger handlers live in `api_handlers/`, one module per domain, each with a `register(routes, deps)` function; what exists only at start (the host's web modules and a few values from `__init__.py`) is passed in one frozen `RouteDependencies` object. The replies, messages and destination check the modules share are in `api_handlers/common.py`. Smaller service-owned handlers live in `services/routes.py` and are attached by `api_routes.py`.
 
 The public API groups are:
 

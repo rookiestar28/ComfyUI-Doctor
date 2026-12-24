@@ -41,7 +41,7 @@ Start with these public docs:
 Key source areas:
 
 - `__init__.py`, `prestartup_script.py`, and `nodes.py` handle ComfyUI package loading.
-- `api_routes.py` and `services/routes.py` register and implement HTTP routes.
+- `api_routes.py` wires the HTTP routes; `api_handlers/` (one module per domain) and `services/routes.py` implement them. A new route goes into its domain module and its `register` function.
 - `services/llm/`, `services/security/`, `services/infra/`, and `services/community/` provide stable service-domain entry points.
 - `web/` contains the ComfyUI browser extension, sidebar UI, Preact islands, and vanilla fallbacks.
 - `tests/` contains backend, host-load, and Playwright coverage.

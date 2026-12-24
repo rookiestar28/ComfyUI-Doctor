@@ -20,6 +20,7 @@ REQUIRED_SECTIONS = [
 REQUIRED_REFERENCES = [
     "openapi.json",
     "api_routes.py",
+    "api_handlers/",
     "services/llm/",
     "services/security/",
     "services/infra/",

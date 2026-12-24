@@ -68,7 +68,6 @@ from .services.doctor_paths import get_doctor_data_dir, get_path_diagnostics
 from .services.llm_keys import resolve_api_key, get_provider_status
 from .services.secret_store import get_secret_store
 from .services.admin_guard import get_admin_guard_startup_warning, validate_admin_request
-from .services.api_response import admin_denied_response, error_response
 from .services.llm_provider_adapters import get_llm_provider_adapter
 from .services.audit import ActionAudit
 from .services.community_feedback import build_feedback_preview, submit_feedback, GitHubFeedbackConfig, FeedbackValidationError, GitHubNotConfiguredError, GitHubRequestError
@@ -104,16 +103,6 @@ def _close_retry_response(result: RetryResult) -> None:
         resp.close()
     except Exception:
         pass
-
-
-def _admin_denied_response(code: str, message: str):
-    """Standardized admin denial response payload/status for write-sensitive APIs."""
-    return admin_denied_response(web, code, message)
-
-
-def _error_response(message: str, status: int, code: str | None = None, extra: dict | None = None):
-    """Standardized Doctor API error response payload/status."""
-    return error_response(web, message, status, code=code, extra=extra)
 
 
 def _startup_print(message: str = "", level: str = "INFO") -> None:
