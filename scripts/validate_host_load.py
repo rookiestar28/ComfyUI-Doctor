@@ -38,6 +38,7 @@ PACKAGE_MODULES = [
     "api_handlers.telemetry_routes",
     "api_handlers.health_routes",
     "api_handlers.llm_routes",
+    "api_handlers.chat_routes",
     "api_routes",
     "pipeline.orchestrator",
     "pipeline.plugins",

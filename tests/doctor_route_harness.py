@@ -563,7 +563,7 @@ class DoctorRouteHarness:
                 "cache_age_seconds": 0,
             }
 
-        for reader in ("api_handlers.llm_routes", "api_routes"):
+        for reader in ("api_handlers.llm_routes", "api_handlers.chat_routes"):
             self._replace(reader, "llm_request_with_retry", fake_llm_request_with_retry)
             self._replace(reader, "get_system_environment", fake_system_environment)
         if not self._real_session:
