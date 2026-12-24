@@ -35,7 +35,7 @@ Every implementation plan must include the **full test validation procedure** in
 ## Prerequisites
 
 - Python 3.10+ (CI uses 3.10/3.11)
-- Node.js >=18 <26 (CI currently uses Node 18 for focused E2E and Node 20 for security/audit lanes)
+- Node.js 22.12 or newer 22.x, or 24.x, for the full gate, which runs the unit tests and E2E; `npm test` alone runs on >=18 <26 (CI uses Node 24 for unit tests, Node 18 for focused E2E and Node 20 for security/audit lanes)
 - `pre-commit` installed: `python -m pip install pre-commit`
 - Backend test deps available in the same interpreter (`numpy`, `pillow`, `aiohttp`)
 - Frontend deps installed: `npm ci` (the gate uses it; it installs exactly what `package-lock.json` pins and never rewrites it; use `npm install` only when intentionally changing dependencies)
@@ -52,9 +52,9 @@ Every implementation plan must include the **full test validation procedure** in
   - Activate (bash): `source .venv-wsl/bin/activate` (or `.venv/bin/activate`)
   - Activate (pwsh): `.\.venv\Scripts\Activate.ps1`
   - If tests fail due to missing deps in CI parity, rerun in the project venv used by scripts and record that in the implementation record.
-- **Node version must be >=18 <26** before E2E:
+- **Node version must be 22.12+ (22.x) or 24.x** for the full gate (>=18 <26 for `npm test` alone):
   - Verify: `node -v`
-  - If mismatch in WSL, use the Node 18 path specified below. Node 26+ is blocked until validated against Doctor's Playwright harness.
+  - If mismatch in WSL, switch with `nvm` as shown below. `scripts/check_node_version.py` holds the rule; Node 26+ is blocked until validated against Doctor's Playwright harness.
 
 ## Environment Parity Guardrails (CI Safety)
 
@@ -177,7 +177,7 @@ Treat local gate success as "safe to attempt push", not as proof that the remote
 
 ### Optional: One-Command Full Test Scripts (Fastest)
 
-Use these if you want a single command that runs **all required steps** (supply-chain scan, detect-secrets, pre-commit, host-like package/startup validation, unit tests, E2E). These scripts also handle the most common environment issues (Windows cache locks, Black cache, Node >=18 <26).
+Use these if you want a single command that runs **all required steps** (supply-chain scan, detect-secrets, pre-commit, host-like package/startup validation, backend unit tests, frontend unit tests, E2E). These scripts also handle the most common environment issues (Windows cache locks, Black cache) and check the Node version (22.12+ or 24.x).
 Scripts enforce a project-local venv and will bootstrap missing test tooling (`pre-commit`, and `aiohttp` where needed for imports).
 On WSL, scripts prefer `.venv-wsl`; on Windows they use `.venv`.
 If the selected venv exists but is invalid for the current OS/interpreter, rerun via the script so it can recreate that venv.
@@ -202,13 +202,14 @@ Then every `git push` will run:
 bash scripts/pre_push_checks.sh
 ```
 
-`scripts/pre_push_checks.sh` is the CI-parity guard and must include all 6 stages:
+`scripts/pre_push_checks.sh` is the CI-parity guard and must include all 7 stages:
 1) supply-chain dependency and workflow risk scan (`python scripts/check_supply_chain.py --skip-install-trees`)
 2) `detect-secrets`
 3) all `pre-commit` hooks
 4) host-like package/startup validation (`python scripts/validate_host_load.py`)
 5) backend unit tests (`scripts/run_unittests.py --pattern "test_*.py"` or pytest fallback)
-6) frontend E2E (`npm test`)
+6) frontend unit tests (`npm run test:unit`)
+7) frontend E2E (`npm test`)
 
 IMPORTANT:
 - Do not remove stage (1). If pre-push skips the supply-chain scan, dependency/workflow risk drift can reach installation stages.
@@ -268,18 +269,20 @@ The current repository has no `scripts/run_unittests.py`, so the pytest fallback
 1) Frontend E2E (Playwright; CI enforces)
 
 ```bash
-# Ensure you are using Node.js >=18 <26.
+# The full gate needs Node.js 22.12+ (22.x) or 24.x; `npm test` alone runs on >=18 <26.
 node -v
 
-# If you're on WSL and `node -v` is outside >=18 <26, your shell may be picking up
-# the distro Node or an unvalidated future Node runtime.
-# (e.g. `/usr/bin/node`) instead of your user-installed Node. If you use `nvm`, do:
+# If you're on WSL and `node -v` shows another version, your shell may be picking up
+# the distro Node (e.g. `/usr/bin/node`) instead of your user-installed Node. If you use `nvm`, do:
 #   source ~/.nvm/nvm.sh
-#   nvm use 18.20.8
+#   nvm use 24
 # Then re-check:
 #   node -v
 #
 # IMPORTANT: run `npm ci` with the same Node version you use for `npm test`.
+
+# Frontend unit tests (Vitest)
+npm run test:unit
 
 # One-time browser install (recommended)
 npx playwright install chromium
@@ -434,7 +437,7 @@ If all touched files are documentation/planning text only and no code, tests, sc
 - Keep the Python interpreter consistent across all commands.
 - Prefer a project-local virtual environment: `.venv` on Windows and `.venv-wsl` on WSL/Linux when the repo supports dual-OS validation.
 - Do not mix global and venv-installed `pre-commit` accidentally.
-- Node.js must be >=18 <26 before running frontend/E2E tests.
+- Node.js must be 22.12+ (22.x) or 24.x before running the full gate; `npm test` alone runs on >=18 <26.
 - On Windows, prefer repo-local `PRE_COMMIT_HOME` to avoid cache lock issues.
 - On WSL, if `python` is missing but `python3` exists, create a local shim before running Playwright or harness commands.
 - If pre-commit modifies files, review/stage/commit those changes and rerun hooks until clean.

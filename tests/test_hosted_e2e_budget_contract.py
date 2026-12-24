@@ -27,7 +27,7 @@ def _jobs(text: str) -> dict[str, str]:
 def _budget_failures(text: str, budget: dict) -> list[str]:
     failures = []
     jobs = _jobs(text)
-    playwright_jobs = {name: job for name, job in jobs.items() if re.search(r"run: npm (test|run test:)", job)}
+    playwright_jobs = {name: job for name, job in jobs.items() if re.search(r"run: npm (test\b|run test:(?!unit\b))", job)}
     if REQUIRED_JOB not in playwright_jobs:
         return [f"{REQUIRED_JOB} does not run the E2E suite"]
 

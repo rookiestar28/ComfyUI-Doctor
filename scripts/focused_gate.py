@@ -10,7 +10,9 @@ Mirrors: .github/workflows/focused-regression-gate.yml
 Usage:
   python scripts/focused_gate.py          # Run all focused checks
   python scripts/focused_gate.py --fast   # Python tests only
-  python scripts/focused_gate.py --e2e    # E2E tests only
+  python scripts/focused_gate.py --e2e    # Frontend unit and E2E tests only
+
+The frontend part needs Node.js 22.12 or newer 22.x, or 24.x (scripts/check_node_version.py).
 
 Exit codes:
   0 = All checks passed
@@ -20,6 +22,7 @@ Exit codes:
 """
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -39,18 +42,26 @@ Command = Union[str, Sequence[str]]
 
 def run_command(cmd: Command, cwd=REPO_ROOT, timeout=300):
     """Run a command and return (success, stdout, stderr)."""
+    use_shell = isinstance(cmd, str)
+    if not use_shell:
+        # IMPORTANT: npm and npx are .cmd shims on Windows, which CreateProcess does not find by their bare
+        # name. Resolve the program through PATH instead of switching to shell=True.
+        cmd = [shutil.which(cmd[0]) or cmd[0], *cmd[1:]]
     try:
-        use_shell = isinstance(cmd, str)
         result = subprocess.run(
             cmd,
             cwd=cwd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             shell=use_shell,
         )
         return result.returncode == 0, result.stdout, result.stderr
+    except FileNotFoundError:
+        return False, "", f"Program not found on PATH: {cmd if use_shell else cmd[0]}"
     except subprocess.TimeoutExpired:
         return False, "", f"Command timed out after {timeout}s"
 
@@ -116,7 +127,13 @@ def run_python_gate():
 
 def run_e2e_gate():
     """Run focused E2E regression tests."""
-    print_header("Focused E2E Regression Tests")
+    print_header("Focused Frontend Regression Tests (unit and E2E)")
+
+    success, _, stderr = run_command([sys.executable, str(REPO_ROOT / "scripts" / "check_node_version.py")], timeout=60)
+    if not success:
+        print(f"{RED}FAIL Node.js version{RESET}")
+        print(stderr)
+        return False
 
     if not (REPO_ROOT / "node_modules").exists():
         print(f"{YELLOW}Installing npm dependencies...{RESET}")
@@ -125,6 +142,15 @@ def run_e2e_gate():
             print(f"{RED}FAIL npm ci failed{RESET}")
             print(stderr)
             return False
+
+    print(f"\n{YELLOW}Running unit tests...{RESET}")
+    success, stdout, stderr = run_command(["npm", "run", "test:unit"], timeout=300)
+    if not success:
+        print(f"{RED}FAIL Unit Tests: FAIL{RESET}")
+        print(stdout)
+        print(stderr)
+        return False
+    print(f"{GREEN}PASS Unit Tests: PASS{RESET}")
 
     print(f"{YELLOW}Checking Playwright browsers...{RESET}")
     success, stdout, stderr = run_command(
@@ -181,7 +207,7 @@ def main():
         print("  Dependency policy: PASS")
         print("  Outbound payload safety: PASS")
         print(f"\n{GREEN}Frontend Regression: PASS{RESET}")
-        print("  E2E tests: PASS")
+        print("  Unit and E2E tests: PASS")
         print(f"\n{GREEN}Focused gate is green; run the full TEST_SOP gate before acceptance.{RESET}")
         return 0
 
@@ -189,7 +215,7 @@ def main():
     if not python_passed:
         print(f"{RED}  Python tests: FAIL{RESET}")
     if not e2e_passed:
-        print(f"{RED}  E2E tests: FAIL{RESET}")
+        print(f"{RED}  Frontend tests (unit or E2E): FAIL{RESET}")
     print(f"\n{RED}Please fix the failing checks before pushing.{RESET}")
 
     if not python_passed and not e2e_passed:

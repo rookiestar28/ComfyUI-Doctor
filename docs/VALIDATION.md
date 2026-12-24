@@ -47,14 +47,14 @@ python scripts/validate_host_load.py
 DOCTOR_STATE_DIR="$(pwd)/doctor_state/_local_unit" python -m pytest tests -q
 node -v
 npm ci
+npm run test:unit
 npx playwright install chromium
 npm test
-npm run test:unit
 ```
 
 Windows users can run the equivalent commands from PowerShell with the project `.venv` active.
 
-The backend command is the one the full-gate scripts run. `npm run test:unit` (Vitest, `vitest run tests/unit`) is a separate lane: the full-gate scripts do not run it, so run it by hand after `npm ci`.
+The backend command is the one the full-gate scripts run. After `npm ci` they run `npm run test:unit` (Vitest, `vitest run tests/unit`) and then `npm test`, so they need Node.js 22.12 or newer 22.x, or 24.x.
 
 ## Host Compatibility Lane
 
@@ -160,7 +160,8 @@ npm test
 
 Node 26+ is blocked until Doctor's Playwright harness and package metadata are explicitly validated against that runtime.
 
-Use Node.js 24 for `npm run test:unit` with the current Vitest dependency stack (Vitest 5 itself accepts Node.js 22.12 or newer 22.x, 24, or 26 and later). That lane is not part of the
-full-gate scripts. The broader Node.js 18 through 25 E2E range does not guarantee that every development dependency supports Node 18.
+The full-gate and focused-gate scripts also run `npm run test:unit`, which needs the current Vitest dependency stack. They accept
+Node.js 22.12 or newer 22.x, or 24.x (`scripts/check_node_version.py`), and stop with a message on any other version.
+`npm test` alone still runs E2E on Node.js 18 through 25; that range does not guarantee that every development dependency supports Node 18.
 
 When running under WSL from a mounted Windows path, use a writable temp directory and a `python` shim if only `python3` is available. The full Linux script handles these common cases.

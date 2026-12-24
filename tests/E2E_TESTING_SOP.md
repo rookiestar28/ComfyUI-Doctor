@@ -44,7 +44,7 @@ This SOP is split for two supported environments:
 
 | Item | Version | Notes |
 |------|---------|-------|
-| Node.js | >=18 <26 | Doctor supports Node 18 through 25; Node 26+ is blocked until validated |
+| Node.js | >=18 <26 | Doctor supports Node 18 through 25; Node 26+ is blocked until validated. This range is for E2E alone: the full gate also runs the unit tests and needs 22.12+ (22.x) or 24.x |
 | npm | 9+ | Works with supported Node LTS/current runtimes |
 | Playwright browsers | latest | Installed via `npx playwright install chromium` |
 | ComfyUI backend (optional) | latest | Only needed for `@integration` telemetry tests |

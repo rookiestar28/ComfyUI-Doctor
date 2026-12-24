@@ -7,7 +7,7 @@ Thanks for helping improve ComfyUI-Doctor. This project is a ComfyUI custom node
 Required local tools:
 
 - Python 3.10 or newer
-- Node.js `>=18 <26`
+- Node.js 22.12 or newer 22.x, or 24.x, for the full gate (`npm test` alone runs on `>=18 <26`)
 - npm 9 or newer
 - Git
 
@@ -24,9 +24,9 @@ Use `npm ci` rather than `npm install` so `package-lock.json` is installed as pi
 
 Use one Python interpreter consistently for setup, tests, and validation. On Windows, the repository full-test script uses `.venv` as the project-local environment.
 
-Use Node.js 24 for the current Vitest unit-test dependency stack (`npm run test:unit`, a separate lane that the
-full-gate scripts do not run). The broader Node.js 18 through 25 range above describes the frontend E2E harness; it is
-not a compatibility claim for every dev tool.
+The full-gate scripts run `npm run test:unit` and then `npm test`. The unit tests need the current Vitest stack, so the
+scripts accept Node.js 22.12 or newer 22.x, or 24.x. Running `npm test` alone covers the frontend E2E harness only and
+works on Node.js 18 through 25; that is not a compatibility claim for every dev tool.
 
 ## Repository Orientation
 

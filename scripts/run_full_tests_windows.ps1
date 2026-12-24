@@ -111,17 +111,11 @@ if (-not $SkipE2E) {
         Fail "Node.js is required for E2E but was not found on PATH."
     }
 
-    $NodeVersion = (& node -v).Trim()
-    if ($NodeVersion -notmatch "^v(\d+)") {
-        Fail "Could not parse Node.js version from '$NodeVersion'."
-    }
-
-    $NodeMajor = [int]$Matches[1]
-    if (($NodeMajor -lt 18) -or ($NodeMajor -ge 26)) {
-        Fail "Node.js >=18 <26 is required for E2E. Current: $NodeVersion. Use a Doctor-supported Node runtime from Node 18 through Node 25; Node 26+ is blocked until validated against Doctor's Playwright harness."
-    }
+    # -SkipE2E skips every Node stage, the unit tests included. The version rule lives in one script.
+    Run-Checked "Node.js version" { & $VenvPython scripts/check_node_version.py }
 
     Run-Checked "npm ci" { npm ci }
+    Run-Checked "Frontend unit tests (npm run test:unit)" { npm run test:unit }
     Run-Checked "Install Playwright Chromium" { npx playwright install chromium }
     Run-Checked "Frontend E2E (npm test)" { npm test }
 }

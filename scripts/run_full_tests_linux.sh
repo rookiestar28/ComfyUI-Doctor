@@ -116,12 +116,11 @@ fi
 
 if [[ "$skip_e2e" -eq 0 ]]; then
   command -v node >/dev/null 2>&1 || fail "Node.js is required for E2E but was not found on PATH."
-  node_version="$(node -v)"
-  node_major="$(echo "$node_version" | sed -E 's/^v([0-9]+).*/\1/')"
-  [[ "$node_major" =~ ^[0-9]+$ ]] || fail "Could not parse Node.js version from '$node_version'."
-  (( node_major >= 18 && node_major < 26 )) || fail "Node.js >=18 <26 is required for E2E. Current: $node_version. Use a Doctor-supported Node runtime from Node 18 through Node 25; Node 26+ is blocked until validated against Doctor's Playwright harness."
+  # --skip-e2e skips every Node stage, the unit tests included. The version rule lives in one script.
+  run_step "Node.js version" "$venv_python" scripts/check_node_version.py
 
   run_step "npm ci" npm ci
+  run_step "Frontend unit tests (npm run test:unit)" npm run test:unit
   run_step "Install Playwright Chromium" npx playwright install chromium
   run_step "Frontend E2E (npm test)" npm test
 fi

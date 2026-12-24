@@ -25,6 +25,12 @@ on:
       - 'tests/e2e/**/*.js'
       - 'tests/e2e/ci-budget.json'
       - 'playwright.config.js'
+      - 'tests/unit/**'
+      - 'vitest.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/preflight-js.mjs'
+      - 'scripts/check-e2e-budget.mjs'
       - '.github/workflows/focused-regression-gate.yml'
   pull_request:
     branches:
@@ -48,6 +54,12 @@ on:
       - 'tests/e2e/**/*.js'
       - 'tests/e2e/ci-budget.json'
       - 'playwright.config.js'
+      - 'tests/unit/**'
+      - 'vitest.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/preflight-js.mjs'
+      - 'scripts/check-e2e-budget.mjs'
       - '.github/workflows/focused-regression-gate.yml'
   workflow_dispatch:
     inputs:
@@ -191,6 +203,35 @@ jobs:
           echo "- Sidebar UI: PASS"
           echo "- Integration-tagged E2E: excluded by design"
 
+  focused-unit-gate:
+    name: Focused Frontend Unit Tests (Required)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Supply-chain dependency gate
+        run: |
+          python scripts/check_supply_chain.py --skip-install-trees
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm run test:unit
+
   focused-e2e-integration-optional:
     name: Focused E2E Integration (Optional)
     runs-on: ubuntu-24.04
@@ -258,13 +299,13 @@ jobs:
   focused-gate-complete:
     name: Focused Gate Complete
     runs-on: ubuntu-24.04
-    needs: [focused-python-gate, focused-e2e-gate]
+    needs: [focused-python-gate, focused-e2e-gate, focused-unit-gate]
     if: always()
 
     steps:
       - name: Check gate status
         run: |
-          if [[ "${{ needs.focused-python-gate.result }}" == "success" ]] && [[ "${{ needs.focused-e2e-gate.result }}" == "success" ]]; then
+          if [[ "${{ needs.focused-python-gate.result }}" == "success" ]] && [[ "${{ needs.focused-e2e-gate.result }}" == "success" ]] && [[ "${{ needs.focused-unit-gate.result }}" == "success" ]]; then
             echo "✅ Focused Regression Gate: ALL CHECKS PASSED"
             echo ""
             echo "Security & Governance:"
@@ -275,6 +316,7 @@ jobs:
             echo ""
             echo "Frontend Regression (Required):"
             echo "  ✅ E2E tests (npm test)"
+            echo "  ✅ Unit tests (npm run test:unit)"
             echo ""
             echo "Optional Integration:"
             echo "  ℹ️ E2E integration suite is separate and non-blocking"
@@ -286,6 +328,7 @@ jobs:
             echo ""
             echo "Python Gate: ${{ needs.focused-python-gate.result }}"
             echo "E2E Gate: ${{ needs.focused-e2e-gate.result }}"
+            echo "Unit Gate: ${{ needs.focused-unit-gate.result }}"
             echo ""
             echo "Please fix the failing checks before merging."
             exit 1

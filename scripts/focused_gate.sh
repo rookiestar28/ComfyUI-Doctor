@@ -67,23 +67,34 @@ if [[ "$RUN_PYTHON" == "true" ]]; then
 fi
 
 if [[ "$RUN_E2E" == "true" ]]; then
-    echo -e "\n${BOLD}Focused E2E Regression Tests${NC}"
+    echo -e "\n${BOLD}Focused Frontend Regression Tests (unit and E2E)${NC}"
     echo "============================"
 
-    if [[ ! -d "node_modules" ]]; then
-        echo -e "${YELLOW}Installing npm dependencies...${NC}"
-        npm ci
-    fi
-
-    echo -e "${YELLOW}Checking Playwright browsers...${NC}"
-    npx playwright install chromium --with-deps
-
-    echo -e "\n${YELLOW}Running E2E tests...${NC}"
-    if npm test; then
-        echo -e "${GREEN}PASS E2E Tests: PASS${NC}"
-    else
-        echo -e "${RED}FAIL E2E Tests: FAIL${NC}"
+    # IMPORTANT: a unit failure stops before the browser install and counts as a frontend failure.
+    if ! "$PYTHON_BIN" scripts/check_node_version.py; then
         E2E_PASSED=false
+    else
+        if [[ ! -d "node_modules" ]]; then
+            echo -e "${YELLOW}Installing npm dependencies...${NC}"
+            npm ci
+        fi
+
+        echo -e "${YELLOW}Running unit tests...${NC}"
+        if ! npm run test:unit; then
+            echo -e "${RED}FAIL Unit Tests: FAIL${NC}"
+            E2E_PASSED=false
+        else
+            echo -e "${YELLOW}Checking Playwright browsers...${NC}"
+            npx playwright install chromium --with-deps
+
+            echo -e "\n${YELLOW}Running E2E tests...${NC}"
+            if npm test; then
+                echo -e "${GREEN}PASS E2E Tests: PASS${NC}"
+            else
+                echo -e "${RED}FAIL E2E Tests: FAIL${NC}"
+                E2E_PASSED=false
+            fi
+        fi
     fi
 fi
 
@@ -97,7 +108,7 @@ if [[ "$PYTHON_PASSED" == "true" ]] && [[ "$E2E_PASSED" == "true" ]]; then
 else
     echo -e "${RED}${BOLD}FAIL FOCUSED GATE FAILED${NC}"
     [[ "$PYTHON_PASSED" == "false" ]] && echo -e "${RED}  Python tests: FAIL${NC}"
-    [[ "$E2E_PASSED" == "false" ]] && echo -e "${RED}  E2E tests: FAIL${NC}"
+    [[ "$E2E_PASSED" == "false" ]] && echo -e "${RED}  Frontend tests (unit or E2E): FAIL${NC}"
     echo -e "\n${RED}Please fix the failing checks before pushing.${NC}"
     exit 1
 fi
