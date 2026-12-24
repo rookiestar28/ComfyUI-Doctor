@@ -118,7 +118,7 @@ SILENT: Dict[str, str] = {
     _META + "2": DEFAULT,
     _META + "3": DEFAULT,
     _ROUTE + "api_clear_history | 1": DEFAULT,
-    _ROUTE + "api_secrets_delete | 1": DEFAULT,
+    "api_handlers/secret_routes.py | api_secrets_delete | 1": DEFAULT,
     _ROUTE + "api_reset_statistics | 1": DEFAULT,
     _ROUTE + "api_telemetry_clear | 1": DEFAULT,
     "config.py | _get_config_path_candidates | 1": HOST,

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .api_handlers import (
     feedback_routes,
+    secret_routes,
 )
 from .api_handlers.common import RouteDependencies
 from .services.prompt_helpers import (
@@ -1151,97 +1152,7 @@ def register_api_routes(context: dict) -> None:
             "openrouter": "https://openrouter.ai/api/v1"
         })
 
-    @server.PromptServer.instance.routes.get("/doctor/secrets/status")
-    async def api_secrets_status(request):
-        """
-        Get provider key status without exposing secret values.
-        Admin-gated to prevent leaking configuration sources.
-        """
-        try:
-            # S8: read-only guard — loopback convenience, remote needs token
-            allowed, code, message = validate_admin_request(request)
-            if not allowed:
-                return _admin_denied_response(code, message)
-
-            providers = get_provider_status()
-            return web.json_response({
-                "success": True,
-                "providers": providers,
-                # State name only (ok, empty, locked_key_required, locked_key_mismatch, corrupt).
-                "store": {"state": get_secret_store().get_state()},
-            })
-        except Exception as e:
-            return _internal_error("Secrets status API", e, type_only=True)
-
-    @server.PromptServer.instance.routes.put("/doctor/secrets")
-    async def api_secrets_put(request):
-        """
-        Save a provider secret to server-side secret store.
-        Body: {"provider": "openai|...|generic", "api_key": "...", "admin_token"?: "..."}
-        """
-        try:
-            data = await request.json()
-        except Exception:
-            return _error_response("Invalid JSON", status=400, code="invalid_json")
-
-        allowed, code, message = validate_admin_request(request, payload=data)
-        if not allowed:
-            return _admin_denied_response(code, message)
-
-        provider = (data.get("provider") or "").strip().lower()
-        api_key = (data.get("api_key") or "").strip()
-        if not provider:
-            return _error_response("Missing provider", status=400, code="missing_provider")
-        if not api_key:
-            return _error_response("Missing api_key", status=400, code="missing_api_key")
-
-        valid_providers = {"openai", "anthropic", "deepseek", "groq", "gemini", "xai", "openrouter", "generic"}
-        if provider not in valid_providers:
-            return _error_response("Invalid provider", status=400, code="invalid_provider")
-
-        try:
-            get_secret_store().set_secret(provider, api_key)
-            logger.info(f"Secret saved for provider={provider}")
-            return web.json_response({"success": True, "message": "Secret saved"})
-        except SecretStoreLockedError as locked:
-            logger.warning(f"Secrets put refused: store {locked.state}")
-            return _error_response(str(locked), status=409, code=STORE_LOCKED_ERROR_CODE, extra={"state": locked.state})
-        except Exception as e:
-            return _internal_error("Secrets put API", e, type_only=True)
-
-    @server.PromptServer.instance.routes.delete("/doctor/secrets/{provider}")
-    async def api_secrets_delete(request):
-        """
-        Delete a provider secret from server-side secret store.
-        Auth: admin token in header/body policy handled by admin guard.
-        """
-        provider = (request.match_info.get("provider") or "").strip().lower()
-        if not provider:
-            return _error_response("Missing provider", status=400, code="missing_provider")
-
-        # For DELETE we read optional JSON body if present, but also support headers-only.
-        payload = {}
-        try:
-            if request.can_read_body:
-                payload = await request.json()
-        except Exception:
-            payload = {}
-
-        allowed, code, message = validate_admin_request(request, payload=payload)
-        if not allowed:
-            return _admin_denied_response(code, message)
-
-        try:
-            deleted = get_secret_store().clear_secret(provider)
-            if not deleted:
-                return _error_response("Not found", status=404, code="not_found")
-            logger.info(f"Secret deleted for provider={provider}")
-            return web.json_response({"success": True, "message": "Secret deleted"})
-        except SecretStoreLockedError as locked:
-            logger.warning(f"Secrets delete refused: store {locked.state}")
-            return _error_response(str(locked), status=409, code=STORE_LOCKED_ERROR_CODE, extra={"state": locked.state})
-        except Exception as e:
-            return _internal_error("Secrets delete API", e, type_only=True)
+    secret_routes.register(server.PromptServer.instance.routes, deps)
 
     @server.PromptServer.instance.routes.post("/doctor/verify_key")
     async def api_verify_key(request):

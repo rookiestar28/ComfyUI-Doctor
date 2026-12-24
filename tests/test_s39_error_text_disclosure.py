@@ -102,10 +102,10 @@ SITES = {
     "clear_history": (
         ("POST", "/debugger/clear_history"), _attribute("api_routes", "clear_analysis_history"), None, True,
     ),
-    "secrets_status": (("GET", "/doctor/secrets/status"), _attribute("api_routes", "get_provider_status"), None, False),
-    "secrets_put": (("PUT", "/doctor/secrets"), _attribute("api_routes", "get_secret_store"), None, False),
+    "secrets_status": (("GET", "/doctor/secrets/status"), _attribute("api_handlers.secret_routes", "get_provider_status"), None, False),
+    "secrets_put": (("PUT", "/doctor/secrets"), _attribute("api_handlers.secret_routes", "get_secret_store"), None, False),
     "secrets_delete": (
-        ("DELETE", "/doctor/secrets/{provider}"), _attribute("api_routes", "get_secret_store"), None, False,
+        ("DELETE", "/doctor/secrets/{provider}"), _attribute("api_handlers.secret_routes", "get_secret_store"), None, False,
     ),
     "statistics": (("GET", "/doctor/statistics"), _attribute("api_routes", "get_analysis_history"), None, True),
     "statistics_reset": (
