@@ -33,6 +33,7 @@ PACKAGE_MODULES = [
     "api_handlers.common",
     "api_handlers.feedback_routes",
     "api_handlers.secret_routes",
+    "api_handlers.statistics_routes",
     "api_routes",
     "pipeline.orchestrator",
     "pipeline.plugins",

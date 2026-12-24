@@ -107,9 +107,9 @@ SITES = {
     "secrets_delete": (
         ("DELETE", "/doctor/secrets/{provider}"), _attribute("api_handlers.secret_routes", "get_secret_store"), None, False,
     ),
-    "statistics": (("GET", "/doctor/statistics"), _attribute("api_routes", "get_analysis_history"), None, True),
+    "statistics": (("GET", "/doctor/statistics"), _attribute("api_handlers.statistics_routes", "get_analysis_history"), None, True),
     "statistics_reset": (
-        ("POST", "/doctor/statistics/reset"), _attribute("api_routes", "clear_analysis_history"), None, True,
+        ("POST", "/doctor/statistics/reset"), _attribute("api_handlers.statistics_routes", "clear_analysis_history"), None, True,
     ),
     "mark_resolved": (("POST", "/doctor/mark_resolved"), _attribute("logger", "update_resolution_status"), None, True),
     "feedback_preview": (

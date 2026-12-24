@@ -16,6 +16,7 @@ from pathlib import Path
 from .api_handlers import (
     feedback_routes,
     secret_routes,
+    statistics_routes,
 )
 from .api_handlers.common import RouteDependencies
 from .services.prompt_helpers import (
@@ -1364,134 +1365,7 @@ def register_api_routes(context: dict) -> None:
 
     # ---- F4: Statistics Dashboard API Endpoints ----
 
-    @server.PromptServer.instance.routes.get("/doctor/statistics")
-    async def api_get_statistics(request):
-        """
-        API endpoint to get error statistics for dashboard.
-
-        Query params: ?time_range_days=30 (default: 30)
-
-        Returns: {
-            "success": bool,
-            "statistics": {
-                "total_errors": int,
-                "pattern_frequency": {pattern_id: count},
-                "category_breakdown": {category: count},
-                "top_patterns": [{pattern_id, count, category}],
-                "resolution_rate": {resolved, unresolved, ignored},
-                "trend": {last_24h, last_7d, last_30d}
-            }
-        }
-        """
-        try:
-            from .statistics import StatisticsCalculator
-
-            try:
-                time_range_days = int(request.query.get("time_range_days", 30))
-            except ValueError:
-                return _invalid_parameter("time_range_days")
-
-            # Get history from SmartLogger
-            history = get_analysis_history()
-
-            # Calculate statistics
-            statistics = StatisticsCalculator.calculate(history, time_range_days)
-
-            logger.info(f"Statistics calculated: total_errors={statistics['total_errors']}, time_range={time_range_days}d")
-
-            return web.json_response({
-                "success": True,
-                "statistics": statistics
-            })
-        except Exception as e:
-            return _internal_error(
-                "Statistics API",
-                e,
-                extra={
-                    "statistics": {
-                    "total_errors": 0,
-                    "pattern_frequency": {},
-                    "category_breakdown": {},
-                    "top_patterns": [],
-                    "resolution_rate": {"resolved": 0, "unresolved": 0, "ignored": 0},
-                    "trend": {"last_24h": 0, "last_7d": 0, "last_30d": 0}
-                    }
-                },
-            )
-
-    @server.PromptServer.instance.routes.post("/doctor/statistics/reset")
-    async def api_reset_statistics(request):
-        """
-        API endpoint to reset statistics (clears all error history).
-
-        Returns: {"success": bool, "message": str}
-        """
-        payload = {}
-        try:
-            if request.can_read_body:
-                payload = await request.json()
-        except Exception:
-            payload = {}
-
-        # CRITICAL: write-sensitive endpoint must remain admin-gated.
-        allowed, code, message = validate_admin_request(request, payload=payload)
-        if not allowed:
-            return _admin_denied_response(code, message)
-
-        try:
-            success = clear_analysis_history()
-            if success:
-                logger.info("Statistics reset (history cleared)")
-                return web.json_response({"success": True, "message": "Statistics reset successfully"})
-            else:
-                return _error_response(HISTORY_NOT_CLEARED_MESSAGE, status=500, code="clear_history_failed")
-        except Exception as e:
-            return _internal_error("Statistics reset API", e)
-
-    @server.PromptServer.instance.routes.post("/doctor/mark_resolved")
-    async def api_mark_error_resolved(request):
-        """
-        API endpoint to mark an error as resolved/unresolved/ignored.
-
-        Body: {
-            "timestamp": "2026-01-04T12:00:00",
-            "status": "resolved"|"unresolved"|"ignored"
-        }
-
-        Returns: {"success": bool, "message": str}
-        """
-        try:
-            data = await request.json()
-        except Exception:
-            return _error_response("Invalid JSON", status=400, code="invalid_json")
-
-        # CRITICAL: write-sensitive endpoint must remain admin-gated.
-        allowed, code, message = validate_admin_request(request, payload=data)
-        if not allowed:
-            return _admin_denied_response(code, message)
-
-        try:
-            timestamp = data.get("timestamp")
-            status = data.get("status", "resolved")
-
-            if not timestamp:
-                return _error_response("Missing timestamp", status=400, code="missing_timestamp")
-
-            if status not in ["resolved", "unresolved", "ignored"]:
-                return _error_response("Invalid status", status=400, code="invalid_status")
-
-            from .logger import update_resolution_status
-
-            if update_resolution_status(timestamp, status):
-                logger.info(f"Error marked as {status}: {timestamp}")
-                return web.json_response({"success": True, "message": f"Error marked as {status}"})
-
-            return _error_response("Timestamp not found", status=404, code="not_found")
-
-        except StateNotSavedError:
-            return _error_response(STATUS_NOT_SAVED_MESSAGE, status=500, code="status_not_saved")
-        except Exception as e:
-            return _internal_error("Mark resolved API", e)
+    statistics_routes.register(server.PromptServer.instance.routes, deps)
 
     # ---- F16: Quick Community Feedback (GitHub PR) ----
 
