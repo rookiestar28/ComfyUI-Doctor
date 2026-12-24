@@ -74,7 +74,9 @@ class _Records(logging.Handler):
         self.lines: List[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.lines.append(f"{record.levelname} {record.getMessage()}")
+        # A handler that lost its traceback in a move would otherwise look unchanged.
+        traced = f" [exc_info={record.exc_info[0].__name__}]" if record.exc_info and record.exc_info[0] else ""
+        self.lines.append(f"{record.levelname} {record.getMessage()}{traced}")
 
 
 def _cases():
@@ -83,7 +85,7 @@ def _cases():
         kwargs = {} if body is None else {"json": body}
         yield f"{method} {route} | plain", method, path, kwargs, {}, None
         yield f"{method} {route} | token required, none sent", method, path, kwargs, STRICT, None
-        if method in ("POST", "PUT"):
+        if method in ("DELETE", "POST", "PUT"):
             raw = {"data": b"not json", "headers": {"Content-Type": "application/json"}}
             yield f"{method} {route} | broken body", method, path, raw, {}, None
     for query in ("statistics?time_range_days=x", "health_history?limit=x", "health_history?limit=1&offset=x"):
