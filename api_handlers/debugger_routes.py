@@ -14,6 +14,7 @@ from .common import (
     RouteDependencies,
 )
 
+
 async def api_get_last_analysis(request, deps: RouteDependencies):
     """
     API endpoint to get the last error analysis.

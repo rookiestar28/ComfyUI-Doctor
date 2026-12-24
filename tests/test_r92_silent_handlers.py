@@ -105,7 +105,6 @@ def problems(found: Iterable[str], table: Dict[str, str]) -> Set[str]:
     }
 
 
-_ROUTE = "api_routes.py | register_api_routes."
 _META = "api_handlers/debugger_routes.py | api_get_ui_text._get_doctor_meta | "
 _CALC = "statistics.py | StatisticsCalculator."
 _UNINSTALL = "prestartup_script.py | PrestartupLogger.uninstall | "
@@ -120,7 +119,7 @@ SILENT: Dict[str, str] = {
     "api_handlers/debugger_routes.py | api_clear_history | 1": DEFAULT,
     "api_handlers/secret_routes.py | api_secrets_delete | 1": DEFAULT,
     "api_handlers/statistics_routes.py | api_reset_statistics | 1": DEFAULT,
-    _ROUTE + "api_telemetry_clear | 1": DEFAULT,
+    "api_handlers/telemetry_routes.py | api_telemetry_clear | 1": DEFAULT,
     "config.py | _get_config_path_candidates | 1": HOST,
     "config.py | save_config | 1": HOST,
     "config.py | save_config | 2": REPORTED,
