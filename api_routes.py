@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 from .api_handlers import (
+    debugger_routes,
     feedback_routes,
     secret_routes,
     statistics_routes,
@@ -180,116 +181,7 @@ def register_api_routes(context: dict) -> None:
     # registry lazily on the first request would let a later os.environ change (e.g. by another
     # custom node) approve new destinations.
     get_destination_registry()
-    @server.PromptServer.instance.routes.get("/debugger/last_analysis")
-    async def api_get_last_analysis(request):
-        """
-        API endpoint to get the last error analysis.
-
-        Returns:
-            JSON with status, log_path, last error details, and suggestion.
-        """
-        analysis = get_last_analysis()
-        # The route stays open (the sidebar polls it), so a refusal is no error: only the path is withheld.
-        paths_allowed, _, _ = validate_admin_request(request)
-        return web.json_response({
-            "status": "running",
-            "log_path": log_path if paths_allowed else None,
-            "language": get_language(),
-            "supported_languages": SUPPORTED_LANGUAGES,
-            "last_error": analysis.get("error"),
-            "suggestion": analysis.get("suggestion"),
-            "timestamp": analysis.get("timestamp"),
-            "node_context": analysis.get("node_context"),
-            "analysis_metadata": analysis.get("analysis_metadata"),
-            "matched_pattern_id": analysis.get("matched_pattern_id"),
-            "pattern_category": analysis.get("pattern_category"),
-            "pattern_priority": analysis.get("pattern_priority"),
-            "resolution_status": analysis.get("resolution_status"),
-        })
-
-    @server.PromptServer.instance.routes.post("/debugger/set_language")
-    async def api_set_language(request):
-        """
-        API endpoint to change the suggestion language.
-
-        Body: {"language": "zh_TW"}
-        """
-        try:
-            data = await request.json()
-        except Exception:
-            return _error_response("Invalid JSON", status=400, code="invalid_json")
-
-        try:
-            if "language" in data:
-                set_language(data["language"])
-                return web.json_response({"success": True, "language": data["language"]})
-            return _error_response("Missing language parameter", status=400, code="missing_language")
-        except Exception as e:
-            return _internal_error("Set language API", e)
-
-    @server.PromptServer.instance.routes.get("/doctor/ui_text")
-    async def api_get_ui_text(request):
-        """
-        API endpoint to get all UI text translations for current language.
-
-        Query params (optional): ?lang=zh_TW
-        """
-        try:
-            lang = request.query.get("lang", get_language())
-            ui_text = UI_TEXT.get(lang, UI_TEXT["en"])
-
-            def _get_doctor_meta() -> dict:
-                # Best-effort metadata for UI display.
-                # IMPORTANT: prefer pyproject.toml values for UI consistency.
-                meta = {
-                    "name": "ComfyUI-Doctor",
-                    "version": "unknown",
-                    "repository": "https://github.com/rookiestar28/ComfyUI-Doctor",
-                }
-
-                # Primary source: local pyproject.toml
-                try:
-                    from pathlib import Path
-                    import re
-
-                    pyproject_path = Path(__file__).resolve().parent / "pyproject.toml"
-                    if pyproject_path.exists():
-                        content = pyproject_path.read_text(encoding="utf-8", errors="ignore")
-                        m = re.search(r'(?m)^version\s*=\s*"([^"]+)"\s*$', content)
-                        if m:
-                            meta["version"] = m.group(1).strip()
-                        m_repo = re.search(
-                            r'(?ms)^\[project\.urls\].*?^Repository\s*=\s*"([^"]+)"\s*$',
-                            content,
-                        )
-                        if m_repo:
-                            meta["repository"] = m_repo.group(1).strip()
-                except Exception:
-                    pass
-
-                # Fallback source: installed distribution metadata.
-                if meta["version"] in ("unknown", "", None):
-                    try:
-                        import importlib.metadata as _metadata  # py3.8+
-
-                        # Distribution name may differ depending on install method.
-                        for dist_name in ("ComfyUI-Doctor", "comfyui-doctor"):
-                            try:
-                                meta["version"] = _metadata.version(dist_name)
-                                break
-                            except Exception:
-                                pass
-                    except Exception:
-                        pass
-                return meta
-
-            return web.json_response({
-                "language": lang,
-                "text": ui_text,
-                "meta": _get_doctor_meta(),
-            })
-        except Exception as e:
-            return _internal_error("UI text API", e)
+    debugger_routes.register(server.PromptServer.instance.routes, deps)
 
     @server.PromptServer.instance.routes.post("/doctor/analyze")
     async def api_analyze_error(request):
@@ -1089,48 +981,6 @@ def register_api_routes(context: dict) -> None:
         except Exception as e:
             emit_doctor_log(f"Chat failed: {e}", "ERROR")
             return _error_response(INTERNAL_ERROR_MESSAGE, status=500, code="internal_error")
-
-    @server.PromptServer.instance.routes.get("/debugger/history")
-    async def api_get_history(request):
-        """
-        API endpoint to get error analysis history.
-
-        Returns:
-            JSON with history list (most recent first).
-        """
-        return web.json_response({
-            "history": get_analysis_history(),
-            "count": len(get_analysis_history()),
-        })
-
-    @server.PromptServer.instance.routes.post("/debugger/clear_history")
-    async def api_clear_history(request):
-        """
-        API endpoint to clear error analysis history.
-
-        Returns:
-            JSON with success status.
-        """
-        payload = {}
-        try:
-            if request.can_read_body:
-                payload = await request.json()
-        except Exception:
-            payload = {}
-
-        # CRITICAL: every route that reaches clear_analysis_history() is admin-gated, and the guard runs
-        # before any side effect. An unguarded twin of /doctor/statistics/reset lets any caller delete the
-        # whole history.
-        allowed, code, message = validate_admin_request(request, payload=payload)
-        if not allowed:
-            return _admin_denied_response(code, message)
-
-        try:
-            if not clear_analysis_history():
-                return _error_response(HISTORY_NOT_CLEARED_MESSAGE, status=500, code="clear_history_failed")
-            return web.json_response({"success": True})
-        except Exception as e:
-            return _internal_error("Clear history API", e)
 
     @server.PromptServer.instance.routes.get("/doctor/provider_defaults")
     async def api_get_provider_defaults(request):

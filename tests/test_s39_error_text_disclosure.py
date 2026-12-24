@@ -97,10 +97,10 @@ ACK_BODY = {"report_id": "synthetic-report", "issue_id": "synthetic", "status": 
 
 # name -> (operation, arrange, body override, log carries the cause)
 SITES = {
-    "set_language": (("POST", "/debugger/set_language"), _attribute("api_routes", "set_language"), None, True),
-    "ui_text": (("GET", "/doctor/ui_text"), _attribute("api_routes", "get_language"), None, True),
+    "set_language": (("POST", "/debugger/set_language"), _attribute("api_handlers.debugger_routes", "set_language"), None, True),
+    "ui_text": (("GET", "/doctor/ui_text"), _attribute("api_handlers.debugger_routes", "get_language"), None, True),
     "clear_history": (
-        ("POST", "/debugger/clear_history"), _attribute("api_routes", "clear_analysis_history"), None, True,
+        ("POST", "/debugger/clear_history"), _attribute("api_handlers.debugger_routes", "clear_analysis_history"), None, True,
     ),
     "secrets_status": (("GET", "/doctor/secrets/status"), _attribute("api_handlers.secret_routes", "get_provider_status"), None, False),
     "secrets_put": (("PUT", "/doctor/secrets"), _attribute("api_handlers.secret_routes", "get_secret_store"), None, False),
