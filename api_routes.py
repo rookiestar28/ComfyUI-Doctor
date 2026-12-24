@@ -13,6 +13,10 @@ import logging
 import re
 from pathlib import Path
 
+from .api_handlers import (
+    feedback_routes,
+)
+from .api_handlers.common import RouteDependencies
 from .services.prompt_helpers import (
     categorize_error,
     collect_error_context,
@@ -159,6 +163,17 @@ STATUS_NOT_SAVED_MESSAGE = (
 def register_api_routes(context: dict) -> None:
     """Register all PromptServer routes using dependencies from __init__.py."""
     globals().update(context)
+    deps = RouteDependencies(
+        web=context["web"],
+        aiohttp=context["aiohttp"],
+        log_path=context["log_path"],
+        token_budget_service=context["TOKEN_BUDGET_SERVICE"],
+        doctor_llm_base_url=context["DOCTOR_LLM_BASE_URL"],
+        ollama_base_url=context["OLLAMA_BASE_URL"],
+        lmstudio_base_url=context["LMSTUDIO_BASE_URL"],
+        close_retry_response=context["_close_retry_response"],
+        startup_print=context["_startup_print"],
+    )
     # IMPORTANT: fix the approved LLM destinations now, while ComfyUI loads the node. Building the
     # registry lazily on the first request would let a later os.environ change (e.g. by another
     # custom node) approve new destinations.
@@ -1569,84 +1584,7 @@ def register_api_routes(context: dict) -> None:
 
     # ---- F16: Quick Community Feedback (GitHub PR) ----
 
-    @server.PromptServer.instance.routes.post("/doctor/feedback/preview")
-    async def api_feedback_preview(request):
-        """
-        F16 preview endpoint (read-only): validate + sanitize community feedback payload.
-        Returns sanitized preview and GitHub config readiness (without exposing token).
-        """
-        try:
-            data = await request.json()
-        except Exception:
-            return _error_response("Invalid JSON", status=400, code="invalid_json")
-
-        try:
-            preview = build_feedback_preview(data, github_config=GitHubFeedbackConfig.from_env())
-            return web.json_response({"success": True, **preview})
-        except FeedbackValidationError as e:
-            return _error_response(
-                str(e),
-                status=400,
-                code="validation_error",
-                extra={"field_errors": getattr(e, "field_errors", {}) or {}},
-            )
-        except Exception as e:
-            return _internal_error("Feedback preview API", e)
-
-    @server.PromptServer.instance.routes.post("/doctor/feedback/submit")
-    async def api_feedback_submit(request):
-        """
-        F16 submit endpoint (write-sensitive): create GitHub PR with append-only feedback JSON files.
-        Admin-gated (loopback convenience mode allowed when no admin token is configured).
-        """
-        try:
-            data = await request.json()
-        except Exception:
-            return _error_response("Invalid JSON", status=400, code="invalid_json")
-
-        # IMPORTANT: write-sensitive endpoint must remain admin-gated.
-        allowed, code, message = validate_admin_request(request, payload=data)
-        if not allowed:
-            return _admin_denied_response(code, message)
-
-        try:
-            result = await submit_feedback(data, github_config=GitHubFeedbackConfig.from_env())
-
-            # Best-effort redacted audit log (server-side only; no secrets recorded)
-            try:
-                audit = ActionAudit(Path(get_doctor_data_dir()))
-                audit.log_action(
-                    provider="github",
-                    action="feedback_pr_submit",
-                    decision="allow",
-                    meta={
-                        "submission_id": result.get("submission_id"),
-                        "repo": ((result.get("github") or {}).get("repo")),
-                        "branch": ((result.get("github") or {}).get("branch")),
-                        "pr_url": ((result.get("github") or {}).get("pr_url")),
-                    },
-                )
-            except Exception as audit_err:
-                logger.warning(f"Feedback audit log failed: {audit_err}")
-
-            return web.json_response({"success": True, **result})
-        except FeedbackValidationError as e:
-            return _error_response(
-                str(e),
-                status=400,
-                code="validation_error",
-                extra={"field_errors": getattr(e, "field_errors", {}) or {}},
-            )
-        except GitHubNotConfiguredError:
-            logger.warning("Feedback submit refused: DOCTOR_GITHUB_TOKEN is not configured")
-            return _error_response(
-                "DOCTOR_GITHUB_TOKEN is not configured on the server", status=500, code="github_not_configured"
-            )
-        except GitHubRequestError as e:
-            logger.error(f"Feedback submit refused by GitHub: {e.log_detail}")
-            return _error_response(f"GitHub refused the request (HTTP {e.status})", status=500, code="github_error")
-        except Exception as e:
-            return _internal_error("Feedback submit API", e)
+    feedback_routes.register(server.PromptServer.instance.routes, deps)
 
     @server.PromptServer.instance.routes.get("/doctor/health")
     async def api_health(request):

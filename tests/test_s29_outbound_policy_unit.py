@@ -540,7 +540,8 @@ def test_comfyignore_excludes_non_runtime_files_from_the_published_archive():
     for name in ("package-lock.json", "package.json", "playwright.config.js", "vitest.config.js",
                  "requirements-dev.txt", ".pre-commit-config.yaml", ".secrets.baseline"):
         assert name not in shipped
-    for runtime in ("__init__.py", "api_routes.py", "pyproject.toml", "services/outbound_policy.py",
+    for runtime in ("__init__.py", "api_routes.py", "api_handlers/common.py", "pyproject.toml",
+                    "services/outbound_policy.py",
                     "web/doctor.js", "i18n_data/en.json", "LICENSE", "README.md"):
         assert runtime in shipped, runtime
 

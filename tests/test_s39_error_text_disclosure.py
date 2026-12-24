@@ -19,6 +19,7 @@ pytest.importorskip("aiohttp")
 from tests.doctor_route_harness import DoctorRouteHarness  # noqa: E402
 from tests.route_contract_support import ROUTE_REQUESTS, seed_history  # noqa: E402
 from tests.test_f16_community_feedback import _sample_payload  # noqa: E402
+from tests.route_sources import route_source_files
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SYNTHETIC_PATH = "C:/Users/SYNTHETIC-USER/private.json"
@@ -112,10 +113,10 @@ SITES = {
     ),
     "mark_resolved": (("POST", "/doctor/mark_resolved"), _attribute("logger", "update_resolution_status"), None, True),
     "feedback_preview": (
-        ("POST", "/doctor/feedback/preview"), _attribute("api_routes", "build_feedback_preview"), None, True,
+        ("POST", "/doctor/feedback/preview"), _attribute("api_handlers.feedback_routes", "build_feedback_preview"), None, True,
     ),
     "feedback_submit": (
-        ("POST", "/doctor/feedback/submit"), _attribute("api_routes", "submit_feedback", _async_boom), None, True,
+        ("POST", "/doctor/feedback/submit"), _attribute("api_handlers.feedback_routes", "submit_feedback", _async_boom), None, True,
     ),
     "health": (("GET", "/doctor/health"), _attribute("api_routes", "get_logger_metrics"), None, True),
     "telemetry_status": (
@@ -202,8 +203,9 @@ def _uses(node: ast.AST, name: str) -> bool:
 
 def test_no_broad_handler_passes_its_exception_to_a_reply():
     offenders = []
-    for relative in ("api_routes.py", "services/routes.py"):
-        tree = ast.parse((PROJECT_ROOT / relative).read_text(encoding="utf-8"))
+    for path in route_source_files():
+        relative = path.relative_to(PROJECT_ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for handler in ast.walk(tree):
             if not isinstance(handler, ast.ExceptHandler) or not handler.name:
                 continue

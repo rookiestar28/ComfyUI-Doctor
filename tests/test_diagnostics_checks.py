@@ -25,6 +25,7 @@ from services.diagnostics.models import (
     DiagnosticsScope
 )
 from services.diagnostics.runner import DiagnosticsRunner
+from tests.route_sources import route_source
 
 class TestPrivacySecurityChecks(unittest.IsolatedAsyncioTestCase):
     
@@ -2879,9 +2880,7 @@ class TestModelAssetsChecks(unittest.IsolatedAsyncioTestCase):
                 )
 
     def test_missing_model_prompt_uses_configured_registered_path_guidance(self):
-        source = (
-            Path(__file__).resolve().parents[1] / "api_routes.py"
-        ).read_text(encoding="utf-8")
+        source = route_source()
 
         self.assertNotIn("ComfyUI/models/ folder", source)
         self.assertIn("configured or registered model folder", source)

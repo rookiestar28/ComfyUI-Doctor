@@ -1,16 +1,13 @@
 import json
 import re
 from pathlib import Path
+from tests.route_sources import route_source
 
 
 ROOT = Path(__file__).resolve().parent.parent
 OPENAPI_PATH = ROOT / "docs" / "openapi.json"
-API_ROUTES_PATH = ROOT / "api_routes.py"
 
-ROUTE_PATTERN = re.compile(
-    r"(?:@server\.PromptServer\.instance\.routes\.|server\.PromptServer\.instance\.routes\.)"
-    r"(get|post|put|delete)\(\"([^\"]+)\"\)"
-)
+ROUTE_PATTERN = re.compile(r"\broutes\.(get|post|put|delete)\(\"([^\"]+)\"\)")
 
 ADMIN_GATED_OPERATIONS = {
     ("GET", "/doctor/secrets/status"),
@@ -33,7 +30,7 @@ def _load_openapi():
 
 
 def _registered_routes():
-    source = API_ROUTES_PATH.read_text(encoding="utf-8")
+    source = route_source()
     return {(method.upper(), path) for method, path in ROUTE_PATTERN.findall(source)}
 
 

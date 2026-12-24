@@ -30,6 +30,8 @@ PACKAGE_MODULES = [
     "system_info",
     "telemetry",
     "analyzer",
+    "api_handlers.common",
+    "api_handlers.feedback_routes",
     "api_routes",
     "pipeline.orchestrator",
     "pipeline.plugins",

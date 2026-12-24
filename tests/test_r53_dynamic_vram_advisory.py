@@ -26,6 +26,7 @@ from services.dynamic_vram_advisory import (
     record_dynamic_vram_warning,
     replay_host_dynamic_vram_advisory,
 )
+from tests.route_sources import route_source
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ACTIVE_KEYS = {
@@ -390,7 +391,7 @@ def test_repeated_health_reads_and_concurrent_record_clear_stay_bounded():
 
 
 def test_health_route_and_package_context_use_only_the_safe_injected_getter():
-    api_source = (PROJECT_ROOT / "api_routes.py").read_text(encoding="utf-8")
+    api_source = route_source()
     init_source = (PROJECT_ROOT / "__init__.py").read_text(encoding="utf-8")
 
     assert '"dynamic_vram_advisory": get_dynamic_vram_advisory(),' in api_source

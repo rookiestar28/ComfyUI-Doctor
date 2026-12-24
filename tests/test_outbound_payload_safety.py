@@ -1,7 +1,7 @@
-from pathlib import Path
 
 from outbound import get_outbound_sanitizer, sanitize_outbound_payload
 from sanitizer import SanitizationLevel
+from tests.route_sources import route_source
 
 
 def test_privacy_none_is_downgraded_for_remote_provider():
@@ -77,7 +77,5 @@ def test_sensitive_headers_are_redacted_outbound_even_for_local_none_mode():
 
 
 def test_llm_routes_use_outbound_sanitization_funnel():
-    project_root = Path(__file__).resolve().parents[1]
-    routes_path = project_root / "api_routes.py"
-    routes_text = routes_path.read_text(encoding="utf-8")
+    routes_text = route_source()
     assert "sanitize_outbound_payload(payload, sanitizer)" in routes_text

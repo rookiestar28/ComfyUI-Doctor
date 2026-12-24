@@ -5,6 +5,7 @@ S10 regression tests:
 """
 
 from pathlib import Path
+from tests.route_sources import handler_source, route_source
 
 
 def _load_source(relative_path: str) -> str:
@@ -13,16 +14,6 @@ def _load_source(relative_path: str) -> str:
     if candidate.exists():
         return candidate.read_text(encoding="utf-8")
     raise FileNotFoundError(f"Cannot find {relative_path}")
-
-
-def _route_block(source: str, marker: str) -> str:
-    start = source.find(marker)
-    assert start >= 0, f"Route marker missing: {marker}"
-
-    next_marker = source.find("\n    @server.PromptServer.instance.routes.", start + len(marker))
-    if next_marker < 0:
-        next_marker = len(source)
-    return source[start:next_marker]
 
 
 def _function_block(source: str, function_name: str) -> str:
@@ -37,19 +28,15 @@ def _function_block(source: str, function_name: str) -> str:
 
 
 def test_s10_write_sensitive_routes_are_admin_guarded():
-    source = _load_source("api_routes.py")
-    route_markers = [
-        '@server.PromptServer.instance.routes.post("/debugger/clear_history")',
-        '@server.PromptServer.instance.routes.post("/doctor/statistics/reset")',
-        '@server.PromptServer.instance.routes.post("/doctor/mark_resolved")',
-        '@server.PromptServer.instance.routes.post("/doctor/telemetry/clear")',
-        '@server.PromptServer.instance.routes.post("/doctor/telemetry/toggle")',
-        '@server.PromptServer.instance.routes.post("/doctor/health_ack")',
-    ]
-
-    for marker in route_markers:
-        block = _route_block(source, marker)
-        assert "validate_admin_request(" in block, f"Missing admin guard in block: {marker}"
+    for path in (
+        "/debugger/clear_history",
+        "/doctor/statistics/reset",
+        "/doctor/mark_resolved",
+        "/doctor/telemetry/clear",
+        "/doctor/telemetry/toggle",
+        "/doctor/health_ack",
+    ):
+        assert "validate_admin_request(" in handler_source("POST", path), f"Missing admin guard: {path}"
 
 
 def test_s10_job_mutation_handlers_are_admin_guarded():
@@ -69,37 +56,37 @@ def test_s10_package_entrypoint_only_wires_route_modules():
 
 
 def test_a11_api_routes_keep_expected_method_path_contracts():
-    source = _load_source("api_routes.py")
+    source = route_source()
     expected_markers = [
-        '@server.PromptServer.instance.routes.get("/debugger/last_analysis")',
-        '@server.PromptServer.instance.routes.post("/debugger/set_language")',
-        '@server.PromptServer.instance.routes.get("/doctor/ui_text")',
-        '@server.PromptServer.instance.routes.post("/doctor/analyze")',
-        '@server.PromptServer.instance.routes.post("/doctor/chat")',
-        '@server.PromptServer.instance.routes.get("/debugger/history")',
-        '@server.PromptServer.instance.routes.post("/debugger/clear_history")',
-        '@server.PromptServer.instance.routes.get("/doctor/provider_defaults")',
-        '@server.PromptServer.instance.routes.get("/doctor/secrets/status")',
-        '@server.PromptServer.instance.routes.put("/doctor/secrets")',
-        '@server.PromptServer.instance.routes.delete("/doctor/secrets/{provider}")',
-        '@server.PromptServer.instance.routes.post("/doctor/verify_key")',
-        '@server.PromptServer.instance.routes.post("/doctor/list_models")',
-        '@server.PromptServer.instance.routes.get("/doctor/statistics")',
-        '@server.PromptServer.instance.routes.post("/doctor/statistics/reset")',
-        '@server.PromptServer.instance.routes.post("/doctor/mark_resolved")',
-        '@server.PromptServer.instance.routes.post("/doctor/feedback/preview")',
-        '@server.PromptServer.instance.routes.post("/doctor/feedback/submit")',
-        '@server.PromptServer.instance.routes.get("/doctor/health")',
-        '@server.PromptServer.instance.routes.get("/doctor/telemetry/status")',
-        '@server.PromptServer.instance.routes.get("/doctor/telemetry/buffer")',
-        '@server.PromptServer.instance.routes.post("/doctor/telemetry/track")',
-        '@server.PromptServer.instance.routes.post("/doctor/telemetry/clear")',
-        '@server.PromptServer.instance.routes.get("/doctor/telemetry/export")',
-        '@server.PromptServer.instance.routes.post("/doctor/telemetry/toggle")',
-        '@server.PromptServer.instance.routes.post("/doctor/health_check")',
-        '@server.PromptServer.instance.routes.get("/doctor/health_report")',
-        '@server.PromptServer.instance.routes.get("/doctor/health_history")',
-        '@server.PromptServer.instance.routes.post("/doctor/health_ack")',
+        'routes.get("/debugger/last_analysis")',
+        'routes.post("/debugger/set_language")',
+        'routes.get("/doctor/ui_text")',
+        'routes.post("/doctor/analyze")',
+        'routes.post("/doctor/chat")',
+        'routes.get("/debugger/history")',
+        'routes.post("/debugger/clear_history")',
+        'routes.get("/doctor/provider_defaults")',
+        'routes.get("/doctor/secrets/status")',
+        'routes.put("/doctor/secrets")',
+        'routes.delete("/doctor/secrets/{provider}")',
+        'routes.post("/doctor/verify_key")',
+        'routes.post("/doctor/list_models")',
+        'routes.get("/doctor/statistics")',
+        'routes.post("/doctor/statistics/reset")',
+        'routes.post("/doctor/mark_resolved")',
+        'routes.post("/doctor/feedback/preview")',
+        'routes.post("/doctor/feedback/submit")',
+        'routes.get("/doctor/health")',
+        'routes.get("/doctor/telemetry/status")',
+        'routes.get("/doctor/telemetry/buffer")',
+        'routes.post("/doctor/telemetry/track")',
+        'routes.post("/doctor/telemetry/clear")',
+        'routes.get("/doctor/telemetry/export")',
+        'routes.post("/doctor/telemetry/toggle")',
+        'routes.post("/doctor/health_check")',
+        'routes.get("/doctor/health_report")',
+        'routes.get("/doctor/health_history")',
+        'routes.post("/doctor/health_ack")',
     ]
 
     for marker in expected_markers:

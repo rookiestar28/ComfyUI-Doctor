@@ -16,6 +16,7 @@ from terminal_output import (
     stream_supports_unicode,
     strip_ansi,
 )
+from tests.route_sources import route_source_files
 
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -202,7 +203,7 @@ def test_active_emitters_do_not_contain_legacy_identity_literals():
     production_files = (
         "__init__.py",
         "prestartup_script.py",
-        "api_routes.py",
+        *(path.relative_to(PROJECT_ROOT).as_posix() for path in route_source_files()),
         "history_store.py",
         "telemetry.py",
     )
