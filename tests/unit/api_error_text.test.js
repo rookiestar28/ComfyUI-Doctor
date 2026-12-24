@@ -41,4 +41,10 @@ describe('sidebar sources', () => {
         ));
         expect(offenders).toEqual([]);
     });
+
+    it.each(files)('%s prints no whole reply into the page', (file) => {
+        const source = readFileSync(resolve(process.cwd(), 'web', file), 'utf8');
+        // A whole reply carries the bare code; only its field errors may be printed.
+        expect(source).not.toMatch(/JSON\.stringify\([^)\n]*(\|\|\s*(result|data)\b|\(\s*(result|data)\s*[,)])/);
+    });
 });

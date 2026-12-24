@@ -294,6 +294,12 @@ function setupStatsActionHandlers(column, doctorUI) {
     });
 }
 
+// IMPORTANT: a failed reply is never printed whole: it holds the bare error code. Only the field errors are shown.
+function fieldErrorText(result) {
+    const errors = result?.field_errors;
+    return errors && Object.keys(errors).length ? JSON.stringify(errors, null, 2) : '';
+}
+
 function setupCommunityFeedbackHandlers(container, doctorUI) {
     const patternIdInput = container.querySelector('#doctor-feedback-pattern-id');
     const categorySelect = container.querySelector('#doctor-feedback-category');
@@ -412,7 +418,7 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
                     setStatus(say('feedback_preview_ready', 'Preview ready'));
                 }
             } else {
-                if (previewOutput) previewOutput.textContent = JSON.stringify(result?.field_errors || result || {}, null, 2);
+                if (previewOutput) previewOutput.textContent = fieldErrorText(result);
                 setStatus(describeApiError(result, doctorUI?.uiText, say('feedback_preview_failed', 'Preview failed')), 'error');
             }
         } catch (e) {
@@ -442,7 +448,8 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
                 }
                 if (previewOutput && result.preview) previewOutput.textContent = JSON.stringify(result.preview, null, 2);
             } else {
-                if (previewOutput) previewOutput.textContent = JSON.stringify(result?.field_errors || result || {}, null, 2);
+                const details = fieldErrorText(result);
+                if (previewOutput && details) previewOutput.textContent = details;
                 setStatus(describeApiError(result, doctorUI?.uiText, say('feedback_submit_failed', 'Submit failed')), 'error');
             }
         } catch (e) {
