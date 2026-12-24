@@ -39,6 +39,7 @@ def _function_block(source: str, function_name: str) -> str:
 def test_s10_write_sensitive_routes_are_admin_guarded():
     source = _load_source("api_routes.py")
     route_markers = [
+        '@server.PromptServer.instance.routes.post("/debugger/clear_history")',
         '@server.PromptServer.instance.routes.post("/doctor/statistics/reset")',
         '@server.PromptServer.instance.routes.post("/doctor/mark_resolved")',
         '@server.PromptServer.instance.routes.post("/doctor/telemetry/clear")',

@@ -16,6 +16,7 @@ ADMIN_GATED_OPERATIONS = {
     ("GET", "/doctor/secrets/status"),
     ("PUT", "/doctor/secrets"),
     ("DELETE", "/doctor/secrets/{provider}"),
+    ("POST", "/debugger/clear_history"),
     ("POST", "/doctor/statistics/reset"),
     ("POST", "/doctor/mark_resolved"),
     ("POST", "/doctor/feedback/submit"),

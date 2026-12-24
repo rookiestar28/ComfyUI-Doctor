@@ -46,7 +46,7 @@ Denied writes use:
 | `GET` | `/debugger/last_analysis` | Return current Doctor status, latest error, suggestion, language, and node context when available. |
 | `GET` | `/debugger/history` | Return recent error-analysis history. |
 | `POST` | `/debugger/set_language` | Change the suggestion language. |
-| `POST` | `/debugger/clear_history` | Clear recorded error history. |
+| `POST` | `/debugger/clear_history` | Clear recorded error history. Needs admin authorization, like `/doctor/statistics/reset`. |
 
 ## LLM and Chat Endpoints
 

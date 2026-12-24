@@ -1066,6 +1066,20 @@ def register_api_routes(context: dict) -> None:
         Returns:
             JSON with success status.
         """
+        payload = {}
+        try:
+            if request.can_read_body:
+                payload = await request.json()
+        except Exception:
+            payload = {}
+
+        # CRITICAL: every route that reaches clear_analysis_history() is admin-gated, and the guard runs
+        # before any side effect. An unguarded twin of /doctor/statistics/reset lets any caller delete the
+        # whole history.
+        allowed, code, message = validate_admin_request(request, payload=payload)
+        if not allowed:
+            return _admin_denied_response(code, message)
+
         try:
             success = clear_analysis_history()
             return web.json_response({"success": success})

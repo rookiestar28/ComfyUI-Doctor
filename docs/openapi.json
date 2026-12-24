@@ -123,9 +123,23 @@
         ],
         "operationId": "clearAnalysisHistory",
         "summary": "Clear recorded error-analysis history.",
+        "security": [
+          {
+            "AdminTokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/OptionalAdminPayload"
+        },
         "responses": {
           "200": {
             "$ref": "#/components/responses/JsonObject"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminDenied"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminDenied"
           },
           "500": {
             "$ref": "#/components/responses/Error"
