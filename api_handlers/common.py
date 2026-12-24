@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ..config import CONFIG
@@ -123,7 +123,7 @@ class LLMTarget:
 
     destination: Destination
     base_url: str
-    api_key: str
+    api_key: str = field(repr=False)
     is_local: bool
 
 

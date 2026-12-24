@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..analyzer import ErrorAnalyzer
@@ -50,7 +50,7 @@ class AnalyzeRequest:
     error_text: Any
     node_context: Any
     workflow: Any
-    api_key: Any
+    api_key: Any = field(repr=False)
     base_url: Any
     provider: Any
     model: Any
