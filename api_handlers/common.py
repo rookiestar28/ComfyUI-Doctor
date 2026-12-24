@@ -7,15 +7,18 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from ..config import CONFIG
 from ..llm_client import (
     FAILURE_DESTINATION_NOT_ALLOWED,
     FAILURE_HTTP_STATUS,
     FAILURE_RATE_LIMITED,
     FAILURE_REDIRECT,
     FAILURE_TIMEOUT,
+    RetryConfig,
 )
 from ..security import record_ssrf_block
 from ..services.api_response import admin_denied_response, error_response, internal_error_response
+from ..services.llm_keys import resolve_api_key
 from ..services.outbound_policy import (
     DESTINATION_NOT_ALLOWED,
     DESTINATION_NOT_ALLOWED_MESSAGE,
@@ -112,6 +115,56 @@ def _match_destination(base_url: object, route_name: str) -> "Destination | None
         record_ssrf_block(DESTINATION_NOT_ALLOWED)
         logger.warning(f"Outbound destination refused in {route_name}: base URL is not approved")
     return destination
+
+
+@dataclass(frozen=True)
+class LLMTarget:
+    """An approved destination and the key that may be sent to it."""
+
+    destination: Destination
+    base_url: str
+    api_key: str
+    is_local: bool
+
+
+def _resolve_target(web, path: str, base_url: object, provider, request_api_key, label: str):
+    """Returns (target, None), or (None, the refusal). `label` names the caller in the log line."""
+    # S29: only operator-approved destinations (exact match before any DNS or socket use)
+    destination = _match_destination(base_url, path)
+    if destination is None:
+        return None, _error_response(web, DESTINATION_NOT_ALLOWED_MESSAGE, status=403, code=DESTINATION_NOT_ALLOWED)
+
+    # Resolve API key via request -> ENV -> server store
+    api_key, key_source, resolved_provider, is_local = resolve_api_key(
+        base_url=destination.base_url,
+        provider_hint=provider,
+        request_api_key=request_api_key,
+        destination=destination,
+    )
+    if not api_key and not is_local:
+        return None, _error_response(web, "Missing API Key", status=401, code="missing_api_key")
+    logger.info(f"{label} key source={key_source}, provider={resolved_provider or 'unknown'}, local={is_local}")
+    return LLMTarget(destination, destination.base_url, api_key, is_local), None
+
+
+def _retry_config() -> RetryConfig:
+    """R6: the retry policy of a provider request."""
+    return RetryConfig(
+        max_retries=CONFIG.llm_max_retries,
+        request_timeout_seconds=CONFIG.llm_request_timeout,
+        total_timeout_seconds=CONFIG.llm_total_timeout,
+        retry_on_5xx=False,  # Conservative: a repeated POST can be billed twice
+    )
+
+
+def _failed_node_id(node_context):
+    """The id under which a node context names the failed node."""
+    return (
+        node_context.get("display_node")
+        or node_context.get("node_id")
+        or node_context.get("real_node_id")
+        or node_context.get("id")
+    )
 
 
 def _retry_failure_message(result) -> "tuple[str, str]":

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
+from typing import Any
 
 from ..analyzer import ErrorAnalyzer
 from ..config import CONFIG
-from ..llm_client import RetryConfig, llm_request_with_retry
+from ..llm_client import llm_request_with_retry
 from ..outbound import get_outbound_sanitizer, sanitize_outbound_payload
 from ..services.api_response import INTERNAL_ERROR_MESSAGE
 from ..services.llm_keys import resolve_api_key
@@ -22,16 +24,204 @@ from ..session_manager import SessionManager
 from ..system_info import format_env_for_llm, get_system_environment
 from .common import (
     _error_response,
+    _failed_node_id,
     _local_llm_auth_placeholder,
     _match_destination,
+    _resolve_target,
+    _retry_config,
     _retry_failure_message,
     _upstream_status_message,
     bound,
     CONNECTION_FAILED_MESSAGE,
+    LLMTarget,
     RouteDependencies,
 )
 
 logger = logging.getLogger("ComfyUI-Doctor-API")
+
+
+ANALYZE_MAX_ERROR_LENGTH = 8000
+
+
+@dataclass(frozen=True)
+class AnalyzeRequest:
+    """The fields of an analyze request body, unchecked."""
+
+    error_text: Any
+    node_context: Any
+    workflow: Any
+    api_key: Any
+    base_url: Any
+    provider: Any
+    model: Any
+    language: Any
+    privacy_mode: Any
+
+
+def _read_analyze_request(data) -> AnalyzeRequest:
+    return AnalyzeRequest(
+        error_text=data.get("error"),
+        node_context=data.get("node_context", {}),
+        workflow=data.get("workflow"),  # F3: Workflow context from frontend
+        api_key=data.get("api_key"),
+        base_url=data.get("base_url", "https://api.openai.com/v1"),
+        provider=data.get("provider", ""),
+        model=data.get("model", "gpt-4o"),
+        language=data.get("language", "en"),
+        privacy_mode=data.get("privacy_mode", "basic"),  # S6: PII sanitization level
+    )
+
+
+def _sanitize_analysis_input(sanitizer, error_text, node_context, workflow):
+    """S6: PII Sanitization and size limits. Returns (error_text, node_context, workflow)."""
+    # Sanitize error text
+    sanitization_result = sanitizer.sanitize(error_text)
+    error_text = sanitization_result.sanitized_text
+
+    # Log sanitization metadata (for audit)
+    if sanitization_result.pii_found:
+        logger.info(f"PII sanitized: {sanitization_result.replacements}")
+
+    # Sanitize node context (paths, custom_node_path)
+    if node_context:
+        node_context = sanitizer.sanitize_dict(node_context, keys_to_sanitize=[])
+
+    # Truncate error text to prevent token overflow (roughly 8000 chars ≈ 2000 tokens)
+    if len(error_text) > ANALYZE_MAX_ERROR_LENGTH:
+        error_text = error_text[:ANALYZE_MAX_ERROR_LENGTH] + "\n\n[... truncated ...]"
+
+    # R8: Smart workflow truncation (preserves error-related nodes)
+    if workflow:
+        from ..truncate_workflow import truncate_workflow_smart
+        error_node_id = _failed_node_id(node_context) if node_context else None
+        workflow, truncation_meta = truncate_workflow_smart(workflow, error_node_id, max_chars=4000)
+        if truncation_meta.get("truncation_method") != "none":
+            logger.info(f"Workflow truncated: {truncation_meta}")
+    return error_text, node_context, workflow
+
+
+def _analysis_system_prompt(language) -> str:
+    """Construct Prompt - Enhanced for ComfyUI debugging."""
+    return (
+        "You are an expert ComfyUI debugger and Python specialist. "
+        "ComfyUI is a node-based Stable Diffusion workflow editor where users connect nodes "
+        "(e.g., 'KSampler', 'VAEDecode', 'CheckpointLoaderSimple', 'CLIPTextEncode') to build image generation pipelines.\n\n"
+        "Common ComfyUI error categories:\n"
+        "- **OOM (Out of Memory)**: Reduce batch_size, lower resolution, use --lowvram or --cpu flags\n"
+        "- **Missing Models**: Check if the model exists in a configured or registered model folder, verify filename spelling\n"
+        "- **Type Mismatch**: Ensure connected nodes have compatible data types (MODEL, CLIP, VAE, LATENT, IMAGE)\n"
+        "- **CUDA/cuDNN Errors**: Often driver version issues, try updating GPU drivers or PyTorch\n"
+        "- **Shape Mismatch**: Usually caused by incompatible image sizes or LoRA/model combinations\n"
+        "- **Module Not Found**: Missing Python dependencies, run 'pip install <module>' in ComfyUI environment\n\n"
+        "Analyze the error and provide:\n"
+        "1. **Root Cause** (1-2 sentences, be specific)\n"
+        "2. **Solution Steps** (numbered list, actionable commands if applicable)\n"
+        "3. **Prevention Tips** (optional, if the error is common)\n\n"
+        f"Respond in {language}. Be concise but thorough."
+    )
+
+
+def _composer_analysis_prompt(error_text, node_context, workflow, privacy_mode):
+    """R14: the user prompt from PromptComposer, or None when it is off or failed."""
+    if not CONFIG.r14_use_prompt_composer:
+        return None
+    try:
+        pipeline_context = ErrorAnalyzer.build_llm_context(
+            error_text,
+            workflow_json=workflow,
+            node_context=node_context,
+            settings={"privacy_mode": privacy_mode},
+        )
+        llm_context = pipeline_context.llm_context or {
+            "traceback": error_text,
+            "node_info": node_context if node_context else {},
+        }
+
+        composer_config = PromptComposerConfig(use_legacy_format=CONFIG.r14_use_legacy_format)
+        prompt_composer = get_prompt_composer()
+        user_prompt = prompt_composer.compose(llm_context, composer_config)
+
+        logger.info("[R14] PromptComposer used for /doctor/analyze")
+        return user_prompt
+    except Exception as r14_err:
+        logger.warning(f"[R14] PromptComposer failed in /doctor/analyze, falling back to legacy: {r14_err}")
+        # Fall through to legacy format
+        return None
+
+
+def _legacy_analysis_prompt(error_text, node_context, workflow) -> str:
+    """Legacy format (fallback or when R14 disabled)."""
+    user_prompt = f"Error:\n{error_text}\n\n"
+    if node_context:
+        user_prompt += f"Node Context: {json.dumps(node_context, indent=2)}\n\n"
+
+    # F3: Include workflow context if available
+    if workflow:
+        user_prompt += f"Workflow Structure (simplified):\n{workflow}\n\n"
+
+    # F10: Include system environment context for better debugging
+    try:
+        env_info = get_system_environment()
+        env_text = format_env_for_llm(env_info, max_packages=30)
+        user_prompt += f"{env_text}\n\n"
+    except Exception as env_err:
+        # Don't fail the entire analysis if env collection fails
+        logger.warning(f"Failed to collect environment info: {env_err}")
+        user_prompt += "[System environment info unavailable]\n\n"
+    return user_prompt
+
+
+async def _request_analysis(deps: RouteDependencies, target: LLMTarget, llm_adapter, provider_request, sanitizer):
+    """Send the request and turn the provider's answer into the reply."""
+    web = deps.web
+    session = await SessionManager.get_session(bypass_proxy=target.destination.is_loopback)
+    payload = provider_request.payload
+    payload = sanitize_outbound_payload(payload, sanitizer)
+
+    # R6: Request with retry logic
+    result = await llm_request_with_retry(
+        session, "POST", provider_request.url,
+        json=payload, headers=provider_request.headers,
+        config=_retry_config(),
+    )
+
+    if not result.success:
+        deps.close_retry_response(result)
+        code, message = _retry_failure_message(result)
+        logger.error(f"LLM request failed after {result.attempts} attempts: {result.error or 'unknown'}")
+        return _error_response(web, message, status=403 if code == DESTINATION_NOT_ALLOWED else 503, code=code)
+
+    async with result.response as response:
+        if response.status != 200:
+            logger.error(f"LLM provider returned HTTP {response.status} for analyze")
+            return _error_response(
+                web,
+                _upstream_status_message(response.status),
+                status=response.status,
+                code="llm_provider_error",
+            )
+
+        # Safely parse JSON response
+        try:
+            resp_data = await response.json()
+            content = llm_adapter.parse_chat_response(resp_data)
+            if not content:
+                return _error_response(web, "Empty response from LLM", status=502, code="empty_llm_response")
+
+            # R19: Clean output (strip hidden reasoning)
+            from ..services.providers.base import BaseProviderAdapter
+            content = BaseProviderAdapter.clean_llm_output(content)
+
+            logger.info(f"Analysis successful, response length={len(content)}, attempts={result.attempts}")
+            return web.json_response({"analysis": content})
+        except (json.JSONDecodeError, KeyError, IndexError) as parse_err:
+            logger.error(f"Failed to parse LLM response: {parse_err}")
+            return _error_response(
+                web,
+                "The LLM provider response could not be parsed.",
+                status=502,
+                code="llm_parse_error",
+            )
 
 
 async def api_analyze_error(request, deps: RouteDependencies):
@@ -43,155 +233,44 @@ async def api_analyze_error(request, deps: RouteDependencies):
     """
     web = deps.web
     aiohttp = deps.aiohttp
-    _close_retry_response = deps.close_retry_response
     try:
-        data = await request.json()
-        error_text = data.get("error")
-        node_context = data.get("node_context", {})
-        workflow = data.get("workflow")  # F3: Workflow context from frontend
-        api_key = data.get("api_key")
-        base_url = data.get("base_url", "https://api.openai.com/v1")
-        provider = data.get("provider", "")
-        model = data.get("model", "gpt-4o")
-        language = data.get("language", "en")
-        privacy_mode = data.get("privacy_mode", "basic")  # S6: PII sanitization level
+        analyze = _read_analyze_request(await request.json())
 
-        logger.info(f"Analyze API called - error_length={len(error_text) if error_text else 0}, has_workflow={bool(workflow)}, model={model}, privacy={privacy_mode}")
+        logger.info(f"Analyze API called - error_length={len(analyze.error_text) if analyze.error_text else 0}, has_workflow={bool(analyze.workflow)}, model={analyze.model}, privacy={analyze.privacy_mode}")
 
-        # S29: only operator-approved destinations (exact match before any DNS or socket use)
-        destination = _match_destination(base_url, request.path)
-        if destination is None:
-            return _error_response(web, DESTINATION_NOT_ALLOWED_MESSAGE, status=403, code=DESTINATION_NOT_ALLOWED)
-        base_url = destination.base_url
-
-        # Resolve API key via request -> ENV -> server store
-        api_key, key_source, resolved_provider, is_local = resolve_api_key(
-            base_url=base_url,
-            provider_hint=provider,
-            request_api_key=api_key,
-            destination=destination,
+        target, refusal = _resolve_target(
+            web, request.path, analyze.base_url, analyze.provider, analyze.api_key, "Analyze"
         )
-        if not api_key and not is_local:
-            return _error_response(web, "Missing API Key", status=401, code="missing_api_key")
-        logger.info(f"Analyze key source={key_source}, provider={resolved_provider or 'unknown'}, local={is_local}")
+        if refusal is not None:
+            return refusal
 
-        if not error_text:
+        if not analyze.error_text:
             return _error_response(web, "No error text provided", status=400, code="missing_error_text")
 
-        # S6: PII Sanitization - Remove sensitive info before sending to LLM
-        sanitizer, downgraded = get_outbound_sanitizer(base_url, privacy_mode)
+        # CRITICAL (privacy): sanitize before the prompt is built; the whole payload is sanitized again at send.
+        sanitizer, downgraded = get_outbound_sanitizer(target.base_url, analyze.privacy_mode)
         if downgraded:
             logger.warning("privacy_mode=none is only allowed for verified local providers; using basic")
-
-        # Sanitize error text
-        sanitization_result = sanitizer.sanitize(error_text)
-        error_text = sanitization_result.sanitized_text
-
-        # Log sanitization metadata (for audit)
-        if sanitization_result.pii_found:
-            logger.info(f"PII sanitized: {sanitization_result.replacements}")
-
-        # Sanitize node context (paths, custom_node_path)
-        if node_context:
-            node_context = sanitizer.sanitize_dict(node_context, keys_to_sanitize=[])
-
-        # Truncate error text to prevent token overflow (roughly 8000 chars ≈ 2000 tokens)
-        MAX_ERROR_LENGTH = 8000
-        if len(error_text) > MAX_ERROR_LENGTH:
-            error_text = error_text[:MAX_ERROR_LENGTH] + "\n\n[... truncated ...]"
-
-        # R8: Smart workflow truncation (preserves error-related nodes)
-        if workflow:
-            from ..truncate_workflow import truncate_workflow_smart
-            error_node_id = (
-                node_context.get("display_node")
-                or node_context.get("node_id")
-                or node_context.get("real_node_id")
-                or node_context.get("id")
-            ) if node_context else None
-            workflow, truncation_meta = truncate_workflow_smart(workflow, error_node_id, max_chars=4000)
-            if truncation_meta.get("truncation_method") != "none":
-                logger.info(f"Workflow truncated: {truncation_meta}")
-
-        # Construct Prompt - Enhanced for ComfyUI debugging
-        system_prompt = (
-            "You are an expert ComfyUI debugger and Python specialist. "
-            "ComfyUI is a node-based Stable Diffusion workflow editor where users connect nodes "
-            "(e.g., 'KSampler', 'VAEDecode', 'CheckpointLoaderSimple', 'CLIPTextEncode') to build image generation pipelines.\n\n"
-            "Common ComfyUI error categories:\n"
-            "- **OOM (Out of Memory)**: Reduce batch_size, lower resolution, use --lowvram or --cpu flags\n"
-            "- **Missing Models**: Check if the model exists in a configured or registered model folder, verify filename spelling\n"
-            "- **Type Mismatch**: Ensure connected nodes have compatible data types (MODEL, CLIP, VAE, LATENT, IMAGE)\n"
-            "- **CUDA/cuDNN Errors**: Often driver version issues, try updating GPU drivers or PyTorch\n"
-            "- **Shape Mismatch**: Usually caused by incompatible image sizes or LoRA/model combinations\n"
-            "- **Module Not Found**: Missing Python dependencies, run 'pip install <module>' in ComfyUI environment\n\n"
-            "Analyze the error and provide:\n"
-            "1. **Root Cause** (1-2 sentences, be specific)\n"
-            "2. **Solution Steps** (numbered list, actionable commands if applicable)\n"
-            "3. **Prevention Tips** (optional, if the error is common)\n\n"
-            f"Respond in {language}. Be concise but thorough."
+        error_text, node_context, workflow = _sanitize_analysis_input(
+            sanitizer, analyze.error_text, analyze.node_context, analyze.workflow
         )
 
-        # R14: Use PromptComposer for unified context formatting
-        if CONFIG.r14_use_prompt_composer:
-            try:
-                pipeline_context = ErrorAnalyzer.build_llm_context(
-                    error_text,
-                    workflow_json=workflow,
-                    node_context=node_context,
-                    settings={"privacy_mode": privacy_mode},
-                )
-                llm_context = pipeline_context.llm_context or {
-                    "traceback": error_text,
-                    "node_info": node_context if node_context else {},
-                }
-
-                composer_config = PromptComposerConfig(use_legacy_format=CONFIG.r14_use_legacy_format)
-                prompt_composer = get_prompt_composer()
-                user_prompt = prompt_composer.compose(llm_context, composer_config)
-
-                logger.info("[R14] PromptComposer used for /doctor/analyze")
-            except Exception as r14_err:
-                logger.warning(f"[R14] PromptComposer failed in /doctor/analyze, falling back to legacy: {r14_err}")
-                # Fall through to legacy format
-                user_prompt = None
-        else:
-            user_prompt = None
-
-        # Legacy format (fallback or when R14 disabled)
+        system_prompt = _analysis_system_prompt(analyze.language)
+        user_prompt = _composer_analysis_prompt(error_text, node_context, workflow, analyze.privacy_mode)
         if user_prompt is None:
-            user_prompt = f"Error:\n{error_text}\n\n"
-            if node_context:
-                user_prompt += f"Node Context: {json.dumps(node_context, indent=2)}\n\n"
-
-            # F3: Include workflow context if available
-            if workflow:
-                user_prompt += f"Workflow Structure (simplified):\n{workflow}\n\n"
-
-            # F10: Include system environment context for better debugging
-            try:
-                env_info = get_system_environment()
-                env_text = format_env_for_llm(env_info, max_packages=30)
-                user_prompt += f"{env_text}\n\n"
-            except Exception as env_err:
-                # Don't fail the entire analysis if env collection fails
-                logger.warning(f"Failed to collect environment info: {env_err}")
-                user_prompt += "[System environment info unavailable]\n\n"
+            user_prompt = _legacy_analysis_prompt(error_text, node_context, workflow)
 
         # S29: adapter and outbound URL come from the approved destination entry only
-        llm_adapter = get_llm_provider_adapter_for_provider(destination.provider)
+        llm_adapter = get_llm_provider_adapter_for_provider(target.destination.provider)
         provider_request = llm_adapter.build_chat_request(
-            base_url,
-            api_key,
-            model,
+            target.base_url,
+            target.api_key,
+            analyze.model,
             system_prompt,
             [{"role": "user", "content": user_prompt}],
             stream=False,
             temperature=0.5,
         )
-        url = provider_request.url
-        headers = provider_request.headers
-        payload = provider_request.payload
 
         # R7: Rate limit check (core limiter for heavy endpoint)
         if not SessionManager.get_core_limiter().allow():
@@ -205,59 +284,7 @@ async def api_analyze_error(request, deps: RouteDependencies):
 
         # R7: Concurrency limit (prevent connection pool exhaustion)
         async with SessionManager.get_concurrency_limiter():
-            session = await SessionManager.get_session(bypass_proxy=destination.is_loopback)
-            payload = sanitize_outbound_payload(payload, sanitizer)
-
-            # R6: Request with retry logic
-            retry_config = RetryConfig(
-                max_retries=CONFIG.llm_max_retries,
-                request_timeout_seconds=CONFIG.llm_request_timeout,
-                total_timeout_seconds=CONFIG.llm_total_timeout,
-                retry_on_5xx=False,  # Conservative for non-streaming
-            )
-            result = await llm_request_with_retry(
-                session, "POST", url,
-                json=payload, headers=headers,
-                config=retry_config,
-            )
-
-            if not result.success:
-                _close_retry_response(result)
-                code, message = _retry_failure_message(result)
-                logger.error(f"LLM request failed after {result.attempts} attempts: {result.error or 'unknown'}")
-                return _error_response(web, message, status=403 if code == DESTINATION_NOT_ALLOWED else 503, code=code)
-
-            async with result.response as response:
-                if response.status != 200:
-                    logger.error(f"LLM provider returned HTTP {response.status} for analyze")
-                    return _error_response(
-                        web,
-                        _upstream_status_message(response.status),
-                        status=response.status,
-                        code="llm_provider_error",
-                    )
-
-                # Safely parse JSON response
-                try:
-                    resp_data = await response.json()
-                    content = llm_adapter.parse_chat_response(resp_data)
-                    if not content:
-                        return _error_response(web, "Empty response from LLM", status=502, code="empty_llm_response")
-
-                    # R19: Clean output (strip hidden reasoning)
-                    from ..services.providers.base import BaseProviderAdapter
-                    content = BaseProviderAdapter.clean_llm_output(content)
-
-                    logger.info(f"Analysis successful, response length={len(content)}, attempts={result.attempts}")
-                    return web.json_response({"analysis": content})
-                except (json.JSONDecodeError, KeyError, IndexError) as parse_err:
-                    logger.error(f"Failed to parse LLM response: {parse_err}")
-                    return _error_response(
-                        web,
-                        "The LLM provider response could not be parsed.",
-                        status=502,
-                        code="llm_parse_error",
-                    )
+            return await _request_analysis(deps, target, llm_adapter, provider_request, sanitizer)
 
     except aiohttp.ClientError as e:
         # Network-level errors (timeout, connection refused, policy refusal, etc.)
