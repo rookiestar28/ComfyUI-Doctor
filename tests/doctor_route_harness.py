@@ -514,7 +514,6 @@ class DoctorRouteHarness:
         self.startup_output = sink.getvalue()
 
     def _install_outbound_fakes(self) -> None:
-        api_routes = self.module("api_routes")
         llm_client = self.module("llm_client")
         system_info = self.module("system_info")
         harness = self
@@ -564,11 +563,19 @@ class DoctorRouteHarness:
                 "cache_age_seconds": 0,
             }
 
-        api_routes.llm_request_with_retry = fake_llm_request_with_retry
+        for reader in ("api_handlers.llm_routes", "api_routes"):
+            self._replace(reader, "llm_request_with_retry", fake_llm_request_with_retry)
+            self._replace(reader, "get_system_environment", fake_system_environment)
         if not self._real_session:
-            api_routes.SessionManager.get_session = staticmethod(fake_get_session)
-        api_routes.get_system_environment = fake_system_environment
+            self.module("session_manager").SessionManager.get_session = staticmethod(fake_get_session)
         system_info.get_system_environment = fake_system_environment
+
+    def _replace(self, module_name: str, name: str, fake: Any) -> None:
+        """Patch `name` where a route module reads it; fail if that module no longer does."""
+        module = self.module(module_name)
+        if not hasattr(module, name):
+            raise AssertionError(f"{module_name} has no {name}: the harness patch point is stale")
+        setattr(module, name, fake)
 
     # ------------------------------------------------------------------ accessors
     def module(self, dotted_name: str) -> types.ModuleType:
