@@ -38,7 +38,7 @@ def test_a_damaged_history_file_is_moved_aside_and_recording_goes_on(tmp_path, c
 
     HistoryStore(str(path)).append(_entry("SyntheticError: after the damage"))
 
-    assert [entry.error for entry in HistoryStore(str(path)).get_all()] == ["SyntheticError: after the damage"]
+    assert [entry["error"] for entry in HistoryStore(str(path)).get_all()] == ["SyntheticError: after the damage"]
     assert [moved.read_bytes() for moved in tmp_path.glob("error_history.json.corrupt-*")] == [content]
 
 
@@ -96,9 +96,10 @@ def test_an_entry_with_a_lone_surrogate_does_not_stop_the_history(tmp_path):
     store.append(_entry(f"SyntheticError: {LONE}"))
     store.append(HistoryEntry(timestamp="2026-01-02T00:00:00", error="SyntheticError: after", suggestion={}))
 
-    assert [entry.error for entry in HistoryStore(str(path)).get_all()] == [
-        f"SyntheticError: {LONE}",
+    # `get_all` lists the newest first.
+    assert [entry["error"] for entry in HistoryStore(str(path)).get_all()] == [
         "SyntheticError: after",
+        f"SyntheticError: {LONE}",
     ]
 
 

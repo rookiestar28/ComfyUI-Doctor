@@ -26,7 +26,7 @@ from services.dynamic_vram_advisory import (
     record_dynamic_vram_warning,
     replay_host_dynamic_vram_advisory,
 )
-from tests.route_sources import route_source
+from tests.route_sources import handler_source, route_source
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ACTIVE_KEYS = {
@@ -399,9 +399,7 @@ def test_health_route_and_package_context_use_only_the_safe_injected_getter():
     assert "get_dynamic_vram_advisory" in init_source
     assert "clear_dynamic_vram_advisory" in init_source
     assert "app.logger" not in api_source
-    assert "dynamic_vram_advisory" not in api_source.split(
-        '@server.PromptServer.instance.routes.get("/debugger/last_analysis")', 1
-    )[1].split('@server.PromptServer.instance.routes.post("/debugger/set_language")', 1)[0]
+    assert "dynamic_vram_advisory" not in handler_source("GET", "/debugger/last_analysis")
 
 
 def test_base_pytorch_contract_remains_27_and_does_not_create_version_only_advisory():

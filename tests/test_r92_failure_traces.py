@@ -93,12 +93,14 @@ def test_a_repeated_error_that_cannot_be_merged_is_logged_at_debug(monkeypatch, 
     monkeypatch.setattr(internal, "handlers", [*internal.handlers, caplog.handler])
     monkeypatch.setattr(internal, "level", logging.DEBUG)
     monkeypatch.setattr(doctor_logger, "_get_history_store", lambda: MagicMock())
-    doctor_logger._analysis_history.append(None)
     traceback = 'Traceback (most recent call last):\n  File "x.py", line 1, in <module>\nValueError: synthetic\n'
+    processor = MagicMock()
+    processor._parse_ts.side_effect = OverflowError(PRIVATE)
 
-    doctor_logger.DoctorLogProcessor._record_analysis(MagicMock(), traceback, None)
+    doctor_logger.DoctorLogProcessor._record_analysis(processor, traceback, None)
 
-    assert "A repeated error was not merged (AttributeError)" in caplog.text
+    assert "A repeated error was not merged (OverflowError)" in caplog.text
+    assert PRIVATE not in caplog.text
 
 
 def test_a_damaged_history_file_that_cannot_be_moved(tmp_path, monkeypatch, capsys):
@@ -122,12 +124,14 @@ def test_a_damaged_key_store_that_cannot_be_moved(tmp_path, caplog):
     store._filepath = MagicMock()
     store._filepath.name = "secrets.json"
     store._filepath.rename.side_effect = PermissionError(PRIVATE)
+    caplog.clear()  # the constructor may give its plaintext-mode notice, once per process
 
     store._rotate_corrupt_file()
 
     assert [record.levelno for record in caplog.records] == [logging.ERROR]
     _one_line(caplog.text, "PermissionError")
     assert "secrets.json" in caplog.text
+    assert "was moved aside" not in caplog.text
 
 
 def test_directories_that_cannot_be_resolved(tmp_path, monkeypatch, caplog):

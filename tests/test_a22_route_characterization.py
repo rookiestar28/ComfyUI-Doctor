@@ -50,6 +50,7 @@ def _mask_text(text: str, harness: DoctorRouteHarness) -> str:
         for spelled in (path, path.replace("\\", "\\\\"), path.replace("\\", "/")):
             text = text.replace(spelled, name)
     text = re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:?\d\d)?", "<time>", text)
+    text = re.sub(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d", "<time>", text)  # as in the name of the log file
     text = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>", text)
     text = re.sub(r"\b[0-9a-f]{16,}\b", "<hex>", text)
     return re.sub(r"\b\d+\.\d+ ?(ms|s)\b", "<duration>", text)

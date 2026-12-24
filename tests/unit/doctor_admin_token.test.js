@@ -15,7 +15,8 @@ const holderUrl = toDataUrl(await readWeb("utils/doctor_admin_token.js"));
 const httpSource = (await readWeb("utils/doctor_http.js"))
     .replace(HOST_IMPORT, "const api = globalThis.__r93Api;\n")
     .replace('"./doctor_admin_token.js"', JSON.stringify(holderUrl));
-if (httpSource.includes("../../../scripts/") || httpSource.includes('from "./')) {
+// Import statements only: the module's header comment quotes a relative path.
+if (/^import\b[^;]*?["']\.{1,2}\//mu.test(httpSource)) {
     throw new Error("doctor_http.js has an import this test does not rewrite");
 }
 
