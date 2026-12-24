@@ -238,7 +238,7 @@ class HistoryStore:
             os.replace(tmp_path, self._filepath)
             return True
         except OSError as e:
-            emit_doctor_log(f"Could not save history file: {e}", "WARNING")
+            emit_doctor_log(f"Could not save history file ({type(e).__name__})", "WARNING")
             try:
                 tmp_path = f"{self._filepath}.tmp"
                 if os.path.exists(tmp_path):

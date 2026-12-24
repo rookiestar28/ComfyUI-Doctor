@@ -434,7 +434,7 @@ class TelemetryStore:
             os.replace(temp_path, self._filepath)
             return True
         except OSError as e:
-            emit_doctor_log(f"Telemetry save warning: {e}", "WARNING")
+            emit_doctor_log(f"Telemetry save warning ({type(e).__name__})", "WARNING")
             return False
     
     def _purge_old_events(self) -> None:

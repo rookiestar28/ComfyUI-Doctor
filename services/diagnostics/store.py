@@ -130,7 +130,7 @@ class DiagnosticsStore:
             return True
 
         except Exception as e:
-            logger.error(f"Failed to save diagnostics store: {e}")
+            logger.error(f"Failed to save diagnostics store ({type(e).__name__})")
             return False
 
     def _apply_retention(self):
