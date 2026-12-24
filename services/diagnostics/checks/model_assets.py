@@ -253,8 +253,10 @@ def _get_comfy_model_paths() -> Dict[str, List[Path]]:
                 try:
                     folder_list = folder_paths.get_folder_paths(folder_name)
                     paths[key] = [Path(p) for p in folder_list if p]
-                except Exception:
-                    pass
+                except Exception as error:
+                    logger.warning(
+                        f"The '{key}' model folder is not part of the asset check ({type(error).__name__})"
+                    )
 
         if not paths.get("text_encoders") and paths.get("clip"):
             paths["text_encoders"] = list(paths["clip"])
@@ -269,14 +271,14 @@ def _get_comfy_model_paths() -> Dict[str, List[Path]]:
             paths["input_3d"] = [input_dir / "3d"]
             extensions["input"] = set(INPUT_MEDIA_EXTENSIONS)
             extensions["input_3d"] = set(THREE_D_EXTENSIONS)
-        except Exception:
-            pass
+        except Exception as error:
+            logger.warning(f"The input folder is not part of the asset check ({type(error).__name__})")
 
         try:
             paths["output"] = [Path(folder_paths.get_output_directory())]
             extensions["output"] = set(INPUT_MEDIA_EXTENSIONS)
-        except Exception:
-            pass
+        except Exception as error:
+            logger.warning(f"The output folder is not part of the asset check ({type(error).__name__})")
 
     except ImportError:
         logger.debug("folder_paths not available, using fallback detection")

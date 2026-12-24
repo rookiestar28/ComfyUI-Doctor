@@ -25,6 +25,9 @@ except ImportError:
 
 # Fallback logger if main logger not set up
 logger = logging.getLogger("ComfyUI-Doctor.paths")
+# IMPORTANT: prestartup_script.py loads this file by path, without a package. A relative import here would
+# make that load fail without a message, so the "warn once" state is kept locally.
+_legacy_scan_warned = False
 
 _DOCTOR_SYSTEM_USER_NAME = "comfyui_doctor"
 _DOCTOR_LEGACY_USER_DIR_NAME = "ComfyUI-Doctor"
@@ -305,8 +308,14 @@ def get_doctor_data_dir() -> str:
             legacy_internal = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs")
             if not is_desktop_resources_path(legacy_internal):
                 add_candidate(legacy_internal)
-    except Exception:
-        pass
+    except Exception as error:
+        global _legacy_scan_warned
+        if not _legacy_scan_warned:
+            _legacy_scan_warned = True
+            logger.warning(
+                "The ComfyUI directories could not be resolved; Doctor's data may go to the temporary "
+                f"directory ({type(error).__name__})"
+            )
 
     # 7. OS Temp (Last Resort)
     add_candidate(os.path.join(tempfile.gettempdir(), _DOCTOR_LEGACY_USER_DIR_NAME))

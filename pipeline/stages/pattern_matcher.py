@@ -149,7 +149,8 @@ class PatternMatcherStage(PipelineStage):
         try:
             loader = get_pattern_loader()
             pattern_info = loader.get_pattern_info(error_key)
-        except Exception:
+        except Exception as error:
+            logger.debug(f"No pattern metadata ({type(error).__name__})")
             pattern_info = None
 
         # Build Metadata

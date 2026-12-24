@@ -41,6 +41,13 @@ except ImportError as import_error:
     from services.storage_errors import StateNotSavedError
 
 try:
+    from .services.warn_once import first_occurrence
+except ImportError as import_error:
+    from import_compat import ensure_absolute_import_fallback_allowed
+    ensure_absolute_import_fallback_allowed(import_error)
+    from services.warn_once import first_occurrence
+
+try:
     from .terminal_output import DoctorLogFormatter, emit_doctor_log, stream_supports_color
 except ImportError as import_error:
     from import_compat import ensure_absolute_import_fallback_allowed
@@ -116,6 +123,21 @@ def _normalize_backend_suggestion(text: str) -> str:
 # ==============================================================================
 _doctor_internal_logger = logging.getLogger("doctor._internal")
 _doctor_internal_logger.propagate = False  # CRITICAL: do not propagate to root
+
+
+def _warn_internal(message: str, error: BaseException) -> None:
+    """Report a failure inside Doctor's own bookkeeping: a fixed sentence and the exception type.
+
+    CRITICAL: write to the stream under Doctor's wrapper. Written through the wrapper, the warning would be
+    captured and read as a line of the host, and a failure while recording it would report itself again.
+    """
+    emit_doctor_log(f"{message} ({type(error).__name__})", "WARNING", stream=_original_stderr or sys.stderr)
+
+
+def _warn_internal_once(site: str, message: str, error: BaseException) -> None:
+    """Like _warn_internal, for places that run for every error: one line per error type."""
+    if first_occurrence(site, error):
+        _warn_internal(message, error)
 
 # R22: Thread-local reentrance guard for SafeStreamWrapper
 _stream_reentrance = threading.local()
@@ -381,8 +403,11 @@ def update_resolution_status(timestamp: str, status: str) -> bool:
                     updated = True
                     saved = store._save() is not False
                     break
-    except Exception:
+    except Exception as error:
         saved = False
+        _warn_internal_once(
+            "resolution-status", "The resolution status could not be saved to the history file", error
+        )
 
     with _history_lock:
         global _last_analysis
@@ -409,8 +434,10 @@ def get_analysis_history() -> List[Dict[str, Any]]:
         history = store.get_all()
         if history:
             return history
-    except Exception:
-        pass  # Fallback to in-memory
+    except Exception as error:
+        _warn_internal_once(
+            "history-read", "The history file could not be read, showing this session's history", error
+        )
 
     with _history_lock:
         return list(reversed(_analysis_history))
@@ -423,8 +450,9 @@ def clear_analysis_history() -> bool:
         store = _get_history_store()
         if store.clear() is False:
             success = False
-    except Exception:
+    except Exception as error:
         success = False
+        _warn_internal("The history file could not be cleared", error)
 
     with _history_lock:
         _analysis_history.clear()
@@ -446,15 +474,17 @@ def clear_analysis_history() -> bool:
     try:
         if _message_queue:
             _message_queue.clear()
-    except Exception:
+    except Exception as error:
         success = False
+        _warn_internal("Queued log lines could not be cleared", error)
 
     try:
         if _log_processor:
             # IMPORTANT: keep traceback state reset inside DoctorLogProcessor; direct field writes race capture.
             _log_processor.reset_traceback_state()
-    except Exception:
+    except Exception as error:
         success = False
+        _warn_internal("The traceback capture state could not be reset", error)
 
     return success
 
@@ -963,8 +993,8 @@ class DoctorLogProcessor(threading.Thread):
                             existing["first_seen"] = existing.get("timestamp") or timestamp
                         aggregated = True
                     break
-            except Exception:
-                pass
+            except Exception as error:
+                _doctor_internal_logger.debug(f"A repeated error was not merged ({type(error).__name__})")
 
             if not aggregated:
                 _analysis_history.append(new_analysis.copy())
@@ -988,8 +1018,9 @@ class DoctorLogProcessor(threading.Thread):
                 error_signature=error_signature,
             )
             store.append(entry)
-        except Exception:
-            pass  # Persistence failure should not break error analysis
+        except Exception as error:
+            # Persistence failure must not break error analysis.
+            _warn_internal_once("history-append", "A new error could not be stored in the history", error)
 
         # Only print if we have something useful (context OR suggestion)
         if not suggestion and (not node_context or not node_context.is_valid()):

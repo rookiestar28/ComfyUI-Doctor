@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import logging
 
+logger = logging.getLogger(__name__)
+
 # --- F7: Parameter Fix Helper Functions ---
 def validate_fix_schema(fix_json):
     """
@@ -142,8 +144,8 @@ def collect_error_context(error_data, workflow_data):
                     if hasattr(handler, 'buffer'):
                         context["execution_logs"] = handler.buffer[-50:]
                         break
-        except Exception:
-            pass  # No logs available
+        except Exception as error:
+            logger.debug(f"No execution logs for the prompt ({type(error).__name__})")
 
     # 3. Get failed node details
     node_id = (
@@ -225,8 +227,8 @@ def collect_error_context(error_data, workflow_data):
                                 "input": req_input,
                                 "type": str(required_inputs[req_input])
                             })
-            except Exception:
-                pass
+            except Exception as error:
+                logger.debug(f"Missing connections of a node were not listed ({type(error).__name__})")
 
     return context
 

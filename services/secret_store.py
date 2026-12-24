@@ -296,7 +296,11 @@ class SecretStore:
         backup = self._filepath.with_name(f"{self._filepath.name}.corrupt-{ts}")
         try:
             self._filepath.rename(backup)
-        except Exception:
+        except Exception as error:
+            logger.error(
+                f"SecretStore file {self._filepath.name} is unreadable and could not be moved aside; "
+                f"the next save overwrites it ({type(error).__name__})"
+            )
             return
         logger.warning(f"SecretStore file {self._filepath.name} was unreadable and was moved aside as {backup.name}")
 

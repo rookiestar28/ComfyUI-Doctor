@@ -11,6 +11,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Optional
 
+from ..warn_once import first_occurrence
+
 logger = logging.getLogger(__name__)
 
 
@@ -49,8 +51,12 @@ class BaseProviderAdapter(ABC):
                 from config import CONFIG  # pylint: disable=import-outside-toplevel
             default_timeout = float(getattr(CONFIG.guardrails, "PROVIDER_TIMEOUT_SECONDS", 30))
             default_retries = int(getattr(CONFIG.guardrails, "PROVIDER_MAX_RETRIES", 2))
-        except Exception:
-            pass
+        except Exception as error:
+            if first_occurrence("provider-defaults", error):
+                logger.warning(
+                    "The configured provider timeout and retries could not be read, using the defaults "
+                    f"({type(error).__name__})"
+                )
 
         resolved_timeout = default_timeout if timeout is None else float(timeout)
         resolved_retries = default_retries if max_retries is None else int(max_retries)

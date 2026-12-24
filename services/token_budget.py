@@ -270,7 +270,9 @@ class TokenBudgetService:
                     if isinstance(wf, str):
                         try:
                             wf = json.loads(wf)
-                        except:
+                        except (ValueError, RecursionError) as error:
+                            # Not JSON, or too deeply nested: it cannot be pruned. The caller can see why.
+                            r12_meta["trim"]["unparsed_workflow"] = type(error).__name__
                             wf = None
                             
                     if wf and isinstance(wf, dict):

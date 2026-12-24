@@ -174,8 +174,12 @@ class HistoryStore:
                     backup_path = f"{self._filepath}.corrupt-{ts}"
                     shutil.move(self._filepath, backup_path)
                     emit_doctor_log(f"Corrupted history moved to: {backup_path}", "WARNING")
-            except Exception:
-                pass
+            except Exception as error:
+                emit_doctor_log(
+                    "The damaged history file could not be moved aside; the next save overwrites it "
+                    f"({type(error).__name__})",
+                    "WARNING",
+                )
             self._history = []
         
         self._loaded = True

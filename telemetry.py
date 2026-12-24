@@ -45,6 +45,12 @@ except ImportError as import_error:
     from import_compat import ensure_absolute_import_fallback_allowed
     ensure_absolute_import_fallback_allowed(import_error)
     from terminal_output import emit_doctor_log
+try:
+    from .services.warn_once import first_occurrence
+except ImportError as import_error:
+    from import_compat import ensure_absolute_import_fallback_allowed
+    ensure_absolute_import_fallback_allowed(import_error)
+    from services.warn_once import first_occurrence
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -182,8 +188,13 @@ def get_pattern_allowlist() -> Set[str]:
         _pattern_cache = set(get_pattern_loader().get_pattern_ids())
         _pattern_cache_time = now
         return _pattern_cache
-    except Exception:
+    except Exception as error:
         # If PatternLoader fails, return empty set (all patterns → __unknown__)
+        if first_occurrence("telemetry-patterns", error):
+            emit_doctor_log(
+                f"Pattern ids could not be loaded, telemetry records them as __unknown__ ({type(error).__name__})",
+                "WARNING",
+            )
         return set()
 
 
@@ -323,9 +334,12 @@ def _migrate_legacy_telemetry_file(target_path: str) -> None:
             dst.write(payload)
         ts = utc_filename_timestamp()
         os.rename(legacy_path, f"{legacy_path}.migrated-{ts}")
-    except Exception:
+    except Exception as error:
         # Migration failures must not break startup or telemetry.
-        pass
+        if first_occurrence("telemetry-migration", error):
+            emit_doctor_log(
+                f"Old telemetry data could not be moved to the data directory ({type(error).__name__})", "WARNING"
+            )
 
 
 def get_telemetry_path() -> str:

@@ -223,5 +223,5 @@ class LLMContextBuilderStage(PipelineStage):
         try:
             tokens = self.pruner.estimate_tokens(llm_data)
             context.add_metadata("estimated_tokens", tokens)
-        except Exception:
-            pass
+        except Exception as error:
+            logger.debug(f"No token estimate ({type(error).__name__})")
