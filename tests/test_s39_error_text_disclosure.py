@@ -118,7 +118,7 @@ SITES = {
     "feedback_submit": (
         ("POST", "/doctor/feedback/submit"), _attribute("api_handlers.feedback_routes", "submit_feedback", _async_boom), None, True,
     ),
-    "health": (("GET", "/doctor/health"), _attribute("api_routes", "get_logger_metrics"), None, True),
+    "health": (("GET", "/doctor/health"), _attribute("api_handlers.health_routes", "get_logger_metrics"), None, True),
     "telemetry_status": (
         ("GET", "/doctor/telemetry/status"), _method("telemetry", "get_telemetry_store", "get_stats"), None, True,
     ),

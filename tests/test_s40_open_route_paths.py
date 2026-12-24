@@ -90,7 +90,7 @@ def _diagnostics(**extra: str):
 
 @pytest.fixture
 def filled(harness, monkeypatch) -> DoctorRouteHarness:
-    monkeypatch.setattr(harness.module("api_routes"), "get_path_diagnostics", _diagnostics())
+    monkeypatch.setattr(harness.module("api_handlers.health_routes"), "get_path_diagnostics", _diagnostics())
     return harness
 
 
@@ -134,7 +134,7 @@ def test_a_remote_caller_without_a_configured_token_sees_no_paths(filled, monkey
 
 def test_a_field_added_later_is_hidden_until_somebody_decides(harness, monkeypatch):
     monkeypatch.setattr(
-        harness.module("api_routes"), "get_path_diagnostics", _diagnostics(added_later=f"{SYNTHETIC}/new")
+        harness.module("api_handlers.health_routes"), "get_path_diagnostics", _diagnostics(added_later=f"{SYNTHETIC}/new")
     )
     diagnostics = _get(harness, "/doctor/health")["health"]["storage"]["path_diagnostics"]
     assert diagnostics["added_later"] is None
