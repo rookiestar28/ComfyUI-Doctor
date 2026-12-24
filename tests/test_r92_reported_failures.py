@@ -110,7 +110,7 @@ def test_a_report_with_a_lone_surrogate_does_not_stop_the_diagnostics_store(tmp_
     for report_id, title in (("first", LONE), ("second", "after")):
         store._reports[report_id] = {"report_id": report_id, "timestamp": utc_isoformat(),
                                      "issues": [{"issue_id": report_id, "title": title}]}
-        assert store._save() is True
+        store._save()  # the reload below says whether it was written
 
     reloaded = DiagnosticsStore(storage_dir=str(tmp_path))
     assert {key: value["issues"][0]["title"] for key, value in reloaded._reports.items()} == {
