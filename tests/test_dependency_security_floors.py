@@ -59,11 +59,11 @@ def _assert_vite_security_floor(package: dict, lock: dict) -> None:
         release = re.fullmatch(r"6\.4\.(0|[1-9][0-9]*)", version) if isinstance(version, str) else None
         # IMPORTANT: Vite bundles launch-editor; a standalone override cannot patch it.
         # Floors differ by major branch, so do not accept an arbitrary newer major.
-        # 6.4.4 was once treated as patched, but it is affected by the server.fs.deny bypass with
-        # queries; 6.4.5 is the first patched release. Keep the floor at 6.4.5 so that the lockfile
-        # cannot slide back to 6.4.4 (or lower) and silently reopen the advisory.
-        assert release and int(release[1]) >= 5, (
-            f"Vite needs a patched stable 6.4.x release (6.4.5 or newer): {path}"
+        # 6.4.6 is the first 6.4 release with the fix of GHSA-p4f5-76q4-ffq7, so it is the floor: the
+        # lockfile cannot slide back to 6.4.5 or lower and silently reopen the advisory. (6.4.4 was once
+        # treated as patched although the server.fs.deny bypass with queries affects it.)
+        assert release and int(release[1]) >= 6, (
+            f"Vite needs a patched stable 6.4.x release (6.4.6 or newer): {path}"
         )
         assert entry.get("resolved") == (
             f"https://registry.npmjs.org/vite/-/vite-{version}.tgz"
@@ -91,7 +91,7 @@ def _vite_fixture(version="6.4.6"):
     return {"overrides": {"esbuild": "0.28.1"}}, {"packages": {"node_modules/vite": _vite_entry(version)}}
 
 
-@pytest.mark.parametrize("version", ["6.4.5", "6.4.6", "6.4.7"])
+@pytest.mark.parametrize("version", ["6.4.6", "6.4.7"])
 def test_vite_accepts_the_first_patched_release_and_newer_patches(version):
     package, lock = _vite_fixture(version)
     lock["packages"]["node_modules/tool/node_modules/vite"] = _vite_entry("6.4.6")
@@ -99,7 +99,7 @@ def test_vite_accepts_the_first_patched_release_and_newer_patches(version):
 
 
 @pytest.mark.parametrize("version", [
-    None, "", "6.4.3", "6.4.4", "6.4.bad", "6.4.04", "6.4.6-beta.1", "^6.4.6",
+    None, "", "6.4.3", "6.4.4", "6.4.5", "6.4.bad", "6.4.04", "6.4.6-beta.1", "^6.4.6",
     "7.0.0", "8.0.0", "6.4.6 ", "6.4.-4",
 ])
 @pytest.mark.parametrize("path", ["node_modules/vite", "node_modules/tool/node_modules/vite"])
@@ -134,7 +134,7 @@ def test_vite_rejects_lock_graph_drift(mutation, reason):
     elif mutation == "missing_version":
         entry.pop("version")
     elif mutation == "version_drift":
-        entry["version"] = "6.4.5"
+        entry["version"] = "6.4.7"
     elif mutation == "non_registry":
         entry["resolved"] = "file:untrusted-vite.tgz"
     else:
