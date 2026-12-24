@@ -44,6 +44,15 @@ def test_no_name_is_undefined_and_nothing_is_injected(path):
     assert "globals().update" not in source
 
 
+def test_every_domain_module_is_registered():
+    # The route tables are also read from source, where a module nobody registers would look registered.
+    wiring = (ROOT / "api_routes.py").read_text(encoding="utf-8")
+    modules = sorted(path.stem for path in (ROOT / "api_handlers").glob("*_routes.py"))
+
+    assert modules
+    assert [name for name in modules if f"{name}.register(routes, deps)" not in wiring] == []
+
+
 @pytest.mark.parametrize("path", LAYER, ids=lambda path: path.name)
 def test_no_registration_function_is_over_60_lines(path):
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
