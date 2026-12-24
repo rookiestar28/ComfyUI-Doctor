@@ -9,6 +9,9 @@ const TOKEN = 'r93-synthetic-token';
 const REQUIRED = 'This server needs the admin token.';
 const REMOTE = 'This server does not allow administration from another computer.';
 const HEADER = 'x-doctor-admin-token';
+const UNSAVED = 'The status was changed but could not be saved.';
+/** Set to a folder to save pictures of a refusal (before and after the change, dark and light). */
+const PICTURES = process.env.R93_PICTURES;
 
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const REPORT = {
@@ -16,7 +19,7 @@ const REPORT = {
   issues: [{ issue_id: 'r93-issue', severity: 'warning', status: 'open', category: 'workflow', title: 'Synthetic issue', summary: 'For the test', evidence: [], recommendation: [] }],
 };
 
-async function open(page, { vanilla = false, refusal = 'unauthorized' } = {}) {
+async function open(page, { vanilla = false, refusal = 'unauthorized', palette = '', unsaved = false } = {}) {
   const server = { calls: [], enabled: true };
   for (const name of ['app', 'api']) {
     await page.route(`**/scripts/${name}.js`, (route) => route.fulfill({
@@ -57,13 +60,16 @@ async function open(page, { vanilla = false, refusal = 'unauthorized' } = {}) {
         const status = refusal === 'unauthorized' ? 401 : 403;
         return route.fulfill(json({ success: false, error: refusal, message: 'server English' }, status));
       }
+      if (unsaved && name === '/doctor/mark_resolved') {
+        return route.fulfill(json({ success: false, error: 'status_not_saved', message: UNSAVED }, 500));
+      }
       return route.fulfill(guarded[name]());
     }
     return open_[name] ? route.fulfill(open_[name]()) : route.fallback();
   });
   page.on('dialog', (dialog) => dialog.accept());
   if (vanilla) await disablePreact(page);
-  await page.goto('test-harness.html');
+  await page.goto(palette ? `test-harness.html?palette=${palette}` : 'test-harness.html');
   if (!vanilla) await clearStorage(page);
   await page.evaluate(() => { if (window.api) window.api.fetchApi = undefined; });
   await waitForDoctorReady(page);
@@ -163,18 +169,69 @@ for (const vanilla of [false, true]) {
       expect(lastCall(server, '/doctor/secrets/status').token).toBe(TOKEN);
     });
 
-    test('the feedback field shares the token, and drawing a field does not erase it', async ({ page }) => {
-      await open(page, { vanilla });
+    // Both tabs are drawn once and then only hidden, so each case draws both fields before it types.
+    async function drawBothFields(page) {
       await openTab(page, 'stats');
       await page.locator('#doctor-feedback-panel summary').click();
-      await page.locator('#doctor-feedback-admin-token').fill(TOKEN);
-
       await openKeyStore(page);
-      await expect(page.locator('#doctor-keystore-admin')).toHaveValue(TOKEN);
+    }
+
+    test('a token typed or cleared in one field shows in the other, both already drawn', async ({ page }) => {
+      await open(page, { vanilla });
+      await drawBothFields(page);
+      const keyStore = page.locator('#doctor-keystore-admin');
+      const feedback = page.locator('#doctor-feedback-admin-token');
+
+      await keyStore.fill(TOKEN);
       await openTab(page, 'stats');
+      await expect(feedback).toHaveValue(TOKEN);
+
+      await feedback.fill('');
       await openTab(page, 'settings');
-      await expect(page.locator('#doctor-keystore-admin')).toHaveValue(TOKEN);
+      await expect(keyStore).toHaveValue('');
     });
+
+    test('an open key store section reads its status again after the token is typed in the feedback form', async ({ page }) => {
+      const server = await open(page, { vanilla });
+      await drawBothFields(page);
+      const grid = page.locator('#doctor-keystore-providers-grid');
+      await expect(grid).toContainText(REQUIRED, { useInnerText: true });
+
+      await openTab(page, 'stats');
+      await page.locator('#doctor-feedback-admin-token').fill(TOKEN);
+      await page.locator('#doctor-feedback-admin-token').blur();
+      await openTab(page, 'settings');
+
+      await expect(page.locator('#doctor-keystore-admin')).toHaveValue(TOKEN);
+      await expect(grid).not.toContainText(REQUIRED, { useInnerText: true });
+      expect(lastCall(server, '/doctor/secrets/status').token).toBe(TOKEN);
+    });
+
+    if (!vanilla) {
+      test('a status that was changed but not saved shows the change and says so', async ({ page }) => {
+        await open(page, { unsaved: true });
+        await typeToken(page);
+        await openTab(page, 'stats');
+        await ACTIONS['mark resolved'].run(page);
+        await expect(page.locator('#resolution-actions')).toContainText(UNSAVED, { useInnerText: true });
+        await expect(page.locator('#btn-mark-resolved')).toHaveAttribute('aria-pressed', 'true');
+      });
+    }
+
+    for (const [theme, palette] of [['dark', 'inline-dark'], ['light', 'inline-light']]) {
+      // Takes pictures only; it asserts nothing about the sentences, so it runs before and after the change alike.
+      test(`pictures of a refusal (${theme})`, async ({ page }) => {
+        test.skip(!PICTURES, 'set R93_PICTURES to a folder');
+        const server = await open(page, { vanilla, palette });
+        await openTab(page, 'stats');
+        for (const [name, action] of [['reset', 'reset'], ['switch', 'telemetry switch']]) {
+          await ACTIONS[action].run(page);
+          await expect.poll(() => lastCall(server, ACTIONS[action].route)).toBeTruthy();
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: `${PICTURES}/${renderer}-${theme}-${name}.png`, fullPage: true });
+        }
+      });
+    }
 
     test('a reload forgets the token', async ({ page }) => {
       await open(page, { vanilla });

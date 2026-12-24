@@ -11,7 +11,7 @@ import { DoctorAPI } from "../doctor_api.js";
 import { doctorFetch } from "../utils/doctor_http.js";
 import { formatHealthSummary } from "../utils/health_summary.js";
 import { describeApiError } from "../utils/api_error_text.js";
-import { getAdminToken, setAdminToken } from "../utils/doctor_admin_token.js";
+import { bindAdminTokenField } from "../utils/doctor_admin_token.js";
 import { judgeSanitizerUrl } from "../doctor_rendering.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
 import { iconSvg } from "../utils/doctor_icons.js";
@@ -310,11 +310,7 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
     const suggestionInput = container.querySelector('#doctor-feedback-suggestion');
     const includeStatsInput = container.querySelector('#doctor-feedback-include-stats');
     const adminTokenInput = container.querySelector('#doctor-feedback-admin-token');
-    if (adminTokenInput) {
-        // Filled from the holder when drawn; only the user's input writes to it.
-        adminTokenInput.value = getAdminToken();
-        adminTokenInput.addEventListener('input', () => setAdminToken(adminTokenInput.value));
-    }
+    if (adminTokenInput) bindAdminTokenField(adminTokenInput);
     const autofillBtn = container.querySelector('#doctor-feedback-autofill-btn');
     const previewBtn = container.querySelector('#doctor-feedback-preview-btn');
     const submitBtn = container.querySelector('#doctor-feedback-submit-btn');

@@ -26,7 +26,7 @@ import { getComfyRootGraph, getDoctorSetting, isDoctorErrorBoundariesEnabled } f
 import { getDominantIntents, hasNoMatchedIntent } from './utils/intent_logic.js';
 import { formatHealthSummary } from './utils/health_summary.js';
 import { describeApiError } from './utils/api_error_text.js';
-import { getAdminToken, setAdminToken as holdAdminToken } from './utils/doctor_admin_token.js';
+import { commitAdminToken, getAdminToken, setAdminToken as holdAdminToken, watchAdminToken } from './utils/doctor_admin_token.js';
 import { iconSvg } from './utils/doctor_icons.js';
 import { buildStatsBlocks, formatClock } from './utils/doctor_stats_blocks.js';
 import { splitStatsBlock } from './utils/doctor_stats_markup.js';
@@ -244,16 +244,19 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
 
         try {
             const result = await DoctorAPI.markResolved(timestamp, status);
-            if (result.success) {
+            // `status_not_saved` changed the status in memory, so the view follows it and still says what failed.
+            if (result.success || result.error === 'status_not_saved') {
                 setCurrentStatus(status);
                 userSetStatus.current = true; // Prevent polling from overwriting
                 const ctx = getWorkflowContext();
                 if (ctx?.timestamp === timestamp) {
                     setState({ workflowContext: { ...ctx, resolution_status: status } });
                 }
-                setMessage({ type: 'ok', text: uiText?.status_update_success || 'Status updated' });
                 // Trigger stats refresh
                 onStatusUpdate?.();
+            }
+            if (result.success) {
+                setMessage({ type: 'ok', text: uiText?.status_update_success || 'Status updated' });
             } else {
                 visibleFor = 8000; // a refusal is a sentence to read
                 setMessage({ type: 'error', text: describeApiError(result, uiText, uiText?.status_update_failed || 'Failed to update status') });
@@ -313,6 +316,12 @@ function CommunityFeedbackSection({ uiText, stats }) {
     const [suggestion, setSuggestion] = useState(seed.suggestion || '');
     const [includeStats, setIncludeStats] = useState(true);
     const [adminToken, setAdminToken] = useState(() => getAdminToken());
+    // The key-store field may change the token while this island stays mounted.
+    useEffect(() => {
+        const follow = (value) => setAdminToken((shown) => (shown.trim() === value ? shown : value));
+        follow(getAdminToken());
+        return watchAdminToken(follow);
+    }, []);
     const [previewOutput, setPreviewOutput] = useState('');
     const [previewMeta, setPreviewMeta] = useState(null);
     const [status, setStatus] = useState(null);
@@ -462,7 +471,7 @@ function CommunityFeedbackSection({ uiText, stats }) {
                         <span>${uiText?.feedback_autofill_btn || 'Autofill from latest error'}</span>
                     </button>
                 </div>
-                <input id="doctor-feedback-admin-token" class="doctor-field" type="password" value=${adminToken} onInput=${(e) => { holdAdminToken(e.target.value); setAdminToken(e.target.value); }} placeholder=${uiText?.feedback_admin_token_placeholder || 'Admin token (optional if loopback/no DOCTOR_ADMIN_TOKEN)'} />
+                <input id="doctor-feedback-admin-token" class="doctor-field" type="password" value=${adminToken} onInput=${(e) => { setAdminToken(e.target.value); holdAdminToken(e.target.value); }} onChange=${() => commitAdminToken()} placeholder=${uiText?.feedback_admin_token_placeholder || 'Admin token (optional if loopback/no DOCTOR_ADMIN_TOKEN)'} />
                 <div class="doctor-stats-feedback__buttons">
                     <button id="doctor-feedback-preview-btn" type="button" class="doctor-btn" onClick=${handlePreview} disabled=${loadingPreview || submitting}>
                         ${loadingPreview ? (uiText?.feedback_previewing_btn || 'Previewing...') : (uiText?.feedback_preview_btn || 'Preview Sanitized Payload')}

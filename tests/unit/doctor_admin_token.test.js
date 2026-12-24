@@ -22,7 +22,20 @@ if (httpSource.includes("../../../scripts/") || httpSource.includes('from "./'))
 const sent = [];
 globalThis.__r93Api = { fetchApi: (route, options) => { sent.push({ route, options }); return Promise.resolve({}); } };
 const { doctorFetch, ADMIN_TOKEN_HEADER, GUARDED_OPERATIONS } = await import(toDataUrl(httpSource));
-const { getAdminToken, setAdminToken, clearAdminToken } = await import(holderUrl);
+const { getAdminToken, setAdminToken, clearAdminToken, commitAdminToken, watchAdminToken, bindAdminTokenField } =
+    await import(holderUrl);
+
+/** The parts of a password input the holder uses. */
+function fakeField() {
+    const listeners = {};
+    return {
+        value: "",
+        isConnected: true,
+        addEventListener(type, listener) { listeners[type] = listener; },
+        type_(value) { this.value = value; listeners.input(); },
+        leave() { listeners.change(); },
+    };
+}
 
 const TOKEN = "R93-SYNTHETIC-TOKEN";
 
@@ -57,6 +70,53 @@ describe("the holder", () => {
             Object.defineProperty(globalThis, "localStorage", { value: before[0], configurable: true });
             Object.defineProperty(globalThis, "sessionStorage", { value: before[1], configurable: true });
         }
+    });
+});
+
+describe("two fields of one token", () => {
+    test("each follows what is typed or cleared in the other", () => {
+        const feedback = fakeField();
+        const keyStore = fakeField();
+        const stops = [bindAdminTokenField(feedback), bindAdminTokenField(keyStore)];
+        try {
+            keyStore.type_(TOKEN);
+            expect(feedback.value).toBe(TOKEN);
+            feedback.type_("");
+            expect(keyStore.value).toBe("");
+            expect(getAdminToken()).toBe("");
+        } finally {
+            stops.forEach((stop) => stop());
+        }
+    });
+
+    test("a space being typed is kept, and a field drawn later is filled without writing", () => {
+        const first = fakeField();
+        const stop = bindAdminTokenField(first);
+        first.type_("two ");
+        expect(first.value).toBe("two ");
+
+        const later = fakeField();
+        const stopLater = bindAdminTokenField(later);
+        expect(later.value).toBe("two");
+        expect(getAdminToken()).toBe("two");
+        stop();
+        stopLater();
+    });
+
+    test("a removed field stops watching, and watchers learn when typing ended", () => {
+        const removed = fakeField();
+        bindAdminTokenField(removed);
+        removed.isConnected = false;
+        setAdminToken(TOKEN);
+        expect(removed.value).toBe("");
+
+        const seen = [];
+        const stop = watchAdminToken((value, committed) => seen.push([value, committed]));
+        setAdminToken(TOKEN);
+        commitAdminToken();
+        stop();
+        setAdminToken("after");
+        expect(seen).toEqual([[TOKEN, false], [TOKEN, true]]);
     });
 });
 

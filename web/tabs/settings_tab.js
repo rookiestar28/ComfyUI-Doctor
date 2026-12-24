@@ -6,7 +6,7 @@ import { SUPPORTED_LANGUAGES, getDoctorRuntimeSettings, getDoctorSetting, isDoct
 import { LLM_PROVIDER_OPTIONS } from "../llm_provider_quick_switch.js";
 import { DESTINATION_NOT_ALLOWED, describeLlmError } from "../utils/llm_error_text.js";
 import { describeApiError, isAdminRefusal } from "../utils/api_error_text.js";
-import { getAdminToken, setAdminToken } from "../utils/doctor_admin_token.js";
+import { bindAdminTokenField, watchAdminToken } from "../utils/doctor_admin_token.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
 import { iconSvg } from "../utils/doctor_icons.js";
 
@@ -440,9 +440,7 @@ export function render(container) {
     const keystoreStateNotice = settingsPanel.querySelector('#doctor-keystore-state-notice');
     keystoreKeyInput.placeholder = 'sk-...';
     keystoreAdminInput.placeholder = String(say('keystore_admin_token_placeholder', 'optional'));
-    // Filled from the holder when drawn; only the user's input writes to it.
-    keystoreAdminInput.value = getAdminToken();
-    keystoreAdminInput.addEventListener('input', () => setAdminToken(keystoreAdminInput.value));
+    bindAdminTokenField(keystoreAdminInput);
     fillSelect(keystoreProviderSelect, [
         { value: 'openai', text: 'OpenAI' },
         { value: 'anthropic', text: 'Anthropic' },
@@ -593,14 +591,15 @@ export function render(container) {
     // Auto-load status when section is opened
     if (keystoreSection) {
         keystoreSection.addEventListener('toggle', () => {
-            if (!keystoreSection.open) return;
-            // The token may have been typed in the feedback field since this tab was drawn.
-            keystoreAdminInput.value = getAdminToken();
-            loadKeystoreStatus();
+            if (keystoreSection.open) loadKeystoreStatus();
+        });
+        // The status is first loaded before a token can be typed here, so an open section loads it again once one
+        // was typed, in this field or in the feedback form.
+        const stopWatching = watchAdminToken((_token, committed) => {
+            if (!keystoreSection.isConnected) stopWatching();
+            else if (committed && keystoreSection.open) loadKeystoreStatus();
         });
     }
-    // The status is first loaded before a token can be typed here, so it is loaded again once one was.
-    keystoreAdminInput.addEventListener('change', () => loadKeystoreStatus());
 
     keystoreSaveBtn.onclick = async () => {
         const provider = keystoreProviderSelect?.value;
