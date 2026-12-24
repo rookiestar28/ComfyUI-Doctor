@@ -30,10 +30,11 @@ LOGGING_HELPERS = {
     "_warn_internal",
     "_warn_internal_once",
 }
+# `json_response` is not one of them: it is also how a route answers success, so a handler that returns
+# `{"success": True}` after a failure would pass as speaking.
 ERROR_ANSWERS = {
     "_error_response",
     "error_response",
-    "json_response",
     "_internal_error",
     "internal_error_response",
 }
@@ -252,6 +253,7 @@ def test_the_guard_notices_a_new_silent_handler_a_missing_entry_and_a_removed_ha
         ("pass", True),
         ("return None", True),
         ("value = 1", True),
+        ("return web.json_response({'success': True})", True),
         ("logger.debug('x')", False),
         ("emit_doctor_log('x')", False),
         ("raise", False),
