@@ -122,7 +122,8 @@ class DiagnosticsStore:
 
             # Atomic write
             temp_path = self.store_path.with_suffix(".tmp")
-            with open(temp_path, "w", encoding="utf-8") as f:
+            # IMPORTANT: report text can hold a lone surrogate; written strictly it would block every later save.
+            with open(temp_path, "w", encoding="utf-8", errors="backslashreplace") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
             temp_path.replace(self.store_path)
 

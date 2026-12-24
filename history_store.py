@@ -204,7 +204,7 @@ class HistoryStore:
                 retries = 10
                 while retries > 0:
                     json_str = json.dumps(data_to_save, ensure_ascii=False, indent=None)
-                    encoded_len = len(json_str.encode('utf-8'))
+                    encoded_len = len(json_str.encode('utf-8', errors='backslashreplace'))
                     
                     if encoded_len <= self._max_bytes:
                         break
@@ -223,7 +223,10 @@ class HistoryStore:
                     self._history = self._history[-len(data_to_save):] if data_to_save else []
                     retries -= 1
             
-            with open(tmp_path, "w", encoding="utf-8") as f:
+            # IMPORTANT: a lone surrogate (a file name that is not UTF-8, or "\ud800" in a workflow) cannot
+            # be encoded strictly. The error is not an OSError: it escaped this method, and because the entry
+            # stayed in memory every later save failed too. backslashreplace writes it as a JSON escape.
+            with open(tmp_path, "w", encoding="utf-8", errors="backslashreplace") as f:
                 json.dump(
                     data_to_save,
                     f,

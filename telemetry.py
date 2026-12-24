@@ -422,7 +422,8 @@ class TelemetryStore:
             
             # Write to temp file
             temp_path = self._filepath + ".tmp"
-            with open(temp_path, "w", encoding="utf-8") as f:
+            # IMPORTANT: a label can hold a lone surrogate; written strictly it would block every later save.
+            with open(temp_path, "w", encoding="utf-8", errors="backslashreplace") as f:
                 json.dump(
                     [e.to_dict() for e in self._buffer],
                     f,
@@ -516,11 +517,13 @@ class TelemetryStore:
         """Export buffer as JSON string."""
         with self._lock:
             self._load()
-            return json.dumps(
+            text = json.dumps(
                 [e.to_dict() for e in self._buffer],
                 ensure_ascii=False,
                 indent=2,
             )
+        # The reply is sent as UTF-8: a lone surrogate goes out as its JSON escape, as in the file.
+        return text.encode("utf-8", errors="backslashreplace").decode("utf-8")
     
     def __len__(self) -> int:
         """Return buffer size."""

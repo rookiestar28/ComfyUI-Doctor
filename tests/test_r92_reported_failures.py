@@ -85,6 +85,54 @@ def test_one_composite_node_id_does_not_stop_the_fallback_pruning():
     assert "200" in result.pruned_workflow_json
 
 
+#: A lone surrogate: what a file name that is not UTF-8 decodes to on Linux, or a JSON escape in a workflow.
+LONE = "name-\udcff"
+
+
+def test_an_entry_with_a_lone_surrogate_does_not_stop_the_history(tmp_path):
+    path = tmp_path / "error_history.json"
+    store = HistoryStore(str(path))
+
+    store.append(_entry(f"SyntheticError: {LONE}"))
+    store.append(HistoryEntry(timestamp="2026-01-02T00:00:00", error="SyntheticError: after", suggestion={}))
+
+    assert [entry.error for entry in HistoryStore(str(path)).get_all()] == [
+        f"SyntheticError: {LONE}",
+        "SyntheticError: after",
+    ]
+
+
+def test_a_report_with_a_lone_surrogate_does_not_stop_the_diagnostics_store(tmp_path):
+    from services.diagnostics.store import DiagnosticsStore
+    from services.time_utils import utc_isoformat
+
+    store = DiagnosticsStore(storage_dir=str(tmp_path))
+    for report_id, title in (("first", LONE), ("second", "after")):
+        store._reports[report_id] = {"report_id": report_id, "timestamp": utc_isoformat(),
+                                     "issues": [{"issue_id": report_id, "title": title}]}
+        assert store._save() is True
+
+    reloaded = DiagnosticsStore(storage_dir=str(tmp_path))
+    assert {key: value["issues"][0]["title"] for key, value in reloaded._reports.items()} == {
+        "first": LONE,
+        "second": "after",
+    }
+
+
+def test_a_telemetry_label_with_a_lone_surrogate_does_not_stop_the_store(tmp_path):
+    from telemetry import TelemetryStore
+
+    path = tmp_path / "telemetry.json"
+    store = TelemetryStore(str(path), enabled=True)
+
+    for label in (LONE, "after"):
+        assert store.track({"category": "session", "action": "start", "label": label})[0] is True
+
+    reloaded = TelemetryStore(str(path), enabled=True)
+    assert [event["label"] for event in reloaded.get_buffer()] == [LONE, "after"]
+    reloaded.export_json().encode("utf-8")
+
+
 @pytest.fixture(scope="module")
 def harness() -> Iterator[DoctorRouteHarness]:
     with DoctorRouteHarness() as active:
