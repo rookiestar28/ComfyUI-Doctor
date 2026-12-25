@@ -5,7 +5,7 @@ import { getRuntimeApiKey, setRuntimeApiKey } from "../llm_key_store.js";
 import { SUPPORTED_LANGUAGES, getDoctorRuntimeSettings, getDoctorSetting, isDoctorEnabled, setDoctorSetting } from "../comfyui_frontend_compat.js";
 import { LLM_PROVIDER_OPTIONS } from "../llm_provider_quick_switch.js";
 import { DESTINATION_NOT_ALLOWED, describeLlmError } from "../utils/llm_error_text.js";
-import { describeApiError, isAdminRefusal } from "../utils/api_error_text.js";
+import { describeApiError, isAdminRefusal, revealMessage } from "../utils/api_error_text.js";
 import { bindAdminTokenField, watchAdminToken } from "../utils/doctor_admin_token.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
 import { iconSvg } from "../utils/doctor_icons.js";
@@ -473,6 +473,8 @@ export function render(container) {
     const renderKeystoreStatus = (text, tone) => {
         keystoreStatus.className = `doctor-settings-status doctor-settings-status--${tone}`;
         replaceWithPlainText(keystoreStatus, text);
+        // Save and delete only write this line. The provider grid is read without a click, so it never scrolls.
+        if (tone === 'error') revealMessage(keystoreStatus);
     };
 
     // The three store states the status endpoint reports besides ok and empty, each with fixed copy.

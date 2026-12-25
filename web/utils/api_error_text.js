@@ -50,3 +50,10 @@ export function requestErrorMessage(body, fallback) {
     }
     return body?.message || body?.error || fallback;
 }
+
+// IMPORTANT: the sidebar columns scroll. A message drawn under the last block, or away from the control that was
+// clicked, can lie outside the visible part and look as if nothing happened. Call this for the user's own action
+// only: a poll or a redraw must never move the view. `nearest` leaves a message that is already visible in place.
+export function revealMessage(element) {
+    element?.scrollIntoView?.({ block: 'nearest' });
+}

@@ -19,7 +19,14 @@ const REPORT = {
   issues: [{ issue_id: 'r93-issue', severity: 'warning', status: 'open', category: 'workflow', title: 'Synthetic issue', summary: 'For the test', evidence: [], recommendation: [] }],
 };
 
-async function open(page, { vanilla = false, refusal = 'unauthorized', palette = '', unsaved = false } = {}) {
+// More issues than one screen holds: the notice at the top of the card is then out of view from the last button.
+const longReport = (count) => ({
+  ...REPORT,
+  counts: { warning: count },
+  issues: Array.from({ length: count }, (_, index) => ({ ...REPORT.issues[0], issue_id: `r93-issue-${index}`, title: `Synthetic issue ${index}` })),
+});
+
+async function open(page, { vanilla = false, refusal = 'unauthorized', palette = '', unsaved = false, issues = 0 } = {}) {
   const server = { calls: [], enabled: true };
   for (const name of ['app', 'api']) {
     await page.route(`**/scripts/${name}.js`, (route) => route.fulfill({
@@ -39,7 +46,10 @@ async function open(page, { vanilla = false, refusal = 'unauthorized', palette =
         resolution_rate: { resolved: 0, unresolved: 0, ignored: 0 }, trend: { last_24h: 0, last_7d: 0, last_30d: 0 },
       },
     }),
-    '/doctor/health_report': () => json({ success: true, report: REPORT }),
+    '/doctor/health_report': () => json({ success: true, report: issues ? longReport(issues) : REPORT }),
+    '/doctor/feedback/preview': () => json({
+      success: true, submission_id: 's', files: {}, warnings: [], github: { ready: true }, preview: { schema_version: '1.0' },
+    }),
     '/doctor/telemetry/status': () => json({ success: true, enabled: server.enabled, stats: { count: 3 } }),
   };
   const guarded = {
@@ -49,13 +59,19 @@ async function open(page, { vanilla = false, refusal = 'unauthorized', palette =
     '/doctor/telemetry/toggle': () => { server.enabled = !server.enabled; return json({ success: true, enabled: server.enabled }); },
     '/doctor/telemetry/clear': () => json({ success: true }),
     '/doctor/secrets/status': () => json({ success: true, providers: {} }),
+    '/doctor/secrets': () => json({ success: true }),
+    '/doctor/feedback/submit': () => json({ success: true }),
   };
+  // Delete names the provider in the path.
+  const guardedFor = (name) => guarded[name]
+    || (name.startsWith('/doctor/secrets/') ? () => json({ success: true }) : null);
   await page.route(/\/(doctor|debugger)\//, (route) => {
     const request = route.request();
     const name = new URL(request.url()).pathname.replace(/^.*?(\/(doctor|debugger)\/)/, '$1');
     const token = request.headers()[HEADER];
     server.calls.push({ name, token });
-    if (guarded[name]) {
+    const answer = guardedFor(name);
+    if (answer) {
       if (token !== TOKEN) {
         const status = refusal === 'unauthorized' ? 401 : 403;
         return route.fulfill(json({ success: false, error: refusal, message: 'server English' }, status));
@@ -63,7 +79,7 @@ async function open(page, { vanilla = false, refusal = 'unauthorized', palette =
       if (unsaved && name === '/doctor/mark_resolved') {
         return route.fulfill(json({ success: false, error: 'status_not_saved', message: UNSAVED }, 500));
       }
-      return route.fulfill(guarded[name]());
+      return route.fulfill(answer());
     }
     return open_[name] ? route.fulfill(open_[name]()) : route.fallback();
   });
@@ -96,16 +112,19 @@ const ACTIONS = {
     route: '/doctor/statistics/reset',
     run: (page) => page.click('#doctor-stats-reset-btn'),
     message: (page) => page.locator('body'),
+    sentence: (page) => page.locator('#doctor-stats-reset-message'),
   },
   'telemetry switch': {
     route: '/doctor/telemetry/toggle',
     run: (page) => page.click('#doctor-telemetry-panel [role="switch"]'),
     message: (page) => page.locator('#doctor-telemetry-panel'),
+    sentence: (page) => page.locator('#doctor-telemetry-panel').getByText(REQUIRED),
   },
   'telemetry clear': {
     route: '/doctor/telemetry/clear',
     run: (page) => page.click('#doctor-telemetry-clear-btn'),
     message: (page) => page.locator('#doctor-telemetry-panel'),
+    sentence: (page) => page.locator('#doctor-telemetry-panel').getByText(REQUIRED),
   },
   'mark resolved': {
     route: '/doctor/mark_resolved',
@@ -118,6 +137,7 @@ const ACTIONS = {
       await page.click('#btn-mark-resolved');
     },
     message: (page) => page.locator('#resolution-actions'),
+    sentence: (page) => page.locator('#resolution-actions').getByText(REQUIRED),
   },
   'acknowledge issue': {
     route: '/doctor/health_ack',
@@ -129,6 +149,7 @@ const ACTIONS = {
       await acknowledge.click();
     },
     message: (page) => page.locator('#doctor-diagnostics-panel'),
+    sentence: (page) => page.locator('#doctor-diagnostics-panel').getByText(REQUIRED),
   },
 };
 
@@ -143,6 +164,8 @@ for (const vanilla of [false, true]) {
         await openTab(page, 'stats');
         await action.run(page);
         await expect(action.message(page)).toContainText(REQUIRED, { useInnerText: true });
+        // The column scrolls, and a text check also passes on a sentence below the visible part.
+        await expect(action.sentence(page)).toBeInViewport({ ratio: 0.9 });
         await expect(action.message(page)).not.toContainText('server English', { useInnerText: true });
         expect(lastCall(server, action.route).token).toBeUndefined();
         if (title === 'telemetry switch') {
@@ -153,6 +176,63 @@ for (const vanilla of [false, true]) {
         await openTab(page, 'stats');
         await action.run(page);
         await expect.poll(() => lastCall(server, action.route).token).toBe(TOKEN);
+      });
+    }
+
+    test('reset: the success text is in view', async ({ page }) => {
+      await open(page, { vanilla });
+      await typeToken(page);
+      await openTab(page, 'stats');
+      await ACTIONS.reset.run(page);
+      const message = page.locator('#doctor-stats-reset-message');
+      await expect(message).toHaveClass(/doctor-stats-note--ok/);
+      await expect(message).toBeInViewport({ ratio: 0.9 });
+    });
+
+    // Each of these follows the user's own click: the sentence has to be where the user can see it.
+    const refusedInView = async (line) => {
+      await expect(line).toContainText(REQUIRED, { useInnerText: true });
+      await expect(line).toBeInViewport({ ratio: 0.9 });
+    };
+
+    test('feedback submit: the refusal is in view', async ({ page }) => {
+      await open(page, { vanilla });
+      await openTab(page, 'stats');
+      await page.evaluate(() => window.app?.Doctor?.handleNewError?.({
+        last_error: 'RuntimeError: mock', error_summary: 'RuntimeError: mock', suggestion: 'Test suggestion',
+        timestamp: '2026-02-26T12:00:00Z', node_context: { node_id: '12', node_name: 'KSampler' },
+      }));
+      await page.locator('#doctor-feedback-panel summary').click();
+      await page.fill('#doctor-feedback-suggestion', 'Test suggestion');
+      await page.click('#doctor-feedback-preview-btn');
+      await page.click('#doctor-feedback-submit-btn');
+      await refusedInView(page.locator('#doctor-feedback-status'));
+    });
+
+    test('key store save: the refusal is in view', async ({ page }) => {
+      await open(page, { vanilla });
+      await openKeyStore(page);
+      await page.locator('#doctor-keystore-key').fill('fixture-value');
+      await page.locator('#doctor-keystore-save-btn').click();
+      await refusedInView(page.locator('#doctor-keystore-status'));
+    });
+
+    test('key store delete: the refusal is in view', async ({ page }) => {
+      await open(page, { vanilla });
+      await openKeyStore(page);
+      await page.locator('#doctor-keystore-delete-btn').click();
+      await refusedInView(page.locator('#doctor-keystore-status'));
+    });
+
+    if (!vanilla) {
+      test('acknowledge far down the list: the refusal is in view', async ({ page }) => {
+        await open(page, { issues: 20 });
+        await openTab(page, 'stats');
+        const issue = page.locator('.diagnostics-issue').last();
+        const acknowledge = issue.locator('[data-action="ack"]');
+        if (!(await acknowledge.isVisible())) await issue.locator('[data-action="toggle-issue"]').click();
+        await acknowledge.click();
+        await refusedInView(page.locator('#doctor-diagnostics-panel').getByText(REQUIRED));
       });
     }
 

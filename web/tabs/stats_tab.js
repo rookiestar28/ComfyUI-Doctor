@@ -10,7 +10,7 @@ import { isPreactEnabled } from "../preact-loader.js";
 import { DoctorAPI } from "../doctor_api.js";
 import { doctorFetch } from "../utils/doctor_http.js";
 import { formatHealthSummary } from "../utils/health_summary.js";
-import { describeApiError } from "../utils/api_error_text.js";
+import { describeApiError, revealMessage } from "../utils/api_error_text.js";
 import { bindAdminTokenField } from "../utils/doctor_admin_token.js";
 import { judgeSanitizerUrl } from "../doctor_rendering.js";
 import { escapeHtml } from "../utils/doctor_chat_markup.js";
@@ -252,6 +252,8 @@ function setupStatsActionHandlers(column, doctorUI) {
         message.textContent = text;
         message.className = type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error';
         message.hidden = false;
+        // The line is under the last block of the column, so it is revealed for a refusal and for a success alike.
+        revealMessage(message);
         // A refusal is a sentence to read; a confirmation is a glance.
         setTimeout(() => { message.hidden = true; }, type === 'ok' ? 3000 : 8000);
     };
@@ -343,6 +345,8 @@ function setupCommunityFeedbackHandlers(container, doctorUI) {
         statusDiv.textContent = '';
         if (!linkUrl) {
             statusDiv.textContent = text || '';
+            // A refusal never carries a link; only preview and submit set one, and both follow a click.
+            if (type === 'error') revealMessage(statusDiv);
             return;
         }
         const href = judgeSanitizerUrl(linkUrl, 'a');
@@ -606,6 +610,7 @@ function setupTelemetryHandlers(container, doctorUI) {
         telemetryMessage.textContent = text;
         telemetryMessage.className = type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error';
         telemetryMessage.hidden = false;
+        if (type !== 'ok') revealMessage(telemetryMessage);
         setTimeout(() => { telemetryMessage.hidden = true; }, type === 'ok' ? 1500 : 8000);
     };
 

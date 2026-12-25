@@ -25,7 +25,7 @@ import { t } from './utils/i18n_fallback.js';
 import { getComfyRootGraph, getDoctorSetting, isDoctorErrorBoundariesEnabled } from './comfyui_frontend_compat.js';
 import { getDominantIntents, hasNoMatchedIntent } from './utils/intent_logic.js';
 import { formatHealthSummary } from './utils/health_summary.js';
-import { describeApiError } from './utils/api_error_text.js';
+import { describeApiError, revealMessage } from './utils/api_error_text.js';
 import { commitAdminToken, getAdminToken, setAdminToken as holdAdminToken, watchAdminToken } from './utils/doctor_admin_token.js';
 import { iconSvg } from './utils/doctor_icons.js';
 import { buildStatsBlocks, formatClock } from './utils/doctor_stats_blocks.js';
@@ -189,6 +189,11 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
     const [currentStatus, setCurrentStatus] = useState(null);
     const [updating, setUpdating] = useState(false);
     const [message, setMessage] = useState(null);
+    const messageRef = useRef(null);
+    // Only a click sets this state: a refusal is brought into view.
+    useEffect(() => {
+        if (message?.type === 'error') revealMessage(messageRef.current);
+    }, [message]);
     const [latestError, setLatestError] = useState('');
 
     // Track the last seen timestamp to detect new errors
@@ -299,14 +304,14 @@ function ResolutionActions({ uiText, onStatusUpdate }) {
                     </button>
                 `)}
             </div>
-            ${message ? html`<p class=${message.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${message.text}</p>` : null}
+            ${message ? html`<p ref=${messageRef} class=${message.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${message.text}</p>` : null}
             ${disabled && !updating ? html`<p class="doctor-stats-hint">${noError}</p>` : null}
         </div>
     `;
 }
 
 function CommunityFeedbackSection({ uiText, stats }) {
-    const { html, useEffect, useMemo, useState } = preactModules;
+    const { html, useEffect, useMemo, useRef, useState } = preactModules;
     const seed = useMemo(() => buildFeedbackSeed({ stats }), [stats]);
 
     const [patternId, setPatternId] = useState(seed.patternId);
@@ -325,6 +330,11 @@ function CommunityFeedbackSection({ uiText, stats }) {
     const [previewOutput, setPreviewOutput] = useState('');
     const [previewMeta, setPreviewMeta] = useState(null);
     const [status, setStatus] = useState(null);
+    const statusRef = useRef(null);
+    // Only preview and submit set an error here: a refusal is brought into view.
+    useEffect(() => {
+        if (status?.type === 'error') revealMessage(statusRef.current);
+    }, [status]);
     const [loadingPreview, setLoadingPreview] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
@@ -480,7 +490,7 @@ function CommunityFeedbackSection({ uiText, stats }) {
                         ${submitting ? (uiText?.feedback_submitting_btn || 'Creating PR...') : (uiText?.feedback_submit_btn || 'Create GitHub PR')}
                     </button>
                 </div>
-                <div id="doctor-feedback-status" class=${status?.type === 'error' ? 'doctor-stats-note doctor-stats-note--error' : 'doctor-stats-note doctor-stats-note--ok'} role="status">
+                <div id="doctor-feedback-status" ref=${statusRef} class=${status?.type === 'error' ? 'doctor-stats-note doctor-stats-note--error' : 'doctor-stats-note doctor-stats-note--ok'} role="status">
                     ${status?.url
             ? html`<span>${status.text}: </span><a class="doctor-stats-feedback__link" href=${status.url} target="_blank" rel="noopener noreferrer">${status.url}</a>`
             : (status?.text || '')}
@@ -497,11 +507,19 @@ function CommunityFeedbackSection({ uiText, stats }) {
  * Proactive health checks and intent signature display
  */
 function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
-    const { html, useState, useCallback } = preactModules;
+    const { html, useState, useCallback, useEffect, useRef } = preactModules;
 
     const [report, setReport] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    // IMPORTANT: the notice is at the top of the card and the acknowledge buttons are further down, so a refused one
+    // must be revealed. The count moves on that click only: the same notice also shows load and run failures, which
+    // must not move the view. A count, not the text, so a second identical refusal is revealed too.
+    const noticeRef = useRef(null);
+    const [refusedClicks, setRefusedClicks] = useState(0);
+    useEffect(() => {
+        if (refusedClicks) revealMessage(noticeRef.current);
+    }, [refusedClicks]);
     const [expanded, setExpanded] = useState({});  // Track expanded issues
     const [expandedEvidence, setExpandedEvidence] = useState({}); // P3: Track expanded intent evidence
 
@@ -625,9 +643,11 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
                 await fetchLastReport();
             }
             setError(data.success ? null : describeApiError(data, uiText, uiText?.status_update_failed || 'Failed to update status'));
+            if (!data.success) setRefusedClicks((count) => count + 1);
         } catch (e) {
             console.error('[DiagnosticsSection] Ack error:', e);
             setError(uiText?.status_update_failed || 'Failed to update status');
+            setRefusedClicks((count) => count + 1);
         }
     }, [fetchLastReport, uiText]);
 
@@ -662,7 +682,7 @@ function DiagnosticsSection({ uiText, onDiagnosticsRun }) {
                 </button>
             </div>
 
-            ${error ? html`<div class="doctor-stats-notice doctor-stats-notice--error" role="alert">${error}</div>` : null}
+            ${error ? html`<div ref=${noticeRef} class="doctor-stats-notice doctor-stats-notice--error" role="alert">${error}</div>` : null}
 
             ${stoppedCheckNames ? html`
                 <div id="diagnostics-partial-notice" class="doctor-stats-notice doctor-stats-notice--warn">
@@ -898,11 +918,16 @@ function TrustHealthSection({ uiText }) {
  * Toggle, view buffer, clear, export telemetry data
  */
 function TelemetrySection({ uiText }) {
-    const { html, useState, useEffect } = preactModules;
+    const { html, useState, useEffect, useRef } = preactModules;
 
     const [enabled, setEnabled] = useState(false);
     const [bufferCount, setBufferCount] = useState(0);
     const [message, setMessage] = useState(null);
+    const messageRef = useRef(null);
+    // Only the buttons of this card set a message: a failure is brought into view.
+    useEffect(() => {
+        if (message?.type === 'error') revealMessage(messageRef.current);
+    }, [message]);
 
     const updateStatus = async () => {
         try {
@@ -1016,7 +1041,7 @@ function TelemetrySection({ uiText }) {
                 <button id="doctor-telemetry-export-btn" type="button" class="doctor-btn" onClick=${handleExport}>${uiText?.telemetry_export || 'Export'}</button>
                 <button id="doctor-telemetry-clear-btn" type="button" class="doctor-btn doctor-btn--danger" onClick=${handleClear}>${uiText?.telemetry_clear_all || 'Clear All'}</button>
             </div>
-            ${message ? html`<p class=${message.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${message.text}</p>` : null}
+            ${message ? html`<p ref=${messageRef} class=${message.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${message.text}</p>` : null}
         </div>
     `;
 }
@@ -1048,6 +1073,7 @@ function StatisticsIsland({ uiText }) {
     // R16: Reset state - declared before early-returns to ensure stable hooks order
     const [resetting, setResetting] = useState(false);
     const [resetMessage, setResetMessage] = useState(null);
+    const resetMessageRef = useRef(null);
     // The loading screen is only for the FIRST load: a refetch must not replace the tree, or the open disclosure,
     // the typed values and the keyboard focus would be lost.
     const hasStats = useRef(false);
@@ -1088,6 +1114,12 @@ function StatisticsIsland({ uiText }) {
             setTimeout(() => setResetMessage(null), visibleFor);
         }
     };
+
+    // The reset line is under the last block of the column, so it is revealed for a refusal and for a success alike.
+    // Only the reset click sets this state.
+    useEffect(() => {
+        if (resetMessage) revealMessage(resetMessageRef.current);
+    }, [resetMessage]);
 
     useEffect(() => {
         fetchStats();
@@ -1163,7 +1195,7 @@ function StatisticsIsland({ uiText }) {
             <${CommunityFeedbackSection} uiText=${text} stats=${stats} />
 
             <${RawBlock} markup=${blocks.reset} actions=${resetActions} busy=${resetting ? ['reset'] : []} />
-            ${resetMessage ? html`<p id="doctor-stats-reset-message" class=${resetMessage.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${resetMessage.text}</p>` : null}
+            ${resetMessage ? html`<p id="doctor-stats-reset-message" ref=${resetMessageRef} class=${resetMessage.type === 'ok' ? 'doctor-stats-note doctor-stats-note--ok' : 'doctor-stats-note doctor-stats-note--error'} role="status">${resetMessage.text}</p>` : null}
         </div>
     `;
 }
