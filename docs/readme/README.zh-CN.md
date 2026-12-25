@@ -124,7 +124,7 @@ Doctor 会标准化 OpenAI-compatible APIs、Anthropic、Ollama 的 provider-spe
 
 - 对云端 provider，将 **隐私模式** 设为 **基本（推荐）** 或 **严格（最大隐私）**。
 - 在共享或类 production 环境中使用环境变量。
-- 在共享服务器上设置 `DOCTOR_ADMIN_TOKEN` 与 `DOCTOR_REQUIRE_ADMIN_TOKEN=1`。
+- 在共享服务器上设置 `DOCTOR_ADMIN_TOKEN` 与 `DOCTOR_REQUIRE_ADMIN_TOKEN=1`。每次加载页面后，在 **高级密钥存储 (服务器端)** 输入一次令牌即可；令牌只能使用可打印的 ASCII 字符。
 - 只在单用户桌面环境中保留 local-only loopback convenience mode。它信任连接方的地址，因此同一台机器上的反向代理会让远程请求看起来像本地请求，且失败的管理员尝试不受速率限制。
 
 ## 文档
@@ -165,13 +165,13 @@ powershell -File scripts/run_full_tests_windows.ps1
 bash scripts/run_full_tests_linux.sh
 ```
 
-Full gate 会覆盖 supply-chain checks、secrets detection、pre-commit hooks、host-like startup validation、backend unit tests 与 frontend Playwright E2E tests。明确的分阶段命令与可选 lanes 请参阅 [Validation Guide](../VALIDATION.md)。
+Full gate 会覆盖 supply-chain checks、secrets detection、pre-commit hooks、host-like startup validation、backend unit tests、frontend unit tests 与 frontend Playwright E2E tests。明确的分阶段命令与可选 lanes 请参阅 [Validation Guide](../VALIDATION.md)。
 
 ## 要求
 
 - ComfyUI custom-node 环境。
 - Python 3.10 或更新版本。
-- 只有 frontend E2E validation 需要 Node.js `>=18 <26`。
+- 只有开发验证需要 Node.js：full gate 需要 22.12 以上的 22.x 或 24.x；单独运行 `npm test`（frontend E2E）可使用 `>=18 <26`。
 - 除 ComfyUI 内置环境与 Python standard library 之外，不需要额外 runtime Python package dependency。
 - ComfyUI 通过反向代理子路径提供服务时 Doctor 也能工作：所有后端调用都经由宿主自己的 API，因此代理必须转发 `<base>/api/...`。
 

@@ -124,7 +124,7 @@ Valores recomendados:
 
 - Establece el **Modo de privacidad** en **Básico (Recomendado)** o **Estricto (Privacidad máxima)** para cloud providers.
 - Usa variables de entorno para entornos compartidos o similares a producción.
-- Configura `DOCTOR_ADMIN_TOKEN` y `DOCTOR_REQUIRE_ADMIN_TOKEN=1` en servidores compartidos.
+- Configura `DOCTOR_ADMIN_TOKEN` y `DOCTOR_REQUIRE_ADMIN_TOKEN=1` en servidores compartidos. Introduce el token una vez por carga de página en **Almacenamiento Avanzado de Claves (Servidor)**; usa solo caracteres ASCII imprimibles.
 - Mantén el local-only loopback convenience mode solo para uso desktop de un único usuario. Confía en la dirección de la conexión entrante, por lo que un reverse proxy en la misma máquina hace que las solicitudes remotas parezcan locales, y los intentos fallidos de administrador no tienen límite de frecuencia.
 
 ## Documentación
@@ -165,13 +165,13 @@ powershell -File scripts/run_full_tests_windows.ps1
 bash scripts/run_full_tests_linux.sh
 ```
 
-El full gate cubre supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests y frontend Playwright E2E tests. Consulta la [Validation Guide](../VALIDATION.md) para comandos staged explícitos y lanes opcionales.
+El full gate cubre supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests, frontend unit tests y frontend Playwright E2E tests. Consulta la [Validation Guide](../VALIDATION.md) para comandos staged explícitos y lanes opcionales.
 
 ## Requisitos
 
 - Entorno ComfyUI custom-node.
 - Python 3.10 o más reciente.
-- Node.js `>=18 <26` solo para frontend E2E validation.
+- Node.js solo para desarrollo: 22.12 o posterior (22.x) o 24.x para el full gate; `npm test` por sí solo (frontend E2E) funciona con `>=18 <26`.
 - No se requiere runtime Python package dependency adicional más allá del bundled environment de ComfyUI y la Python standard library.
 - Doctor funciona cuando ComfyUI se sirve bajo una subruta de reverse proxy: todas las llamadas al backend pasan por la API propia del host, por lo que el proxy debe reenviar `<base>/api/...`.
 

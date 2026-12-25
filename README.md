@@ -14,6 +14,20 @@ Contributor guide: [CONTRIBUTING.md](CONTRIBUTING.md) | Architecture: [docs/ARCH
 <summary><h2>Latest Updates - Click to expand</h2></summary>
 
 <details>
+<summary><strong>Admin token for every protected action, clearer failure reports, and private local paths</strong></summary>
+
+- Required admin authorization to clear the error history through the API, like the other protected write actions.
+- Sent the admin token from the sidebar with every protected action. Enter it once per page load in **Advanced Key Store (Server-side)** or in the feedback form; a refused action now shows a translated explanation and scrolls it into view.
+- Showed the local path values of the health and latest-analysis replies only to callers with admin access, and replaced raw exception text in API replies with fixed messages (the cause stays in the server log).
+- Reported a clear or a status change that could not be written to disk as a failure instead of a success.
+- Kept recording errors when the history file is damaged (it is moved aside), kept the other settings when `config.json` holds an unknown key (community plugins stay disabled until it is fixed), and kept saving when stored text cannot be encoded as UTF-8.
+- Kept the health endpoint available when telemetry or diagnostics cannot load, and logged failures that were swallowed silently before.
+- Split the API route module into one module per domain without changing any route.
+- Added the JavaScript unit tests to every validation gate, ran the hosted browser tests in shards with a checked time budget, and raised the development-only Vite floor to `6.4.6`.
+
+</details>
+
+<details>
 <summary><strong>Redesigned sidebar and error report panel, workflow-safe Locate and Fix, and translated interface text</strong></summary>
 
 - Redesigned the sidebar title bar: a status dot, the **Doctor** title, the Doctor version when it is known, a GitHub link and a page switch for **Chat**, **Statistics** and **Settings**.
@@ -595,7 +609,8 @@ ComfyUI-Doctor introduced a JSON-based pattern management architecture for built
 - Chat questions carry the error context but not the workflow unless you turn on **Send the workflow with chat questions** in Settings (off by default); when it is on, the workflow is sanitized with the rest of the outbound payload, and it is not sent at all when the error came from another workflow than the one that is open.
 - Model replies are treated as untrusted text: they are rendered through an allowlist sanitizer, images from replies are never displayed, and the chat and statistics libraries load only from Doctor's own folder.
 - Local diagnostics for workflow linting, registered ComfyUI model roots/extensions, nested workflow assets, first-party dataset folders, privacy, performance, signature packs, statistics, plugin trust, bounded host fallback advisories, telemetry controls, and community feedback preview/submit tools.
-- Consistent JSON error envelopes for Doctor API failures.
+- Consistent JSON error envelopes for Doctor API failures, without raw exception text; a change that could not be saved is reported as a failure.
+- Local path values in the health and latest-analysis replies are shown only to callers that pass the admin check.
 - UI and suggestion language support for English, Traditional Chinese, Simplified Chinese, Japanese, Korean, German, French, Italian, and Spanish.
 
 ## Host Compatibility and Diagnostics
@@ -673,6 +688,7 @@ Open **Doctor** in ComfyUI's left sidebar. The title bar shows a status dot, the
   **Run Diagnostics** names any check that stopped early or could not run, and its score covers only the checks that completed. A second run is refused while one is in progress. **Acknowledge** and **Ignore** on an issue are kept across reruns.
 - **Settings**: choose language, LLM provider, base URL, model, privacy mode, auto-open behavior, whether to send the workflow with chat questions (off by default), and optional server-side credential storage.
   The settings are grouped as **General** (language and the **Enable Doctor (requires restart)** switch), **AI connection**, and **Privacy and behavior**; **Save Settings** stores the changes. Most take effect after you refresh the interface, and **Enable Doctor (requires restart)** needs a restart. **Advanced Key Store (Server-side)** is a collapsed section below **Save Settings**.
+  On a server that asks for an admin token, enter it once per page load in **Advanced Key Store (Server-side)** or in the feedback form. The sidebar then sends it with its protected actions only and never stores it (see [Admin Guard](docs/CONFIGURATION_SECURITY.md#admin-guard)).
   The base URL must be one of the LLM destinations approved on the ComfyUI server: the built-in official providers, local Ollama/LM Studio, or URLs the server operator lists in `DOCTOR_LLM_ALLOWED_BASE_URLS` (see [Configuration and Security](docs/CONFIGURATION_SECURITY.md#llm-destinations)).
   Keys stored on the server are only sent to the destination they belong to: provider keys to that official provider, the generic key to official providers and the `DOCTOR_LLM_BASE_URL` endpoint; other endpoints need a key entered in Settings (see [LLM Credentials](docs/CONFIGURATION_SECURITY.md#llm-credentials)).
 
@@ -716,7 +732,7 @@ Recommended defaults:
 - Treat `Authorization` and `X-API-Key` values as always-redacted secrets; this protection remains active even for verified-local `none` mode.
 - Use environment variables for shared or production-like environments.
 - To use a self-hosted or other third-party endpoint, list its exact base URL in `DOCTOR_LLM_ALLOWED_BASE_URLS` on the ComfyUI server; see [LLM Destinations](docs/CONFIGURATION_SECURITY.md#llm-destinations).
-- Set `DOCTOR_ADMIN_TOKEN` and `DOCTOR_REQUIRE_ADMIN_TOKEN=1` on shared servers.
+- Set `DOCTOR_ADMIN_TOKEN` and `DOCTOR_REQUIRE_ADMIN_TOKEN=1` on shared servers. Use printable ASCII characters in the token; the sidebar cannot send any other.
 - Keep local-only loopback convenience mode for single-user desktop use only: it trusts the connecting address, so a reverse proxy on the same machine makes remote requests look local, and failed admin attempts are not rate limited.
 
 ## Documentation
@@ -760,13 +776,13 @@ powershell -File scripts/run_full_tests_windows.ps1
 bash scripts/run_full_tests_linux.sh
 ```
 
-The full gate covers supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, source-mutation-free backend unit collection, frontend Playwright E2E tests, and an offline floor for security-sensitive development dependencies. Backend tests also enforce the Registry security scan rules across tracked Python files. Host compatibility checks track prompt queue metadata, execution event payloads, positional/named workflow serialization, model and dataset asset folders/loaders, promoted media and asset-preview boundaries, opaque node IDs, optional Switch/Branch inputs, partner-policy validation errors, DynamicVRAM applicability and feature threshold, asynchronous settings handlers, system statistics metadata, telemetry flags, and job-cancel contracts. See [Validation Guide](docs/VALIDATION.md) for the explicit staged commands and optional lanes.
+The full gate covers supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, source-mutation-free backend unit collection, frontend unit tests, frontend Playwright E2E tests, and an offline floor for security-sensitive development dependencies. Backend tests also enforce the Registry security scan rules across tracked Python files. Host compatibility checks track prompt queue metadata, execution event payloads, positional/named workflow serialization, model and dataset asset folders/loaders, promoted media and asset-preview boundaries, opaque node IDs, optional Switch/Branch inputs, partner-policy validation errors, DynamicVRAM applicability and feature threshold, asynchronous settings handlers, system statistics metadata, telemetry flags, and job-cancel contracts. See [Validation Guide](docs/VALIDATION.md) for the explicit staged commands and optional lanes.
 
 ## Requirements
 
 - ComfyUI custom-node environment.
 - Python 3.10 or newer.
-- Node.js `>=18 <26` for frontend E2E validation only.
+- Node.js for development checks only: 22.12 or newer 22.x, or 24.x, for the full gate; `npm test` alone (frontend E2E) runs on `>=18 <26`.
 - No runtime Python package dependency is required beyond ComfyUI's bundled environment and Python standard library.
 - Doctor works when ComfyUI is served under a reverse-proxy sub-path: every backend call goes through the host's own API module, so the proxy must forward `<base>/api/...`.
 

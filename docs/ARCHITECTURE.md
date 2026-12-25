@@ -215,7 +215,8 @@ The full local acceptance gate is `scripts/run_full_tests_windows.ps1` on Window
 3. pre-commit hooks
 4. host-like package/startup validation
 5. backend unit tests
-6. default Playwright E2E
+6. frontend unit tests
+7. default Playwright E2E
 
 Backend test collection leaves the canonical production `__init__.py`
 byte-stable. Host-shaped package loading is validated separately rather than

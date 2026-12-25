@@ -64,6 +64,8 @@ The **Statistics** tab (**Error Statistics**) groups operational views as cards:
 - **Quick Community Feedback (GitHub PR)**: preview and submit tools.
 - **Reset statistics**, which clears all error history and cannot be undone.
 
+Marking an error, acknowledging a diagnostics issue, changing or clearing telemetry, submitting feedback and resetting statistics are protected actions. When the server refuses one, Doctor shows the reason, for example that the server needs the admin token. A change that could not be saved to disk is shown as a failure.
+
 When current ComfyUI reports that automatic DynamicVRAM fell back to the
 legacy model patcher, Trust & Health can show fixed local guidance. Automatic
 DynamicVRAM requires PyTorch 2.8 or later and working `comfy-aimdo`; this does
@@ -214,5 +216,7 @@ reported separately from storage selection, so a managed ComfyUI Desktop
 `.venv` remains identified as Desktop while its Doctor state stays in the
 private system-user path. The health endpoint exposes both identity and
 storage-source diagnostics for standard, portable, and Desktop layouts.
+
+A damaged error history file is moved aside with a `.corrupt-` suffix, and recording goes on with a new file.
 
 Runtime-generated timestamps are serialized as UTC with a trailing `Z`. Older persisted records with naive timestamps remain readable for compatibility.

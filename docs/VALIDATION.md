@@ -25,7 +25,8 @@ The full gate runs:
 3. `pre-commit run --all-files --show-diff-on-failure`
 4. Host-like package/startup validation.
 5. Backend unit tests.
-6. Frontend Playwright E2E tests.
+6. Frontend unit tests.
+7. Frontend Playwright E2E tests.
 
 Backend collection keeps the canonical production `__init__.py` in place. The
 host-like stage separately validates ComfyUI-shaped package loading; test

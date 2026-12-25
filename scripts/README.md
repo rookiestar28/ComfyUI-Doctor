@@ -13,7 +13,8 @@ Runs the required end-to-end validation sequence in one command on Windows:
 3. all `pre-commit` hooks
 4. host-like package/startup validation
 5. backend unit tests
-6. frontend E2E
+6. frontend unit tests
+7. frontend E2E
 
 The script always uses the project-local `.venv` interpreter for Python tooling and tests (Windows track).
 
@@ -232,6 +233,10 @@ npm run test:stress
 ### preflight-js.mjs
 
 Pre-flight checks for JavaScript/E2E tests.
+
+### check_node_version.py
+
+Stops the full and focused gates unless Node.js is 22.12 or newer 22.x, or 24.x, which the frontend unit tests need.
 
 ### check-e2e-budget.mjs
 

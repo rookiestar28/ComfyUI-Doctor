@@ -124,7 +124,7 @@ Doctor は OpenAI-compatible APIs、Anthropic、Ollama の provider-specific req
 
 - クラウド provider では **プライバシーモード** を **基本（推奨）** または **厳格（最大プライバシー）** に設定します。
 - 共有環境または production に近い環境では環境変数を使用します。
-- 共有サーバーでは `DOCTOR_ADMIN_TOKEN` と `DOCTOR_REQUIRE_ADMIN_TOKEN=1` を設定します。
+- 共有サーバーでは `DOCTOR_ADMIN_TOKEN` と `DOCTOR_REQUIRE_ADMIN_TOKEN=1` を設定します。トークンはページを読み込むたびに一度、**アドバンスドキーストア (サーバーサイド)** で入力します。印字可能な ASCII 文字のみを使用してください。
 - local-only loopback convenience mode は、単一ユーザーのデスクトップ用途のみに限定してください。接続元アドレスを信頼するため、同じマシン上のリバースプロキシ経由では遠隔からのリクエストもローカルに見え、失敗した管理者認証の試行にはレート制限がありません。
 
 ## ドキュメント
@@ -165,13 +165,13 @@ powershell -File scripts/run_full_tests_windows.ps1
 bash scripts/run_full_tests_linux.sh
 ```
 
-Full gate は supply-chain checks、secrets detection、pre-commit hooks、host-like startup validation、backend unit tests、frontend Playwright E2E tests を対象にします。明示的な段階別コマンドと任意 lanes は [Validation Guide](../VALIDATION.md) を参照してください。
+Full gate は supply-chain checks、secrets detection、pre-commit hooks、host-like startup validation、backend unit tests、frontend unit tests、frontend Playwright E2E tests を対象にします。明示的な段階別コマンドと任意 lanes は [Validation Guide](../VALIDATION.md) を参照してください。
 
 ## 要件
 
 - ComfyUI custom-node 環境。
 - Python 3.10 以上。
-- Node.js `>=18 <26` は frontend E2E validation のみに必要です。
+- Node.js は開発時の検証にのみ必要です。Full gate には 22.12 以降の 22.x または 24.x、`npm test` 単体（frontend E2E）には `>=18 <26` が必要です。
 - ComfyUI の bundled environment と Python standard library 以外に、runtime Python package dependency は不要です。
 - ComfyUI がリバースプロキシのサブパス配下で提供されている場合も Doctor は動作します。すべてのバックエンド呼び出しはホスト自身の API を経由するため、プロキシは `<base>/api/...` を転送する必要があります。
 

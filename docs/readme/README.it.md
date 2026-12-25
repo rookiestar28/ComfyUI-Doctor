@@ -124,7 +124,7 @@ Impostazioni consigliate:
 
 - Imposta la **Modalità privacy** su **Base (Consigliato)** o **Rigorosa (Privacy massima)** per i cloud provider.
 - Usa variabili d'ambiente per ambienti condivisi o simili alla produzione.
-- Imposta `DOCTOR_ADMIN_TOKEN` e `DOCTOR_REQUIRE_ADMIN_TOKEN=1` sui server condivisi.
+- Imposta `DOCTOR_ADMIN_TOKEN` e `DOCTOR_REQUIRE_ADMIN_TOKEN=1` sui server condivisi. Inserisci il token una volta per ogni caricamento della pagina in **Key Store Avanzato (Server)**; usa solo caratteri ASCII stampabili.
 - Mantieni il local-only loopback convenience mode solo per uso desktop single-user. Si fida dell'indirizzo della connessione in ingresso, quindi un reverse proxy sulla stessa macchina fa sembrare locali le richieste remote, e i tentativi di amministrazione falliti non hanno limiti di frequenza.
 
 ## Documentazione
@@ -165,13 +165,13 @@ powershell -File scripts/run_full_tests_windows.ps1
 bash scripts/run_full_tests_linux.sh
 ```
 
-Il full gate copre supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests e frontend Playwright E2E tests. Vedi la [Validation Guide](../VALIDATION.md) per i comandi staged espliciti e le lanes opzionali.
+Il full gate copre supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests, frontend unit tests e frontend Playwright E2E tests. Vedi la [Validation Guide](../VALIDATION.md) per i comandi staged espliciti e le lanes opzionali.
 
 ## Requisiti
 
 - Ambiente ComfyUI custom-node.
 - Python 3.10 o più recente.
-- Node.js `>=18 <26` solo per frontend E2E validation.
+- Node.js solo per lo sviluppo: 22.12 o successivo (22.x) oppure 24.x per il full gate; `npm test` da solo (frontend E2E) funziona con `>=18 <26`.
 - Non è richiesta alcuna runtime Python package dependency oltre all'ambiente bundled di ComfyUI e alla Python standard library.
 - Doctor funziona quando ComfyUI è servito sotto un sottopercorso di reverse proxy: tutte le chiamate al backend passano dall'API dell'host, quindi il proxy deve inoltrare `<base>/api/...`.
 

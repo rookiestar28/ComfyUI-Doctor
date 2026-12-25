@@ -124,7 +124,7 @@ Valeurs recommandées :
 
 - Régler le **Mode de confidentialité** sur **De base (Recommandé)** ou **Strict (Confidentialité maximale)** pour les cloud providers.
 - Utiliser des variables d'environnement pour les environnements partagés ou proches de la production.
-- Définir `DOCTOR_ADMIN_TOKEN` et `DOCTOR_REQUIRE_ADMIN_TOKEN=1` sur les serveurs partagés.
+- Définir `DOCTOR_ADMIN_TOKEN` et `DOCTOR_REQUIRE_ADMIN_TOKEN=1` sur les serveurs partagés. Saisir le jeton une fois par chargement de page dans **Stockage avancé des clés (Côté serveur)** ; n'utiliser que des caractères ASCII imprimables.
 - Réserver le local-only loopback convenience mode à un usage desktop mono-utilisateur. Il fait confiance à l'adresse de la connexion entrante ; un reverse proxy sur la même machine fait donc paraître locales des requêtes distantes, et les tentatives d'administration échouées ne sont pas limitées en fréquence.
 
 ## Documentation
@@ -165,13 +165,13 @@ powershell -File scripts/run_full_tests_windows.ps1
 bash scripts/run_full_tests_linux.sh
 ```
 
-Le full gate couvre supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests et frontend Playwright E2E tests. Consultez le [Validation Guide](../VALIDATION.md) pour les commandes staged explicites et les lanes optionnelles.
+Le full gate couvre supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests, frontend unit tests et frontend Playwright E2E tests. Consultez le [Validation Guide](../VALIDATION.md) pour les commandes staged explicites et les lanes optionnelles.
 
 ## Prérequis
 
 - Environnement ComfyUI custom-node.
 - Python 3.10 ou plus récent.
-- Node.js `>=18 <26` uniquement pour la frontend E2E validation.
+- Node.js pour le développement uniquement : 22.12 ou plus récent (22.x), ou 24.x, pour le full gate ; `npm test` seul (frontend E2E) fonctionne avec `>=18 <26`.
 - Aucune runtime Python package dependency n'est requise au-delà de l'environnement bundled de ComfyUI et de la Python standard library.
 - Doctor fonctionne lorsque ComfyUI est servi sous un sous-chemin de reverse proxy : tous les appels backend passent par l'API propre à l'hôte, le proxy doit donc transmettre `<base>/api/...`.
 

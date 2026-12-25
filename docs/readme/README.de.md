@@ -124,7 +124,7 @@ Empfohlene Defaults:
 
 - Für cloud provider den **Datenschutzmodus** auf **Grundlegend (Empfohlen)** oder **Streng (Maximaler Datenschutz)** setzen.
 - In gemeinsam genutzten oder produktionsähnlichen Umgebungen Umgebungsvariablen verwenden.
-- Auf gemeinsam genutzten Servern `DOCTOR_ADMIN_TOKEN` und `DOCTOR_REQUIRE_ADMIN_TOKEN=1` setzen.
+- Auf gemeinsam genutzten Servern `DOCTOR_ADMIN_TOKEN` und `DOCTOR_REQUIRE_ADMIN_TOKEN=1` setzen. Das Token pro Seitenaufruf einmal unter **Erweiterter Schlüsselspeicher (Serverseitig)** eingeben; nur druckbare ASCII-Zeichen verwenden.
 - Den local-only loopback convenience mode nur für Single-User-Desktop-Nutzung behalten. Er vertraut der Adresse der verbindenden Gegenstelle, daher lässt ein Reverse-Proxy auf demselben Rechner entfernte Anfragen lokal erscheinen, und fehlgeschlagene Admin-Versuche werden nicht ratenbegrenzt.
 
 ## Dokumentation
@@ -165,13 +165,13 @@ powershell -File scripts/run_full_tests_windows.ps1
 bash scripts/run_full_tests_linux.sh
 ```
 
-Das full gate umfasst supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests und frontend Playwright E2E tests. Explizite staged commands und optionale lanes stehen im [Validation Guide](../VALIDATION.md).
+Das full gate umfasst supply-chain checks, secrets detection, pre-commit hooks, host-like startup validation, backend unit tests, frontend unit tests und frontend Playwright E2E tests. Explizite staged commands und optionale lanes stehen im [Validation Guide](../VALIDATION.md).
 
 ## Anforderungen
 
 - ComfyUI custom-node environment.
 - Python 3.10 oder neuer.
-- Node.js `>=18 <26` nur für frontend E2E validation.
+- Node.js nur für die Entwicklung: 22.12 oder neuer (22.x) oder 24.x für das full gate; `npm test` allein (frontend E2E) läuft mit `>=18 <26`.
 - Zur Laufzeit ist keine zusätzliche Python package dependency über ComfyUIs bundled environment und die Python standard library hinaus erforderlich.
 - Doctor funktioniert, wenn ComfyUI unter einem Reverse-Proxy-Unterpfad bereitgestellt wird: Alle Backend-Aufrufe laufen über die eigene API des Hosts, daher muss der Proxy `<base>/api/...` weiterleiten.
 
