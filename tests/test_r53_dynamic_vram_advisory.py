@@ -273,7 +273,10 @@ def test_absent_noncallable_and_throwing_host_log_boundary_fail_closed(monkeypat
     assert "private startup payload" not in caplog.text
 
 
-def test_advisory_capture_and_clear_do_not_touch_runtime_error_or_traceback(monkeypatch):
+def test_advisory_capture_and_clear_do_not_touch_runtime_error_or_traceback(monkeypatch, tmp_path):
+    # get_analysis_history() prefers the stored history over the in-memory list patched below. Without an
+    # empty store of its own, this test reads whatever an earlier test run left in the data directory.
+    monkeypatch.setattr(logger, "_history_store", logger.HistoryStore(str(tmp_path / "error_history.json")))
     sentinel_last = {
         "error": "RuntimeError: sentinel",
         "suggestion": "sentinel suggestion",
