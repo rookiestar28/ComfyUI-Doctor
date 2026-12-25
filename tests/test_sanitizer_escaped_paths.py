@@ -119,6 +119,10 @@ def test_json_stays_json(form, name, tail):
         # A folder that only looks like an escaped letter.
         ("C:\\Users\\bob\\x64\\tool.exe", "<USER_PATH>\\x64\\tool.exe"),
     ],
+    ids=[
+        "two-paths", "quoted", "colon", "newline", "users-guide", "users-file",
+        "path-list", "escaped-path-list", "x64-folder",
+    ],
 )
 def test_the_text_around_the_name_is_kept(text, expected):
     assert _basic(text) == expected
@@ -183,6 +187,6 @@ def test_long_text_is_not_slow(text):
 
 
 @pytest.mark.parametrize("form", ["plain", "json", "json-in-json", "dict-text", "forward-slashes"])
-@pytest.mark.parametrize("path", ["C:\\Users\\SYNTHETICUSER\\a.txt", "c:\\users\\SYNTHETICUSER\\a.txt"])
+@pytest.mark.parametrize("path", ["C:\\Users\\SYNTHETICUSER\\a.txt", "c:\\users\\SYNTHETICUSER\\a.txt"], ids=["upper", "lower"])
 def test_telemetry_refuses_the_path_in_every_form(form, path):
     assert contains_pii(FORMS[form](path))
