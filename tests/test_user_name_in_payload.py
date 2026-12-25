@@ -17,7 +17,8 @@ from tests.doctor_route_harness import DoctorRouteHarness  # noqa: E402
 from tests.route_contract_support import PROVIDER_BASE_URL  # noqa: E402
 
 KEY = "SYNTHETIC-REQUEST-KEY"  # pragma: allowlist secret
-NAMES = {"ascii": "SYNTHETICUSER", "spaced": "Synthetic Persona", "non-ascii": "合成測試者"}
+# Rare words and letters: the prompt itself must not hold them by chance.
+NAMES = {"ascii": "SYNTHETICUSER", "spaced": "Zyxqua Vorpelin", "non-ascii": "龘靐齉齾"}
 
 
 def _values(name: str) -> dict:
