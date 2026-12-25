@@ -145,6 +145,13 @@ def test_strict_covers_a_network_share(name, form):
         assert json.loads(value) if form == "json-in-json" else value
 
 
+def test_a_regex_about_user_folders_is_left_alone():
+    """A community feedback pattern is a regular expression; no name stands in it."""
+    pattern = r"C:\\Users\\[^\\]+\\models"
+
+    assert _strict(pattern) == pattern
+
+
 def test_strict_keeps_the_separators_of_the_path():
     assert _strict("\\\\server\\Users\\bob\\a.txt") == "\\\\server\\Users\\<USER>\\a.txt"
     assert _strict("\\home\\bob\\a.txt") == "\\home\\<USER>\\a.txt"

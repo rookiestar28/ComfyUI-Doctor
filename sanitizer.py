@@ -127,8 +127,9 @@ def _name_word(plain: str) -> str:
     return f"(?:{plain}|{_INSIDE_NAME}){plain}*(?:{_INSIDE_NAME}{plain}*)*"
 
 
-# No account name holds ; , | < > * ?, and a first word that ran over them would swallow the next path's drive.
-_FIRST_WORD = _name_word(r"""[^\\/\s"';,|<>*?]""")
+# No account name holds ; , | < > * ? [ ]. A first word that ran over them would swallow the next path's drive,
+# or take "[^" for a name and rewrite a regular expression about user folders.
+_FIRST_WORD = _name_word(r"""[^\\/\s"';,|<>*?\[\]]""")
 _NEXT_WORD = _name_word(r"""[^\\/\s"':;,=|<>*?]""")
 _WORD_GAP = r"[^\S\t\n\v\f\r]+"  # any space that stays on the line, U+3000 and no-break space included
 # Further words belong to the name only when the path goes on or a quote closes it; an escape is neither.
