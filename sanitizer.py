@@ -110,6 +110,49 @@ def redact_sensitive_headers(value: Any) -> Any:
     return value
 
 
+# IMPORTANT: a Windows user name must be masked however the path around it is written. Prompts quote JSON, dict
+# text and Python error text, and all three double the backslashes (JSON inside JSON doubles them again); JSON and
+# ascii() also write a non-ASCII letter as an escape inside the name. A rule for the plain path alone sends the
+# name to the provider.
+# A run of separators is taken whole or not at all (the lookahead), and the drive-less rule starts only at the
+# beginning of a run (its lookbehind, for both separators). Without either anchor, a long run of slashes makes the
+# match time grow with the square or the cube of its length.
+_SEPARATORS = r"[\\/]+(?![\\/])"
+_ESCAPED_LETTER = r"\\+(?:u[0-9a-f]{4}|x[89a-f][0-9a-f])"  # 8-f only: a folder named x64 is not a letter
+_INSIDE_NAME = r"(?:'(?=\w)|" + _ESCAPED_LETTER + ")"
+
+
+def _name_word(plain: str) -> str:
+    # Unrolled: every branch starts with another kind of character, so there is one way to read a word.
+    return f"(?:{plain}|{_INSIDE_NAME}){plain}*(?:{_INSIDE_NAME}{plain}*)*"
+
+
+# No account name holds ; , | < > * ?, and a first word that ran over them would swallow the next path's drive.
+_FIRST_WORD = _name_word(r"""[^\\/\s"';,|<>*?]""")
+_NEXT_WORD = _name_word(r"""[^\\/\s"':;,=|<>*?]""")
+_WORD_GAP = r"[^\S\t\n\v\f\r]+"  # any space that stays on the line, U+3000 and no-break space included
+# Further words belong to the name only when the path goes on or a quote closes it; an escape is neither.
+_NAME_END = r"""(?=[\\/"]|'(?!\w))(?!""" + _ESCAPED_LETTER + ")"
+_USER_NAME = f"{_FIRST_WORD}(?:(?<![,:;)])(?:{_WORD_GAP}{_NEXT_WORD}){{1,4}}{_NAME_END})?"
+
+_STARTS_LIKE_AN_ESCAPE = re.compile(r"u[0-9a-f]{4}|x[89a-f][0-9a-f]", re.IGNORECASE)
+
+
+def _mask_user_name(match: re.Match) -> str:
+    """Keep the path's own separators and replace the name."""
+    prefix = match.group("prefix")
+    # IMPORTANT: in escaped text a name that begins with a non-ASCII letter begins with an escape, and the
+    # separator run has taken the escape's backslashes with it. Left before "<USER>" they would break the JSON.
+    if _STARTS_LIKE_AN_ESCAPE.match(match.group("name")):
+        separators = prefix.rstrip("\\")
+        run = len(prefix) - len(separators)
+        if separators.endswith("/"):
+            prefix = separators
+        elif run % 3 == 0:  # separator 2^depth plus escape 2^(depth-1); a separator alone never divides by 3
+            prefix = prefix[: len(prefix) - run // 3]
+    return f"{prefix}<USER>"
+
+
 class SanitizationLevel(Enum):
     """Sanitization security levels."""
     NONE = "none"
@@ -143,6 +186,7 @@ class PIISanitizer:
 
     Removes:
     - Windows user paths: C:\\Users\\username\\... → <USER_PATH>\\...
+      (also with doubled backslashes or forward slashes, as JSON and error text write them)
     - Linux/macOS home dirs: /home/username/ → <USER_HOME>/...
     - API keys: sk-abc123... → <API_KEY>
     - Email addresses: user@example.com → <EMAIL>
@@ -155,9 +199,9 @@ class PIISanitizer:
 
     # Regex patterns for different PII types
     PATTERNS = {
-        # Windows user paths (C:\Users\username\...)
+        # Windows user paths (C:\Users\username\...), see _USER_NAME
         "windows_user_path": (
-            r'[A-Z]:\\Users\\[^\\\/\s]+',
+            r"[A-Z]:" + _SEPARATORS + "Users" + _SEPARATORS + _USER_NAME,
             r'<USER_PATH>'
         ),
 
@@ -201,10 +245,10 @@ class PIISanitizer:
 
     # Strict mode additional patterns
     STRICT_PATTERNS = {
-        # Generic username patterns in file paths (conservative)
+        # A user folder without a drive (network share, \home\name): the name alone is replaced
         "generic_username": (
-            r'\\(?:Users|home)\\([A-Za-z][A-Za-z0-9_-]{2,20})\\',
-            r'\\Users\\<USER>\\'
+            r"(?<![\\/])(?P<prefix>" + _SEPARATORS + "(?:Users|home)" + _SEPARATORS + ")(?P<name>" + _USER_NAME + ")",
+            _mask_user_name
         ),
 
         # IPv6 private addresses (fc00::/7, fe80::/10)
@@ -404,7 +448,11 @@ class PIISanitizer:
         for name, (pattern, replacement) in all_patterns.items():
             compiled = self._compiled_patterns.get(name)
             if compiled:
-                matches = compiled.findall(header_safe_text)
+                if "name" in compiled.groupindex:  # show the name, not the groups; the replacer is a function
+                    matches = [found.group("name") for found in compiled.finditer(header_safe_text)]
+                    replacement = "<USER>"
+                else:
+                    matches = compiled.findall(header_safe_text)
                 if matches:
                     # Get unique matches
                     unique_matches = list(set(matches))[:max_examples]
