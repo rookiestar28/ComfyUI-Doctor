@@ -144,6 +144,8 @@ Privacy mode controls how much sensitive context is removed before sending an LL
 | `basic` | Default cloud-provider use | Removes common local paths, credential-looking values, emails, private IPs, and URL credentials. |
 | `strict` | Shared or compliance-sensitive use | Applies stronger masking for additional network and identity-like values. |
 
+In a path below `C:\Users`, the part up to and including the user name is replaced with `<USER_PATH>`, also when the path is written with doubled backslashes (JSON, Python error text) or forward slashes, and when the name holds spaces or non-English letters. The rest of the path stays. When plain text names only the user folder and the name holds a space, the part after the space can remain; a few words that follow such a bare folder can be masked with it.
+
 Error messages, node names, model names, and workflow structure may remain because they are often required to diagnose the issue. The workflow itself is not sent with chat questions unless you turn on **Send the workflow with chat questions** in the Settings tab, and even then it is left out when the error came from a different workflow than the one that is open.
 
 ## Diagnostics and Signature Packs

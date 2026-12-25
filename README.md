@@ -14,8 +14,9 @@ Contributor guide: [CONTRIBUTING.md](CONTRIBUTING.md) | Architecture: [docs/ARCH
 <summary><h2>Latest Updates - Click to expand</h2></summary>
 
 <details>
-<summary><strong>Admin token for every protected action, clearer failure reports, and private local paths</strong></summary>
+<summary><strong>Stronger user name masking, admin token for every protected action, and clearer failure reports</strong></summary>
 
+- Masked the Windows user name in paths however they are written: with doubled backslashes in JSON and error text, with forward slashes, and for names with spaces or non-English letters. Before, such a name could be sent to a remote AI provider in **Basic** and **Strict** privacy mode.
 - Required admin authorization to clear the error history through the API, like the other protected write actions.
 - Sent the admin token from the sidebar with every protected action. Enter it once per page load in **Advanced Key Store (Server-side)** or in the feedback form; a refused action now shows a translated explanation and scrolls it into view.
 - Showed the local path values of the health and latest-analysis replies only to callers with admin access, and replaced raw exception text in API replies with fixed messages (the cause stays in the server log).
@@ -603,7 +604,7 @@ ComfyUI-Doctor introduced a JSON-based pattern management architecture for built
 - Doctor sidebar with Chat, Statistics, and Settings tabs, which, like the **Error report** panel, follow ComfyUI's light or dark theme.
 - Host-compatible sidebar registration and node locate actions for current and legacy ComfyUI frontend builds, including distinct group-node and real-subgraph navigation.
 - Optional LLM analysis through OpenAI-compatible services, Anthropic, Gemini, xAI, OpenRouter, Ollama, and LMStudio, with unified provider request/response handling.
-- Privacy controls for outbound LLM requests, including path/key/email/IP sanitization modes and unconditional sensitive-header redaction.
+- Privacy controls for outbound LLM requests, including path/key/email/IP sanitization modes that also cover escaped Windows paths, and unconditional sensitive-header redaction.
 - LLM requests go only to operator-approved destinations, and keys stored on the server are only sent to the destination they belong to.
 - Optional server-side credential store with admin guarding and encryption-at-rest support; a store that cannot be opened with the configured key stays locked instead of being overwritten, and Settings explains a locked or rebuilt store.
 - Chat questions carry the error context but not the workflow unless you turn on **Send the workflow with chat questions** in Settings (off by default); when it is on, the workflow is sanitized with the rest of the outbound payload, and it is not sent at all when the error came from another workflow than the one that is open.

@@ -47,6 +47,7 @@ Each quarterly audit should include public-safe summaries for these scenarios:
 - Admin bypass attempts against write-sensitive endpoints.
 - Disclosure checks on open routes: no raw exception text in replies, and no local path values without admin access.
 - Credential exposure checks for status APIs, server-side key metadata, logs, and browser state.
+- User name masking in paths with doubled backslashes, nested JSON, escaped non-English letters, forward slashes, and names with spaces, in privacy modes `basic` and `strict`.
 - Case-insensitive `Authorization` and `X-API-Key` redaction across text,
   structured payloads, outbound data, and recent logs, including privacy mode
   `none`.
