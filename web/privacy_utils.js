@@ -15,8 +15,10 @@ import { getDoctorSetting } from "./comfyui_frontend_compat.js";
 // ═══════════════════════════════════════════════════════════════════════════
 
 const PATTERNS = {
-    // Windows user paths: C:\Users\username -> <USER_PATH>
-    windowsUserPath: /C:\\Users\\[^\\]+/gi,
+    // Windows user paths: C:\Users\username -> <USER_PATH>, also with doubled backslashes or forward slashes.
+    // IMPORTANT: the name runs to the next separator, spaces included; do not narrow it to one word. A separator
+    // run is taken whole (the lookahead), and a backslash stays in the name only before a JSON or ascii() escape.
+    windowsUserPath: /[A-Z]:[\\/]+(?![\\/])Users[\\/]+(?![\\/])[^\\/"\r\n]+(?:\\+(?=u[0-9a-f]{4}|x[89a-f][0-9a-f])[^\\/"\r\n]+)*/gi,
     // Unix home paths: /home/username -> <USER_HOME>
     unixHomePath: /\/home\/[^\/]+/gi,
     // macOS home paths: /Users/username -> <USER_HOME>

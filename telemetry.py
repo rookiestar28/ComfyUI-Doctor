@@ -95,7 +95,7 @@ ALLOWED_LABELS: Dict[str, Dict[str, List[str]]] = {
 # PII detection patterns (blacklist)
 PII_PATTERNS = [
     re.compile(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}'),  # Email
-    re.compile(r'[A-Za-z]:\\Users\\[^\\]+'),  # Windows user path
+    re.compile(r'[A-Z]:[\\/]+Users[\\/]+[^\\/]', re.IGNORECASE),  # Windows user path, escaped or not
     re.compile(r'/home/[^/]+'),  # Linux home
     re.compile(r'/Users/[^/]+'),  # macOS home
     re.compile(r'sk-[a-zA-Z0-9]{20,}'),  # API key pattern
